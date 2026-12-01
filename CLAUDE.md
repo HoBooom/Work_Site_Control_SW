@@ -17,6 +17,7 @@
 | 디지털 트윈 | `digital-twin/` | `digital-twin/docs/README.md` | USD 원본 에셋, 사이트 조립, GLB 변환, prim↔토픽 매핑 |
 | 서버 | `server/` | `server/docs/README.md` | 작업 상태 머신, 카메라, 경로 수렴, 안전, 저장, 어댑터, Mock |
 | 프론트 | `frontend/` | `frontend/docs/README.md` | 3D 씬, 사이드 패널, 알람, 수정 모드, 메트릭 |
+| 가상 학습 환경 | `sim/` | `sim/docs/README.md` | 우리 팔(SO-101 + 레이저·카메라 끝단) MuJoCo 모델, 용접 장면과 이음선 정답, 닿는 범위. 관제와 따로 돈다(ADR 0012) |
 | 인프라·도구 | `infra/`, `tools/` | (각 폴더 README) | 브로커 설정, 실행 스크립트, 시나리오 재생기 |
 | 결정 기록 | `docs/adr/` | `NNNN-제목.md` | 왜 그렇게 설계했는지 한 장씩 |
 
@@ -27,6 +28,7 @@ contracts/      docs/ topics.md, schemas/*.json  → frontend 타입과 server �
 digital-twin/   docs/ assets/ sites/ pipeline/ site-config/ fixtures/ harness/
 server/         docs/ app/ bus/ task/ camera/ snap/ safety/ storage/ metrics/ adapters/ mock/
 frontend/       docs/ src/(app/ bus/ store/ scene/ lab/ panel/ alarms/ metrics/ shared/)
+sim/            docs/ arm/ model/(생성물) vendor/(받아 오는 공식 모델, git 제외)
 infra/          mosquitto.conf, 실행 스크립트
 tools/          시나리오 재생기, 토픽 모니터
 data/           task별 저장물 (git 제외)
@@ -61,6 +63,7 @@ npm run play -- <픽스처> [--speed 2]           # 픽스처 한 번 재생(브
 npm run dev -w frontend                       # 프론트만(픽스처 트윈 랩)
 npm run server -- --site ship-block           # 서버만(옵션 server/docs/mock.md)
 npm run test:server                           # 서버 단위 검사(pytest)
+uv run --project sim python sim/make_model.py # 가상 팔·용접 장면 생성(먼저 sim/fetch_so101.py 한 번. 명령은 sim/docs/README.md)
 digital-twin/harness/check.sh                 # 트윈·관제·서버 검사 L0~L4 (/twin-check)
 digital-twin/harness/shot.sh "<랩 주소 인자>"   # 장면 한 장 (/twin-shot)
 ```

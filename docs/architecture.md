@@ -100,6 +100,7 @@ platform/
 │  └─ harness/      check.sh, shot.sh, Playwright 검사(e2e/), 기준 이미지(golden/)
 ├─ server/          관제 서버(Python): app, bus, task, camera, snap, safety, storage, metrics, adapters, mock
 ├─ frontend/        관제 웹앱(React): app, bus, store, scene, panel, alarms, metrics, lab
+├─ sim/             가상 학습 환경(Python, MuJoCo): 우리 팔 모델, 용접 장면, 닿는 범위(ADR 0012)
 ├─ infra/           dev.sh(실행), broker.mjs(개발 브로커), mosquitto.conf(엣지 브로커)
 ├─ tools/           Node Mock 서버, 녹화본 재생기, 검사용 서버 실행기
 ├─ tests/server/    서버 단위 검사(pytest)
@@ -452,6 +453,7 @@ flowchart LR
 | [0009](adr/0009-실제-로봇-팔-연결과-엣지-실행.md) | 팀원 팔 코드를 자식 프로세스로, 엣지 실행은 `./init.sh edge` | 팀원 코드는 시스템 python3·장치 독점. 고치지 않고 표준 출력으로 상태를 읽는다 |
 | [0011](adr/0011-젯슨-팔-제어와-MQTT-승인-연동.md) | 팔 제어는 젯슨, 서버는 MQTT `arm/*`로 승인·확인만. `cmd/reject` | 같은 팔·카메라를 둘이 잡으면 부딪힌다. 0009·0010의 서버 쪽 팔 제어를 대체 |
 | [0010](adr/0010-팔-카메라-영상과-선-인식-제안.md) | 팔 카메라 영상과 팀원 선 인식을 그 로봇의 영상·제안 경로로 | 카메라 하나를 미리보기와 `follow5.py`가 번갈아 잡는다. `task/proposal.live_overlay` |
+| [0012](adr/0012-가상-학습-환경과-우리-팔-모델.md) | 가상 학습 환경 `sim/`, 팔은 공식 SO-101 모델 + 우리 끝단 | 출력한 부품이 공식과 같다. 맥 MuJoCo → Spark Isaac Sim → MIC 순서로 간다 |
 
 ## 12. 알려진 한계와 열린 문제
 

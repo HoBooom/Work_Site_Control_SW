@@ -239,6 +239,18 @@ uv run --no-project --with paho-mqtt --with opencv-python-headless --with numpy 
 /lab/robot?robot=spider-welder&mount=wall&j=arm_2:30,fl_knee:-20
 ```
 
+## 5-1. 가상 학습 환경 (`sim/`)
+
+관제와 따로 도는 가상 팔이다(ADR 0012). 우리 팔(SO-101 + 레이저·카메라 끝단)을 MuJoCo에 올려 두 과제(연결핀 원통 둘레, 사각 파이프 맞대기)의 이음선을 겨눠 본다. 자세한 내용은 `sim/docs/README.md`.
+
+```
+uv sync --project sim
+uv run --project sim python sim/fetch_so101.py     # 공식 SO-101 모델 받기(18MB, 한 번)
+uv run --project sim python sim/make_model.py      # 모델·장면 생성
+uv run --project sim python sim/render.py scene_pin collar_left --at -45   # 그림 → sim/out/
+uv run --project sim python sim/reach.py           # 닿는 범위 표
+```
+
 ## 6. 서버 단독 실행과 API
 
 브로커가 떠 있어야 한다(`npm run broker`).
