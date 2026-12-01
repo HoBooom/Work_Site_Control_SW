@@ -157,11 +157,34 @@ export LD_PRELOAD="$LD_PRELOAD:/lib/aarch64-linux-gnu/libgomp.so.1"
 
 지우려면 `IsaacSim`, `IsaacLab` 두 폴더를 지운다(빌드 결과까지 사라진다). 만든 것이 그 안에 있으면 먼저 옮긴다.
 
-## 설치 뒤 우리 과제로 넘어가는 순서 (아직 하지 않았다)
+## 우리 팔을 Isaac Sim으로 옮기기
 
-1. 이 저장소를 Spark에 받아 `sim/`을 그대로 돌려 본다(`uv sync --project sim` → `fetch_so101.py` → `make_model.py` → `pytest`). Spark의 가상환경에는 MuJoCo 3.12가 이미 있지만, `sim/`은 자기 가상환경(`sim/.venv`)을 따로 쓴다. 두 판에서 모델이 같게 읽히는지는 확인하지 않았다.
-2. 우리 팔(`sim/model/weld_arm.xml`)을 Isaac Sim으로 옮긴다. 가상환경에 이미 있는 `mujoco-usd-converter`로 USD로 바꾸는 길을 먼저 시도한다. 끝단 형상·레이저 자리·카메라 자리가 맥의 값과 같은지 `sim/test_model.py`와 같은 기준으로 확인한다.
-3. 두 장면(연결핀, 사각 파이프)을 Isaac Lab 과제로 만든다. 참고: Isaac Lab 공식 SO-101 튜토리얼(상태를 아는 정책을 PPO로 학습 → 손목 카메라 정책으로 옮기기, `sim2real` 설정). 이 튜토리얼이 Spark에서 그대로 도는지는 확인하지 않았다.
-4. 조명·재질·카메라 장착 오차를 무작위로 바꿔 이음선 정답이 붙은 영상을 만든다. 아크·연기는 기존 필터로 영상에 입힌다.
+| 단계 | 상태 |
+| --- | --- |
+| 저장소를 Spark에 받아 `sim/` 검사 | 됨(2026-12-02, 6개 통과. 사용자 보고) |
+| 팔 모델을 USD로 변환 | 됨(2026-12-02). 관절 5개, 구동기 5개, 끝단 형상, 레이저 자리가 넘어왔다 |
+| 카메라 달기, MuJoCo와 자세 대조 | 스크립트는 맥의 시험용 USD로만 확인했다. Spark의 실제 변환 결과로는 아직 |
+| Isaac Sim 창에서 보기, 손목 카메라 영상 뽑기 | 아직 |
+| 두 장면을 Isaac Lab 과제로 | 아직 |
+
+변환과 카메라 달기(Isaac Lab 가상환경, 저장소 루트에서):
+
+```
+source ~/env_isaaclab/bin/activate
+mujoco_usd_converter sim/model/weld_arm.xml sim/out/usd_weld_arm
+python sim/isaac/add_camera.py
+```
+
+- 변환 도구(`mujoco-usd-converter` 0.6.1, 알파)는 **카메라와 조명을 옮기지 않는다.** `add_camera.py`가 변환 결과를 참조하는 새 파일 `sim/out/usd_weld_arm/weld_arm_cam.usda`를 만들고 끝단 밑에 손목 카메라를 단다. 변환 결과 자체는 고치지 않는다.
+- 같은 스크립트가 관절 0에서 끝단·레이저·카메라의 자세를 MuJoCo 기준(`sim/model/weld_arm.frames.json`)과 대조한다. 위치 0.2mm, 방향 0.2° 안이면 "같다".
+- 변환 도구 문서는 Isaac Sim의 기본 물리(PhysX)에서는 결과가 섞여 나올 수 있다고 적는다. 물리는 Newton 쪽(Isaac Lab의 Newton 설정)을 먼저 쓴다.
+- 이 도구는 맥에 설치되지 않는다(리눅스·윈도우용만 있다). 변환은 Spark에서만 한다.
+- `contype`·`conaffinity`로 한 충돌 거르기는 옮겨지지 않는다. 충돌 설정은 Isaac 쪽에서 다시 확인해야 한다.
+
+## 그다음 (아직 하지 않았다)
+
+1. 원격 데스크톱에서 Isaac Sim으로 `weld_arm_cam.usda`를 열어 팔과 카메라 시점을 눈으로 본다.
+2. 두 장면(연결핀, 사각 파이프)을 Isaac Lab 과제로 만든다. 참고: Isaac Lab 공식 SO-101 튜토리얼(상태를 아는 정책을 PPO로 학습 → 손목 카메라 정책으로 옮기기, `sim2real` 설정). 이 튜토리얼이 Spark에서 그대로 도는지는 확인하지 않았다.
+3. 조명·재질·카메라 장착 오차를 무작위로 바꿔 이음선 정답이 붙은 영상을 만든다. 아크·연기는 기존 필터로 영상에 입힌다.
 
 그 전에 맥에서 끝낼 것: 카메라 간격·화각, 작업물 치수 실측(`sim/docs/README.md`의 가정값).

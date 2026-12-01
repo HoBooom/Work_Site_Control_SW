@@ -19,7 +19,7 @@
 | `scene_pin` | 연결핀 밴드 양쪽의 원(`collar_left`, `collar_right`) | 팔 앞에 가로로 눕힌다. 이음 원이 팔이 움직이는 평면 안에 들어온다 |
 | `scene_pipe` | 사각 파이프 맞대기 윗면 직선(`butt_top`) | 파이프 두 개를 가로로 맞댄다 |
 
-이음선 정답은 `model/scene_*.seam.json`에 점과 바깥쪽 법선(m, 세계 좌표)으로 나온다. 원의 각도는 위쪽이 0°, 팔 쪽이 음수다.
+이음선 정답은 `model/scene_*.seam.json`에 점과 바깥쪽 법선(m, 세계 좌표)으로 나온다. `model/weld_arm.frames.json`은 관절 0에서 끝단·레이저·카메라의 자세로, 다른 도구로 옮긴 모델(USD)과 대조하는 기준이다. 원의 각도는 위쪽이 0°, 팔 쪽이 음수다.
 
 ## 명령 (저장소 루트에서)
 
@@ -62,6 +62,7 @@ sim/
 ├─ render.py         전경·옆모습·손목 카메라 그림
 ├─ reach.py          닿는 범위 측정
 ├─ test_model.py     검사
+├─ isaac/            Spark(Isaac Lab 가상환경)에서 도는 것: add_camera.py(변환한 USD에 카메라 달기, MuJoCo와 자세 대조)
 ├─ arm/              tool_head.stl(끝단), tool.json(카메라 가정값)
 ├─ model/            생성물
 ├─ vendor/           공식 모델(git 제외)
@@ -71,6 +72,6 @@ sim/
 ## 다음
 
 1. 실물 보정: 카메라 위치·화각, 레이저 축, 작업물 치수를 재서 가정값을 바꾼다.
-2. Spark에 Isaac Sim·Isaac Lab을 올린다. 절차는 [spark.md](spark.md)(아직 돌려 보지 않았다).
-3. Spark의 Isaac Sim으로 같은 장면을 옮겨 이음선 정답이 붙은 영상을 만든다(조명·재질·장착 오차 무작위).
+2. Spark의 Isaac Sim으로 옮긴다. 설치 확인과 팔 변환까지 됐다. 진행 상태와 명령은 [spark.md](spark.md).
+3. 같은 장면을 Isaac Lab 과제로 만들어 이음선 정답이 붙은 영상을 만든다(조명·재질·장착 오차 무작위).
 4. 선생(이음선 위치를 아는 정책) → 학생(손목 카메라만) 학습, MIC용으로 줄이기.

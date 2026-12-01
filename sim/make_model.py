@@ -8,6 +8,7 @@
     scene_pin.xml       팔 앞에 가로로 눕힌 연결핀(원통 둘레 이음 2개)
     scene_pipe.xml      사각 파이프 맞대기(윗면 직선 이음)
     scene_*.seam.json   이음선 정답(점과 바깥쪽 법선, m)
+    weld_arm.frames.json  관절 0에서 끝단·레이저·카메라 자세(다른 도구로 옮긴 모델과 대조하는 기준)
 
 끝단 좌표계: 원점 = 손목 회전축 위의 서보 혼 면, -z = 끝단이 뻗는 방향, 레이저는 +x로 25mm.
 """
@@ -275,6 +276,35 @@ def scene_pipe(x: float = 0.24, side: float = 0.050, piece: float = 0.12, gap: f
     return root, seams
 
 
+def write_frames(path: Path) -> None:
+    """관절이 모두 0일 때 끝단·레이저·카메라의 자세를 적는다. 다른 도구로 옮긴 모델(USD 등)과 대조하는 기준이다.
+
+    좌표는 받침(base) 기준, m. axes의 i번째 행이 그 물체의 i번째 축(x, y, z)의 방향이다.
+    """
+    import mujoco
+
+    model = mujoco.MjModel.from_xml_path(str(OUT / "weld_arm.xml"))
+    data = mujoco.MjData(model)
+    mujoco.mj_forward(model, data)
+
+    def frame(pos, mat):
+        return {"pos": [round(float(v), 6) for v in pos],
+                "axes": [[round(float(v), 6) for v in row] for row in np.asarray(mat).reshape(3, 3).T]}
+
+    head, laser, cam = model.body("tool_head").id, model.site("laser").id, model.camera("wrist_cam").id
+    frames = {
+        "note": "all joints at 0; frame = base; metres; axes[i] = direction of local axis i",
+        "tool_head": frame(data.xpos[head], data.xmat[head]),
+        "laser": frame(data.site_xpos[laser], data.site_xmat[laser]),
+        "wrist_cam": frame(data.cam_xpos[cam], data.cam_xmat[cam]),
+        "wrist_cam_local": {"pos": [round(float(v), 6) for v in model.cam_pos[cam]],
+                            "quat_wxyz": [round(float(v), 6) for v in model.cam_quat[cam]],
+                            "fovy_deg": float(model.cam_fovy[cam]),
+                            "resolution": [int(v) for v in model.cam_resolution[cam]]},
+    }
+    path.write_text(json.dumps(frames, indent=1), encoding="utf-8")
+
+
 def write_xml(path: Path, root: ET.Element | ET.ElementTree) -> None:
     tree = root if isinstance(root, ET.ElementTree) else ET.ElementTree(root)
     ET.indent(tree, space="  ")
@@ -298,6 +328,7 @@ def main() -> None:
     for name, (root, seams) in {"scene_pin": scene_pin(), "scene_pipe": scene_pipe()}.items():
         write_xml(OUT / f"{name}.xml", copy.deepcopy(root))
         (OUT / f"{name}.seam.json").write_text(json.dumps(seams, indent=1), encoding="utf-8")
+    write_frames(OUT / "weld_arm.frames.json")
     print(f"모델을 만들었다 → {OUT}")
 
 
