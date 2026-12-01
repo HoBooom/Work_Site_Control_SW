@@ -1,19 +1,27 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 
-export default defineConfig({
+// 영상·프레임을 받을 서버. 맥 개발은 이 맥의 8090, ./init.sh edge는 엣지(MIC-711D)의 8090
+const media = process.env.WELD_MEDIA_URL || 'http://localhost:8090';
+// ./init.sh edge: 브로커가 다른 장비(엣지)에 있다. 브라우저가 거기에 직접 붙지 않고 이 개발 서버를 거치게 한다(/mqtt → 엣지 9001).
+// 브라우저는 이 맥하고만 통신하면 된다: macOS가 그 브라우저의 "로컬 네트워크" 접근을 막아 둔 경우에도, 포트를 하나만 열 수 있는 경우에도 붙는다.
+const remoteBroker = /^wss?:\/\//.test(process.env.VITE_BROKER_URL ?? '') ? process.env.VITE_BROKER_URL! : null;
+
+export default defineConfig(({ command }) => ({
   plugins: [react()],
+  define: command === 'serve' && remoteBroker ? { 'import.meta.env.VITE_BROKER_URL': JSON.stringify('/mqtt') } : {},
   server: {
     // digital-twin/fixtures, digital-twin/site-config, contracts/를 직접 읽는다
     fs: { allow: ['..'] },
     // 영상·멈춘 프레임은 서버(server/, 또는 Node Mock 서버 tools/mock-server.mjs. 둘 다 8090)가 준다
     proxy: {
-      '/stream': 'http://localhost:8090',
-      '/frames': 'http://localhost:8090',
+      '/stream': media,
+      '/frames': media,
+      ...(remoteBroker ? { '/mqtt': { target: remoteBroker, ws: true, changeOrigin: true, rewrite: () => '/' } } : {}),
     },
   },
   test: {
     include: ['src/**/*.test.ts'],
     environment: 'node',
   },
-});
+}));

@@ -22,10 +22,15 @@ def make_http(rt: Runtime, bus_state: callable) -> FastAPI:
     async def stream(cell: str):
         if cell not in rt.units:
             raise HTTPException(404, "없음")
-        if getattr(rt.camera, "static", False):  # 바뀌지 않는 영상(Mock)은 한 장
+        if rt.camera_static(cell):  # 바뀌지 않는 영상(Mock)은 한 장
             f = rt.camera.latest(cell)
             return Response(f.encoded, media_type=f.mime, headers=NO_STORE)
-        return StreamingResponse(mjpeg(lambda: rt.camera.latest(cell).encoded), media_type=MEDIA_TYPE, headers=NO_STORE)
+        frame = getattr(rt.camera, "stream_frame", None)  # 팔 카메라: 인식 결과를 그린 영상(adapters/arm_camera.py)
+        if frame is None:
+            def frame(c: str) -> tuple[bytes, str]:
+                f = rt.camera.latest(c)
+                return f.encoded, f.mime
+        return StreamingResponse(mjpeg(lambda: frame(cell)), media_type=MEDIA_TYPE, headers=NO_STORE)
 
     @api.get("/frames/{frame_id}")
     async def frame(frame_id: str):

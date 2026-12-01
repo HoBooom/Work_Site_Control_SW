@@ -9,7 +9,7 @@ cd server && .venv/bin/python -m app [옵션]      # 또는 저장소 루트에�
 | `--site` | ship-block | site-config와 `tools/mock/sites.json`의 사이트 |
 | `--broker` | mqtt://localhost:1883 | MQTT 브로커(TCP) |
 | `--http` | 8090 | 영상·프레임·API 포트(0이면 빈 포트) |
-| `--mock` | vision,robot,camera | Mock으로 쓸 것. 빼면 실제 구현(`adapters/vision_real.py`, `adapters/robot_real.py`, `camera/device.py`) |
+| `--mock` | vision,robot,camera | Mock으로 쓸 것. 빼면 실제 구현(`adapters/vision_real.py`, 젯슨 팔 `adapters/arm_mqtt.py`, `camera/device.py`) |
 | `--propose-ms` | 1500 | 대기 뒤 제안까지 |
 | `--run-ms` | 8000 | Mock 로봇 용접 시간 |
 | `--heartbeat-timeout-ms` | 3000 | 운영자 화면 끊김 판정 |

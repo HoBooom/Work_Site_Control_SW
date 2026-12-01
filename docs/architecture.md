@@ -411,10 +411,11 @@ flowchart LR
 | 붙일 것 | 파일 | 할 일 |
 | --- | --- | --- |
 | 비전 모델 | `server/adapters/vision_real.py` | 모델 로드, `infer`에서 출력을 `VisionResult`로(`path_px`는 원본 픽셀, `prob`가 있으면 수렴 정확도가 오른다) |
-| 로봇 제어 | `server/adapters/robot_real.py` | `execute`(면 mm 경로)·`stop`·`progress`·`get_state`(관절·몸통 자세)를 팀원 API에 연결 |
+| 로봇 제어 | `server/adapters/arm_mqtt.py` | **연결됨(ADR 0011)**: 젯슨 팔과 MQTT `arm/*`. 팔이 경로·영상·상태를 보내고, 서버는 승인(경로)·거부·정지·확인 결과를 보낸다. 팔 실패·무응답은 `ROBOT_FAULT` 일시정지 |
 | 카메라 | `server/camera/device.py` | OpenCV 장치, `server/calib/{site}.json`에 로봇별 장치·호모그래피 |
+| 젯슨 팔 브리지 | `tools/arm-bridge/` | 젯슨에서 팀원 python3로: 팀원 선 인식으로 경로를 찾아 `arm/plan`, 영상 `arm/frame`, 승인되면 `follow5.py` 실행. 팀원 코드는 고치지 않는다 |
 
-각 파일 머리말에 연결 순서를 적어 두었다. 팀원 패키지 이름(`weld_vision`, `weld_robot`)과 시그니처는 아직 확인 전이다.
+각 파일 머리말에 연결 순서를 적어 두었다. 비전 패키지 이름(`weld_vision`)과 시그니처는 아직 확인 전이다.
 
 ### 사이트 추가 · 계약 변경
 
@@ -428,7 +429,7 @@ flowchart LR
 | 브로커 | aedes(`infra/broker.mjs`, Node) | mosquitto(`infra/mosquitto.conf`, retained 영속) |
 | 서버 | `server/.venv`, Mock 장비 | 같은 코드, 실제 어댑터 |
 | 웹 | Vite 개발 서버 5173(`/stream`·`/frames`를 8090으로 넘김) | `frontend/dist`를 서버가 `/`로 정적 서빙 |
-| 실행 | `./init.sh` | (Jetson 실행 확인 후 정한다) |
+| 실행 | `./init.sh` | `infra/edge.sh`. 맥에서 `./init.sh edge 사용자@엣지주소`가 웹 빌드 → rsync → ssh 실행 → 맥 Vite를 엣지에 붙인다(`VITE_BROKER_URL`, `WELD_MEDIA_URL`) |
 
 | 포트 | 누가 | 쓰는 쪽 |
 | --- | --- | --- |
@@ -448,14 +449,18 @@ flowchart LR
 | [0005](adr/0005-서버-전-프론트와-MQTT-Mock-서버.md) | 서버 전에 프론트, 서버 자리에 MQTT Mock 서버 | 웹 규칙(명령만 보내고 상태로 그린다)을 처음부터 지킨다. 상태 표 = 서버 명세 초안 |
 | [0006](adr/0006-관제-화면-디자인-양식.md) | 화면 디자인: Welding Control v3, 파랑은 주 동작·빨강은 멈춤만 | 현장에서 멈춤은 빨강이어야 한다. 터치 크기 기준 |
 | [0007](adr/0007-파이썬-관제-서버와-Mock-어댑터.md) | 관제 서버를 Python으로, Mock 어댑터로 같은 L3 통과 | 기획 스택(FastAPI, 엣지 MIC-711D)대로. Node Mock과 같은 검사가 실제 구현의 합격선 |
+| [0009](adr/0009-실제-로봇-팔-연결과-엣지-실행.md) | 팀원 팔 코드를 자식 프로세스로, 엣지 실행은 `./init.sh edge` | 팀원 코드는 시스템 python3·장치 독점. 고치지 않고 표준 출력으로 상태를 읽는다 |
+| [0011](adr/0011-젯슨-팔-제어와-MQTT-승인-연동.md) | 팔 제어는 젯슨, 서버는 MQTT `arm/*`로 승인·확인만. `cmd/reject` | 같은 팔·카메라를 둘이 잡으면 부딪힌다. 0009·0010의 서버 쪽 팔 제어를 대체 |
+| [0010](adr/0010-팔-카메라-영상과-선-인식-제안.md) | 팔 카메라 영상과 팀원 선 인식을 그 로봇의 영상·제안 경로로 | 카메라 하나를 미리보기와 `follow5.py`가 번갈아 잡는다. `task/proposal.live_overlay` |
 
 ## 12. 알려진 한계와 열린 문제
 
 | 항목 | 지금 | 할 일 |
 | --- | --- | --- |
-| 실제 장비 | Mock 비전·로봇·카메라 | 팀원 패키지 이름·시그니처 확인 후 `*_real.py` 연결 |
+| 실제 장비 | 젯슨 팔은 MQTT 승인 연동(ADR 0011, 실기 승인→실행 미확인), 비전·카메라(다른 로봇)는 Mock | 서보 보드 응답 문제 해결 뒤 실제 팔로 승인 → 실행 확인 |
 | 카메라 캘리브레이션 | Mock 그림의 대응점 4쌍 | `server/calib/{site}.json` 형식과 절차 문서 |
-| 엣지 실행 | 맥에서만 확인 | Jetson(MIC-711D)에서 mosquitto와 함께 실행 확인 |
+| 엣지 실행 | `infra/edge.sh`·`./init.sh edge` 작성, 맥에서 가짜 팔로만 확인 | Jetson(MIC-711D)에서 mosquitto와 함께 실행 확인 |
+| 트윈 로봇 모델 | 실제 팔은 SO-101인데 트윈은 4족 로봇이 대역 | SO-101 모델과 책상 사이트 |
 | 인증·보안 | 현장 LAN 안 익명 접속, 운영자 로그인 없음(브라우저마다 id) | 사용자·ACL·TLS |
 | 로봇 쪽 안전 | 서버 정지 명령 + 유언 | 서버가 죽었을 때 로봇 제어기의 통신 감시(팀원 확인), 하드웨어 E-stop은 별도 |
 | 곡면 | 면 계약이 평면 | 곡면 외판이 필요하면 면 계약 확장 |

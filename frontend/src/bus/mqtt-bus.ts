@@ -51,8 +51,16 @@ interface Options {
   onChange?: (s: BusStats) => void;
 }
 
-/** 기본 브로커 주소: 웹을 연 호스트의 9001(엣지에서 웹과 브로커가 같은 장비) */
-export const defaultBrokerUrl = () => `ws://${window.location.hostname || 'localhost'}:9001`;
+/**
+ * 기본 브로커 주소: 웹을 연 호스트의 9001(엣지에서 웹과 브로커가 같은 장비).
+ * 맥 개발 서버를 엣지에 붙일 때(./init.sh edge)는 개발 서버의 /mqtt를 거쳐 엣지 브로커에 붙는다(브라우저는 맥하고만 통신).
+ */
+export const defaultBrokerUrl = () => {
+  const set = import.meta.env.VITE_BROKER_URL as string | undefined;
+  // '/mqtt'처럼 경로만 오면 이 페이지를 준 서버를 거친다(개발 서버가 엣지 브로커로 넘긴다, vite.config.ts)
+  if (set?.startsWith('/')) return `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}${set}`;
+  return set || `ws://${window.location.hostname || 'localhost'}:9001`;
+};
 
 /**
  * M5: MQTT 브로커 → store. 픽스처 재생기 자리를 대신한다(씬은 그대로).

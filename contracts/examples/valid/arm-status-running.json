@@ -1,0 +1,17 @@
+{
+  "schema": "arm-status",
+  "why": "용접 중 + 관절",
+  "payload": {
+    "v": 1,
+    "ts": 1796040000000,
+    "phase": "running",
+    "plan_id": "p-0001",
+    "task_id": "t-spider-1-0001",
+    "progress": 0.4,
+    "step": "travel",
+    "joints_deg": {
+      "so101_1": 6.2,
+      "so101_2": -33.0
+    }
+  }
+}

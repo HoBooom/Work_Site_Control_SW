@@ -50,6 +50,7 @@ class Runtime:
         for cell in camera.cells():
             cal = camera.calibration(cell)
             self.units[cell] = m.Unit(cell=cell, surface=cal.get("surface"), frame_size=camera.latest(cell).size, H=cal["H"])
+            self.units[cell].live_overlay = not self._on_robot(cell)
         self.frames = FrameStore()
         self.prob: dict[str, object] = {}  # frame_id → 확률 맵(수렴에 쓴다)
         self.heartbeat = HeartbeatWatch(heartbeat_timeout_ms)
@@ -58,7 +59,20 @@ class Runtime:
         self._idle_since = {c: now_ms() for c in self.units}
         self._last_progress = {c: 0 for c in self.units}
         self._busy: set[str] = set()  # 제안을 만드는 중인 로봇
+        self._camera_problem: dict[str, str | None] = {c: None for c in self.units}  # 카메라 경고 알람(켜 둔 것)
+        bind = getattr(robot, "bind", None)  # 젯슨 팔(adapters/arm_mqtt.py): 작업 상태·경로를 읽는다
+        if bind:
+            bind(self)
         self._queue: asyncio.Queue | None = None
+
+    # 카메라 성질(실제 팔 카메라만 다르다: adapters/arm_camera.py)
+    def camera_static(self, cell: str) -> bool:
+        f = getattr(self.camera, "is_static", None)
+        return f(cell) if f else bool(getattr(self.camera, "static", False))
+
+    def _on_robot(self, cell: str) -> bool:
+        f = getattr(self.camera, "on_robot", None)
+        return bool(f(cell)) if f else False
 
     # 밖으로
     def _send(self, cell: str, msgs: list[m.Msg]) -> None:
@@ -87,9 +101,17 @@ class Runtime:
                 await self.propose(cell)
             elif kind == "record":
                 self._record(cell, eff[1], eff[2])
+            elif kind == "reject":
+                f = getattr(self.robot, "reject", None)
+                if f:
+                    f(cell, eff[1])
 
     def _record(self, cell: str, kind: str, detail: dict) -> None:
         u = self.units[cell]
+        if kind == "confirmed":
+            f = getattr(self.robot, "confirmed", None)  # 젯슨 팔에 확인 결과를 알린다
+            if f:
+                f(cell, detail.get("task_id"), detail.get("result"))
         task_id = detail.get("task_id", u.task_id)
         ts = now_ms()
         try:
@@ -132,9 +154,18 @@ class Runtime:
             frame = self.camera.latest(cell)
             vr = await asyncio.to_thread(self.vision.infer, frame)
             self.metrics.infer_done(cell, vr.latency_ms)
+            if len(vr.path_px) < 2:  # 용접선을 못 찾았다: 잠시 뒤 다시 본다
+                self._idle_since[cell] = now_ms()
+                return
+            if frame.size != u.frame_size:  # 실제 카메라: 첫 프레임이 와야 크기를 안다
+                u.frame_size = frame.size
+                u.H = self.camera.calibration(cell)["H"]
             r = m.propose(u, vr.path_px, vr.confidence)
             log.info("%s 제안 %s (신뢰도 %.2f)", cell, u.task_id, vr.confidence)
             if r.accepted:
+                hook = getattr(self.vision, "proposed", None)  # 젯슨 팔: 이 작업이 어느 plan_id인지 적어 둔다
+                if hook:
+                    hook(cell, u.task_id, frame)
                 self.frames.put(u.frame_id, frame)
                 self.prob[u.frame_id] = vr.prob
                 self.storage.save_frame(u.frame_id, frame.encoded, frame.mime)
@@ -177,6 +208,12 @@ class Runtime:
             if c in self.units:
                 self._send(c, [m.alarm(self.units[c], "warning", "CMD_REJECTED", f"{name} 거부: 계약에 맞지 않는 명령", cmd_id=cmd_id)])
 
+    def arm_message(self, cell: str, name: str, payload) -> None:
+        """젯슨 팔이 보낸 것(arm/plan·status·frame). 계약 검사는 앞에서 했다"""
+        f = getattr(self.robot, "arm_message", None)
+        if f and cell in self.units:
+            f(cell, name, payload)
+
     def operator_heartbeat(self, client: str, payload: dict) -> None:
         if payload.get("site") == self.site:
             self.heartbeat.beat(client, now_ms())
@@ -189,7 +226,17 @@ class Runtime:
                 self._idle_since[cell] = now
             elif now - self._idle_since[cell] >= self.propose_ms:
                 asyncio.ensure_future(self.propose(cell))
+            if u.state == "proposed":
+                gone = getattr(self.robot, "plan_gone", None)  # 젯슨 팔: 팔이 그 경로를 거뒀으면 제안을 닫는다
+                if gone and gone(cell, u.task_id):
+                    log.info("%s 제안 %s 닫음: 팔이 그 경로를 더 보내지 않는다", cell, u.task_id)
+                    await self._apply(cell, m.command(u, "reject", {"task_id": u.task_id, "reason": "팔이 경로를 거뒀다"}))
             if u.state == "running":
+                fault = getattr(self.robot, "fault", None)  # 실제 로봇만: 실행이 실패로 끝났다
+                why = fault(cell) if fault else None
+                if why:
+                    await self._apply(cell, m.pause(u, "ROBOT_FAULT", f"로봇이 멈췄다: {why}"))
+                    continue
                 sub, finished = self.robot.progress(cell)
                 if finished or now - self._last_progress[cell] >= PROGRESS_EVERY_MS:
                     self._last_progress[cell] = now
@@ -197,13 +244,26 @@ class Runtime:
             if self.heartbeat.lost(now):
                 silent = self.heartbeat.silent_ms(now) or 0
                 await self._apply(cell, m.pause(u, "HEARTBEAT_LOST", f"운영자 화면 응답 없음({round(silent / 1000)}초)"))
-            if not getattr(self.camera, "static", False):
+            await self._camera_alarm(cell, u)
+            if not self.camera_static(cell) and not self._on_robot(cell):  # 팔에 달린 카메라는 팔과 함께 움직인다: 장면 변화로 보지 않는다
                 self.scene.update(cell, self.camera.latest(cell).image)
                 if u.state == "running" and self.scene.changed(cell):
                     await self._apply(cell, m.pause(u, "SCENE_CHANGED", "카메라 장면이 크게 바뀌었다(사람·물체 진입?)"))
             state = self.robot.get_state(cell)
             if state:
                 self.publish(cell, {"suffix": "robot/state", "payload": state})
+
+    async def _camera_alarm(self, cell: str, u: m.Unit) -> None:
+        f = getattr(self.camera, "problem", None)
+        why = f(cell) if f else None
+        if why == self._camera_problem[cell]:
+            return
+        aid = f"{cell}-camera"
+        if why:
+            self._send(cell, [m.alarm(u, "warning", "CAMERA_LOST", f"카메라 영상 없음: {why}", alarm_id=aid)])
+        else:
+            self._send(cell, [m.alarm(u, "info", "CAMERA_LOST", "카메라 영상 복구", active=False, alarm_id=aid)])
+        self._camera_problem[cell] = why
 
     def metrics_tick(self) -> None:
         now = now_ms()

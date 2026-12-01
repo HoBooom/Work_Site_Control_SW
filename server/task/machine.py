@@ -15,7 +15,7 @@ from snap.geometry import Pt, remaining, to_mm
 Msg = dict[str, Any]
 
 STATES = ("idle", "proposed", "editing", "running", "completed", "estopped", "paused")
-NEED_TASK = ("edit_start", "edit_cancel", "drag", "approve", "confirm")
+NEED_TASK = ("edit_start", "edit_cancel", "drag", "approve", "reject", "confirm")
 EDITED_CONFIDENCE_CAP = 0.97  # 사람이 고친 경로의 신뢰도 상한(수렴 점수가 1이어도 100%로 보이지 않게)
 
 
@@ -45,6 +45,7 @@ class Unit:
     alarm_seq: int = 0
     edit_from: Proposal | None = None
     pause_code: str | None = None  # 일시정지 까닭(재개할 때 그 알람을 푼다)
+    live_overlay: bool = True  # False: 카메라가 팔에 달려 함께 움직인다(실행 중 영상 위에 경로를 그리지 않는다)
 
 
 @dataclass
@@ -63,6 +64,8 @@ def proposal_msg(u: Unit) -> Msg:
     body = {"task_id": u.task_id, "path": p.path, "confidence": p.confidence, "frame_id": u.frame_id, "frame_size": u.frame_size, "path_px": p.path_px}
     if u.surface:
         body["surface"] = u.surface
+    if not u.live_overlay:
+        body["live_overlay"] = False
     return {"suffix": "task/proposal", "payload": body}
 
 
@@ -95,6 +98,15 @@ def snap_id(u: Unit) -> str:
 
 def scene_id(u: Unit) -> str:
     return f"{u.cell}-scene"
+
+
+def pause_id(u: Unit, code: str) -> str:
+    """일시정지 알람 id: heartbeat·장면은 예전 id 그대로, 그 밖(ROBOT_FAULT 등)은 코드마다 하나"""
+    if code == "HEARTBEAT_LOST":
+        return heartbeat_id(u)
+    if code == "SCENE_CHANGED":
+        return scene_id(u)
+    return f"{u.cell}-{code.lower().replace('_', '-')}"
 
 
 def snap_cleared(u: Unit) -> Msg:
@@ -153,6 +165,13 @@ def command(u: Unit, name: str, payload: dict) -> Result:
         u.state = "running"
         u.progress = u.done
         return Result(True, [state_msg(u), progress_msg(u)], [("execute", u.proposal.path), ("record", "approved", {"edited": u.proposal.edited})])
+    if name == "reject":
+        if u.state not in ("proposed", "editing"):
+            return _reject(u, name, payload, f"{u.state} 상태")
+        task, editing = u.task_id, u.state == "editing"
+        u.state, u.task_id, u.proposal, u.edit_from, u.progress, u.done = "idle", None, None, None, 0.0, 0.0
+        out = [state_msg(u)] + ([snap_cleared(u)] if editing else [])
+        return Result(True, out, [("record", "rejected_plan", {"task_id": task, "reason": payload.get("reason")}), ("reject", task)])
     if name == "confirm":
         if u.state != "completed":
             return _reject(u, name, payload, f"{u.state} 상태")
@@ -189,7 +208,7 @@ def command(u: Unit, name: str, payload: dict) -> Result:
             out.append(alarm(u, "critical", "ESTOP", "긴급정지 해제", False, estop_id(u)))
         else:
             code = u.pause_code or "HEARTBEAT_LOST"
-            out.append(alarm(u, "warning", code, "일시정지 해제", False, heartbeat_id(u) if code == "HEARTBEAT_LOST" else scene_id(u)))
+            out.append(alarm(u, "warning", code, "일시정지 해제", False, pause_id(u, code)))
         u.pause_code = None
         return Result(True, out, [("record", "resume", {})])
     return _reject(u, name, payload, "모르는 명령")
@@ -223,13 +242,13 @@ def apply_snap(u: Unit, frame_id: str, ok: bool, path_px: list[Pt], score: float
 
 
 def pause(u: Unit, code: str, message: str) -> Result:
-    """실행 중인 로봇을 일시정지(웹 heartbeat 끊김 HEARTBEAT_LOST, 장면 변화 SCENE_CHANGED)"""
+    """실행 중인 로봇을 일시정지(웹 heartbeat 끊김 HEARTBEAT_LOST, 장면 변화 SCENE_CHANGED, 로봇 실패 ROBOT_FAULT)"""
     if u.state != "running":
         return Result(False)
     _hold(u)
     u.state = "paused"
     u.pause_code = code
-    aid = heartbeat_id(u) if code == "HEARTBEAT_LOST" else scene_id(u)
+    aid = pause_id(u, code)
     return Result(True, [state_msg(u), alarm(u, "warning", code, message, True, aid)], [("stop",), ("record", "paused", {"code": code})])
 
 

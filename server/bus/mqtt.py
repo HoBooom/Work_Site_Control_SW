@@ -105,7 +105,7 @@ class Bus:
 
     def publish(self, cell: str, msg: dict) -> None:
         suffix, payload = msg["suffix"], msg["payload"]
-        spec = self.c.cell[suffix]
+        spec = self.c.cell.get(suffix) or self.c.arm[suffix]
         body = {"v": V, "ts": now_ms(), **payload}
         errs = self.c.errors(spec.schema, body)
         if errs:

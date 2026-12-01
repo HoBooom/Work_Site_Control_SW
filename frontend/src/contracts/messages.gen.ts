@@ -22,6 +22,150 @@ export interface Alarm {
 }
 
 /**
+ * innoworks/{site}/{cell}/arm/decision. 서버→젯슨 팔, QoS 1, retained 금지. 사람이 경로를 승인(true)하거나 거부(false)했다. 승인이면 path_px(사람이 고쳤으면 고친 경로)를 따라 용접을 시작한다. 거부면 움직이지 않고 새 경로를 찾는다.
+ */
+export interface ArmDecision {
+  v: 1;
+  /**
+   * epoch ms
+   */
+  ts: number;
+  /**
+   * 팔이 만든 경로 id. 같은 경로를 다시 보낼 때는 같은 id
+   */
+  plan_id: string;
+  task_id: string;
+  approve: boolean;
+  /**
+   * 승인한 경로(원본 픽셀). 사람이 고쳤으면 plan의 경로와 다르다. 일시정지 뒤 다시 승인하면 남은 경로
+   *
+   * @minItems 2
+   */
+  path_px?: [[number, number], [number, number], ...[number, number][]];
+  /**
+   * 사람이 경로를 고쳤다
+   */
+  edited?: boolean;
+  operator?: string;
+}
+
+/**
+ * innoworks/{site}/{cell}/arm/plan. 젯슨 팔→서버, QoS 1, retained 금지. 팔이 찾은 용접 경로. 결정(arm/decision)을 받을 때까지 팔은 움직이지 않고 2초마다 같은 plan_id로 다시 보낸다.
+ */
+export interface ArmPlan {
+  v: 1;
+  /**
+   * epoch ms
+   */
+  ts: number;
+  /**
+   * 팔이 만든 경로 id. 같은 경로를 다시 보낼 때는 같은 id
+   */
+  plan_id: string;
+  /**
+   * 원본 프레임 픽셀 [x, y] 점 배열, 시작 → 끝
+   *
+   * @minItems 2
+   */
+  path_px: [[number, number], [number, number], ...[number, number][]];
+  /**
+   * 원본 프레임 [너비, 높이] 픽셀
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  frame_size: [number, number];
+  confidence?: number;
+  /**
+   * 시작점(파란 점) 픽셀. 못 찾았으면 뺀다
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  start_px?: [number, number];
+  /**
+   * 끝점(빨간 점) 픽셀. 못 찾았으면 뺀다
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  end_px?: [number, number];
+}
+
+/**
+ * innoworks/{site}/{cell}/arm/result. 서버→젯슨 팔, QoS 1, retained 금지. 사람이 끝난 용접을 확인했다. ok 합격, rework 재작업(같은 자리를 다시 찾아 경로를 보낸다).
+ */
+export interface ArmResult {
+  v: 1;
+  /**
+   * epoch ms
+   */
+  ts: number;
+  task_id: string;
+  /**
+   * 팔이 만든 경로 id. 같은 경로를 다시 보낼 때는 같은 id
+   */
+  plan_id?: string;
+  result: 'ok' | 'rework';
+  operator?: string;
+}
+
+/**
+ * innoworks/{site}/{cell}/arm/status. 젯슨 팔→서버, QoS 0, retained 금지. 0.5초마다와 단계가 바뀔 때. 5초 넘게 없으면 서버는 팔이 꺼진 것으로 본다(실행 중이면 일시정지).
+ */
+export interface ArmStatus {
+  v: 1;
+  /**
+   * epoch ms
+   */
+  ts: number;
+  /**
+   * searching 경로를 찾는 중, waiting 경로를 보내고 결정을 기다림, running 승인받아 용접 중, done 끝, failed 실패(message에 까닭), stopped 서버의 정지 명령으로 멈춤
+   */
+  phase: 'searching' | 'waiting' | 'running' | 'done' | 'failed' | 'stopped';
+  /**
+   * 팔이 만든 경로 id. 같은 경로를 다시 보낼 때는 같은 id
+   */
+  plan_id?: string;
+  /**
+   * running·done·failed·stopped면 결정에서 받은 task_id
+   */
+  task_id?: string;
+  /**
+   * 지금 실행 경로 기준 진행률. 모르면 뺀다(서버가 시간으로 추정)
+   */
+  progress?: number;
+  /**
+   * 팔 쪽 세부 단계(예: observe, calibrating, travel, arrived). 표시·기록용
+   */
+  step?: string;
+  /**
+   * 관절 이름 → 각도(deg). 예: so101_1~so101_5
+   */
+  joints_deg?: {
+    [k: string]: number;
+  };
+  message?: string;
+}
+
+/**
+ * innoworks/{site}/{cell}/arm/stop. 서버→젯슨 팔, QoS 1, retained 금지. 지금 동작을 바로 멈춘다(긴급정지·일시정지). 멈춘 뒤 arm/status phase=stopped.
+ */
+export interface ArmStop {
+  v: 1;
+  /**
+   * epoch ms
+   */
+  ts: number;
+  /**
+   * estop 긴급정지, pause 일시정지(운영자 화면 끊김·장면 변화 등)
+   */
+  reason: 'estop' | 'pause';
+  task_id?: string;
+  message?: string;
+}
+
+/**
  * 지금 제안 경로로 용접 시작. proposed에서만 받는다. 웹→서버, QoS 1, retained 금지. 토픽: innoworks/{site}/{cell}/cmd/approve
  */
 export interface CmdApprove {
@@ -170,6 +314,30 @@ export interface CmdEstop {
   /**
    * 사람이 적은 이유(선택)
    */
+  reason?: string;
+}
+
+/**
+ * 제안 경로를 거부한다. proposed·editing에서만 받는다. 작업을 닫고 idle로(새 제안을 기다린다). 웹→서버, QoS 1, retained 금지. 토픽: innoworks/{site}/{cell}/cmd/reject
+ */
+export interface CmdReject {
+  v: 1;
+  /**
+   * epoch ms
+   */
+  ts: number;
+  /**
+   * 웹이 만든 명령 id(uuid). 거부 알람이 이 값을 돌려준다
+   */
+  cmd_id: string;
+  /**
+   * 운영자 id(로그인 전에는 브라우저마다 만든 값)
+   */
+  operator: string;
+  /**
+   * 명령 대상 작업(서버가 발급한 task_id)
+   */
+  task_id: string;
   reason?: string;
 }
 
@@ -465,6 +633,10 @@ export interface TaskProposal {
    * @minItems 2
    */
   path_px?: [[number, number], [number, number], ...[number, number][]];
+  /**
+   * false면 카메라가 로봇 팔에 달려 함께 움직인다. 실행 중(running·paused·estopped) 영상 위에는 path_px를 그리지 않는다. 없으면 true
+   */
+  live_overlay?: boolean;
 }
 
 /**
@@ -567,6 +739,7 @@ export interface CommandPayloads {
   'cmd/edit_cancel': CmdEditCancel;
   'cmd/drag': CmdDrag;
   'cmd/approve': CmdApprove;
+  'cmd/reject': CmdReject;
   'cmd/confirm': CmdConfirm;
   'cmd/estop': CmdEstop;
   'cmd/resume': CmdResume;
@@ -574,6 +747,6 @@ export interface CommandPayloads {
 
 export type CommandSuffix = keyof CommandPayloads;
 
-export const COMMAND_SUFFIXES: readonly CommandSuffix[] = ['cmd/edit_start', 'cmd/edit_cancel', 'cmd/drag', 'cmd/approve', 'cmd/confirm', 'cmd/estop', 'cmd/resume'];
+export const COMMAND_SUFFIXES: readonly CommandSuffix[] = ['cmd/edit_start', 'cmd/edit_cancel', 'cmd/drag', 'cmd/approve', 'cmd/reject', 'cmd/confirm', 'cmd/estop', 'cmd/resume'];
 /** 사이트 토픽({prefix}/{site}/{suffix})으로도 보낼 수 있는 명령(모든 로봇 대상) */
 export const SITE_COMMAND_SUFFIXES: readonly CommandSuffix[] = ['cmd/estop', 'cmd/resume'];

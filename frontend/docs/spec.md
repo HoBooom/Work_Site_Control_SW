@@ -33,6 +33,7 @@
 - 가로 화면(노트북·태블릿 가로): 패널 왼쪽(기본 440px, 손잡이로 320px~62%), 트윈 오른쪽. 세로 화면: 트윈 위, 패널 아래.
 - 로봇을 고르지 않았으면 패널에 로봇 카드 목록을 보인다. 하단 독의 로봇 버튼은 늘 보이고 누르면 그 로봇을 고른다.
 - 알람은 트윈 위 카드(하단 독의 알람 버튼으로 열고 닫는다). 전체 긴급정지는 하단 독 오른쪽에 늘 있다.
+- 작업 상태가 바뀌면(승인 대기·용접 시작·용접 완료·정지)과 새 알람은 트윈 오른쪽 아래 상태 알림으로 띄운다. 하단 독 상태 점은 색으로 빛난다(ADR 0008).
 
 ## 3. 작업 상태와 명령(Mock 서버가 따르는 규칙 = 서버 명세 초안)
 
@@ -60,6 +61,8 @@
 | --- | --- |
 | `cmd-*` 스키마 7개(edit_start, edit_cancel, drag, approve, confirm, estop, resume. 긴급정지·재개는 셀 토픽과 사이트 토픽 둘 다) | 공통 `v, ts, cmd_id(웹이 만든 uuid), operator`. `task_id`(estop 제외). `drag`: `frame_id`, `path_px`([[x, y]...], 원본 프레임 픽셀). `confirm`: `result`(ok, rework) |
 | `task/proposal`, `task/snap` | 선택 필드 `frame_id`, `path_px`, `frame_size`([w, h]). 패널은 픽셀 경로를, 트윈은 mm 경로를 그린다 |
+| `cmd/reject` | 제안 경로 거부(proposed·editing). 버튼 '거부', ADR 0011 |
+| `task/proposal` | 선택 필드 `live_overlay`(false = 카메라가 팔에 달려 함께 움직인다, ADR 0010). 실행 중(running·paused·estopped)에는 영상 위에 경로를 그리지 않고, 카메라 칸 이름을 '팔 카메라 · 선 인식'으로 |
 | `alarm` | 선택 필드 `cmd_id`(어느 명령이 거부됐는지) |
 | `vision/metrics` | `latency_ms`, `confidence`, `disturbance`(0~1) |
 | `heartbeat` | `innoworks/operator/{client_id}/heartbeat`: `v, ts, site` |

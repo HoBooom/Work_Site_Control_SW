@@ -1,0 +1,67 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "arm-status",
+  "title": "ArmStatus",
+  "description": "innoworks/{site}/{cell}/arm/status. 젯슨 팔→서버, QoS 0, retained 금지. 0.5초마다와 단계가 바뀔 때. 5초 넘게 없으면 서버는 팔이 꺼진 것으로 본다(실행 중이면 일시정지).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "v",
+    "ts",
+    "phase"
+  ],
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "ts": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "epoch ms"
+    },
+    "phase": {
+      "type": "string",
+      "enum": [
+        "searching",
+        "waiting",
+        "running",
+        "done",
+        "failed",
+        "stopped"
+      ],
+      "description": "searching 경로를 찾는 중, waiting 경로를 보내고 결정을 기다림, running 승인받아 용접 중, done 끝, failed 실패(message에 까닭), stopped 서버의 정지 명령으로 멈춤"
+    },
+    "plan_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "팔이 만든 경로 id. 같은 경로를 다시 보낼 때는 같은 id"
+    },
+    "task_id": {
+      "type": "string",
+      "description": "running·done·failed·stopped면 결정에서 받은 task_id"
+    },
+    "progress": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "지금 실행 경로 기준 진행률. 모르면 뺀다(서버가 시간으로 추정)"
+    },
+    "step": {
+      "type": "string",
+      "maxLength": 64,
+      "description": "팔 쪽 세부 단계(예: observe, calibrating, travel, arrived). 표시·기록용"
+    },
+    "joints_deg": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "number"
+      },
+      "description": "관절 이름 → 각도(deg). 예: so101_1~so101_5"
+    },
+    "message": {
+      "type": "string",
+      "maxLength": 500
+    }
+  }
+}

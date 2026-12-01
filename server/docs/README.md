@@ -4,6 +4,8 @@ MIC-711D(Jetson)에서 도는 관제 서버다. 작업 상태의 기준을 들�
 
 현재(2026-11-20): Mock 어댑터(vision·robot·camera)로 끝까지 동작한다. 관제 화면 L3 검사(`app.spec.ts`)를 Node Mock 서버와 같이 통과한다(ADR 0007). 실제 비전·로봇·카메라는 팀원 코드가 오면 `adapters/*_real.py`, `camera/device.py`에 붙인다.
 
+2026-11-30: 팔 로봇 한 대는 젯슨이 제어하고, 서버는 MQTT `arm/*`로 경로 승인·거부·진행·완료 확인만 한다(`adapters/arm_mqtt.py`, ADR 0011). 그 로봇의 영상·제안 경로도 팔이 보낸다. 젯슨 쪽 예시는 `tools/arm-bridge`. 실제 팔로 승인 → 실행은 아직 해 보지 않았다.
+
 ## 실행
 
 ```
@@ -29,7 +31,7 @@ WELD_SERVER=python npx playwright test -c digital-twin/harness/playwright.config
 | --- | --- |
 | MQTT | 상태·명령·알람·메트릭 전부. 브로커는 개발 때 맥의 Mosquitto, 데모 때 Jetson |
 | HTTP | 영상(`/stream/{cell}`: 실제 카메라는 MJPEG, Mock은 PNG 한 장), 멈춘 프레임(`/frames/{frame_id}`), `/health`, 작업 기록(`/api/tasks`), API 문서(`/api/docs`), 웹 빌드 정적 서빙(`frontend/dist`가 있으면 `/`) |
-| 어댑터 | 팀원의 비전 모델·로봇 제어를 같은 프로세스에서 import |
+| 어댑터 | 팀원의 비전 모델은 같은 프로세스에서 import. 젯슨 팔은 MQTT `arm/plan·frame·status`를 받고 `arm/decision·stop·result`를 보낸다(서버는 장치를 열지 않는다) |
 
 기획서 초안의 WebSocket 채널은 MQTT로 바꾼다. 메시지 종류는 그대로이고 토픽으로 나뉠 뿐이다.
 
@@ -45,7 +47,7 @@ server/
 ├─ safety/     heartbeat 감시, scene(장면 변화)
 ├─ storage/    db(SQLite + PNG·NPY)
 ├─ metrics/    collector(추론 지연·신뢰도·외란)
-├─ adapters/   base(인터페이스), vision_real, robot_real
+├─ adapters/   base(인터페이스), vision_real, arm_mqtt(젯슨 팔: 로봇·카메라·비전을 MQTT arm/*로)
 └─ mock/       camera, frames, vision, robot
 ```
 

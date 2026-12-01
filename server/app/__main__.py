@@ -65,14 +65,17 @@ def build(args: argparse.Namespace) -> Runtime:
         from adapters.vision_real import RealVision
 
         vision = RealVision()
-    if "robot" in mocks:
-        from mock.robot import MockRobot
+    from mock.robot import MockRobot
 
-        robot = MockRobot(args.site, cells, run_ms=args.run_ms)
-    else:
-        from adapters.robot_real import RealRobot
+    robot = MockRobot(args.site, cells, run_ms=args.run_ms)
+    if "robot" not in mocks:
+        # 젯슨 팔 한 대(WELD_ROBOT_CELL)를 MQTT arm/*로(ADR 0011). 팔 제어는 젯슨이, 서버는 승인·확인만.
+        # 그 로봇의 영상·제안 경로도 팔이 보낸 것. 나머지 로봇과 그 자리의 트윈 자세는 Mock이 맡는다
+        from adapters.arm_mqtt import ArmCamera, ArmRobot, ArmVision
 
-        robot = RealRobot()
+        robot = ArmRobot(cells, fallback=robot)
+        camera = ArmCamera(camera, robot.link)
+        vision = ArmVision(vision, robot.link)
     storage = Storage(None if args.data == "none" else Path(args.data))
     return Runtime(args.site, camera, vision, robot, storage, propose_ms=args.propose_ms, heartbeat_timeout_ms=args.heartbeat_timeout_ms)
 
@@ -85,6 +88,8 @@ async def main(argv: list[str]) -> None:
     contracts = Contracts()
     bus = Bus(args.broker, args.site, list(rt.units), contracts, loop)
     rt.publish = bus.publish
+    if hasattr(rt.robot, "publish"):
+        rt.robot.publish = bus.publish  # 젯슨 팔에 arm/decision·stop·result를 보낸다
     bus.on_cell_connect = lambda cell: [bus.publish(cell, msg) for msg in rt.snapshot(cell)]
 
     def on_message(topic: str, raw: bytes) -> None:
@@ -93,11 +98,20 @@ async def main(argv: list[str]) -> None:
         what = contracts.parse(args.site, topic)
         if not what:
             return
+        spec = what["spec"]
+        if what["kind"] == "arm" and not spec.schema:  # arm/frame: JPEG 바이트
+            rt.arm_message(what["cell"], what["name"], bytes(raw))
+            return
         try:
             payload = json.loads(raw)
         except ValueError:
             return
-        spec = what["spec"]
+        if what["kind"] == "arm":
+            if contracts.valid(spec.schema, payload):
+                rt.arm_message(what["cell"], what["name"], payload)
+            else:
+                log.warning("젯슨 팔 메시지가 계약에 맞지 않다: %s %s", what["name"], contracts.errors(spec.schema, payload)[:3])
+            return
         if what["kind"] == "heartbeat":
             if contracts.valid(spec.schema, payload):
                 rt.operator_heartbeat(what["client"], payload)

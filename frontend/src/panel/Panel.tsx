@@ -89,6 +89,9 @@ function UnitPanel({ config, cellId, name }: { config: SiteConfig; cellId: strin
       case 'approve':
         cmdId = bus.command(cellId, 'cmd/approve', { task_id });
         break;
+      case 'reject':
+        cmdId = bus.command(cellId, 'cmd/reject', { task_id });
+        break;
       case 'edit':
         cmdId = bus.command(cellId, 'cmd/edit_start', { task_id });
         break;
@@ -128,6 +131,7 @@ function UnitPanel({ config, cellId, name }: { config: SiteConfig; cellId: strin
   const CLASS: Record<ControlId, string> = {
     edit: 'btn btn-secondary',
     'edit-cancel': 'btn btn-secondary',
+    reject: 'btn btn-secondary',
     approve: 'btn btn-primary btn-wide',
     'confirm-rework': 'btn btn-secondary',
     'confirm-ok': 'btn btn-primary btn-wide',

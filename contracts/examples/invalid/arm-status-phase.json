@@ -1,0 +1,9 @@
+{
+  "schema": "arm-status",
+  "why": "없는 단계",
+  "payload": {
+    "v": 1,
+    "ts": 1796040000000,
+    "phase": "welding"
+  }
+}

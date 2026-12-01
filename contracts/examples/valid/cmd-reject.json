@@ -1,0 +1,11 @@
+{
+  "schema": "cmd-reject",
+  "why": "제안 거부",
+  "payload": {
+    "v": 1,
+    "ts": 1796040000000,
+    "cmd_id": "c0ffee00-0002",
+    "operator": "op-a",
+    "task_id": "t-spider-1-0001"
+  }
+}

@@ -25,7 +25,7 @@ const schemaBySuffix = new Map(topics.cell_topics.map((t) => [t.suffix, t.schema
 for (const [suffix, id] of schemaBySuffix) {
   if (!ajv.getSchema(id)) fail('contracts/topics.json', `${suffix}의 스키마 ${id}가 없다`);
 }
-for (const t of [...(topics.command_topics ?? []), ...(topics.operator_topics ?? [])]) {
+for (const t of [...(topics.command_topics ?? []), ...(topics.operator_topics ?? []), ...(topics.arm_topics ?? []).filter((t) => t.schema)]) {
   if (!ajv.getSchema(t.schema)) fail('contracts/topics.json', `${t.suffix}의 스키마 ${t.schema}가 없다`);
 }
 const fmt = (errs) => errs.map((e) => `${e.instancePath || '/'} ${e.message}`).join('; ');

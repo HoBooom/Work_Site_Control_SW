@@ -72,7 +72,7 @@ const reject = (u, cmd, payload, why) => ({
 
 /** 명령 하나. 받아들이면 상태를 바꾸고 보낼 메시지를, 아니면 거부 알람을 돌려준다 */
 export function command(u, name, payload, now) {
-  const needTask = ['edit_start', 'edit_cancel', 'drag', 'approve', 'confirm'].includes(name);
+  const needTask = ['edit_start', 'edit_cancel', 'drag', 'approve', 'reject', 'confirm'].includes(name);
   if (needTask && payload.task_id !== u.taskId) return reject(u, name, payload, `지금 작업(${u.taskId ?? '없음'})이 아니다`);
   switch (name) {
     case 'edit_start': {
@@ -104,6 +104,15 @@ export function command(u, name, payload, now) {
       u.progress = 0;
       u.lastProgressAt = now;
       return { accepted: true, out: [stateMsg(u), { suffix: 'task/progress', payload: { task_id: u.taskId, progress: 0 } }] };
+    }
+    case 'reject': {
+      // 제안 경로를 버리고 idle로(서버 task/machine.py와 같다). 잠시 뒤 새 제안
+      if (u.state !== 'proposed' && u.state !== 'editing') return reject(u, name, payload, `${u.state} 상태`);
+      const editing = u.state === 'editing';
+      u.state = 'idle';
+      u.taskId = null;
+      u.proposal = null;
+      return { accepted: true, out: [stateMsg(u), ...(editing ? [snapCleared(u)] : [])] };
     }
     case 'confirm': {
       if (u.state !== 'completed') return reject(u, name, payload, `${u.state} 상태`);

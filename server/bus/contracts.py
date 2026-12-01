@@ -24,6 +24,7 @@ class TopicSpec:
     qos: int
     retained: bool
     scopes: tuple[str, ...] = ("cell",)
+    direction: str = ""
 
 
 class Contracts:
@@ -36,6 +37,8 @@ class Contracts:
             for t in topics["command_topics"]
         }
         self.operator = {t["suffix"]: TopicSpec(t["suffix"], t["schema"], t["qos"], t["retained"]) for t in topics["operator_topics"]}
+        # 젯슨 팔 ↔ 서버(ADR 0011). schema가 없으면(arm/frame) JSON이 아니다
+        self.arm = {t["suffix"]: TopicSpec(t["suffix"], t.get("schema") or "", t["qos"], t["retained"], direction=t["dir"]) for t in topics.get("arm_topics", [])}
 
     @cached_property
     def _validators(self) -> dict[str, Draft7Validator]:
@@ -57,7 +60,7 @@ class Contracts:
         return f"{self.prefix}/{site}/{cell}/{suffix}"
 
     def subscriptions(self, site: str) -> list[str]:
-        return [f"{self.prefix}/{site}/+/cmd/#", f"{self.prefix}/{site}/cmd/#", f"{self.prefix}/operator/+/heartbeat"]
+        return [f"{self.prefix}/{site}/+/cmd/#", f"{self.prefix}/{site}/cmd/#", f"{self.prefix}/operator/+/heartbeat", f"{self.prefix}/{site}/+/arm/#"]
 
     def parse(self, site: str, topic: str) -> dict | None:
         """받은 토픽을 해석: {'kind': 'command', 'cell': str|None, 'name', 'spec'} 또는 {'kind': 'heartbeat', 'client'}"""
@@ -69,6 +72,11 @@ class Contracts:
                 return {"kind": "heartbeat", "client": parts[2], "spec": self.operator[parts[3]]}
             return None
         if parts[1] != site:
+            return None
+        if len(parts) >= 5 and parts[3] == "arm":
+            spec = self.arm.get("/".join(parts[3:]))
+            if spec and spec.direction == "arm->server":  # 서버가 보낸 것(decision 등)은 되돌아와도 무시
+                return {"kind": "arm", "cell": parts[2], "name": spec.suffix, "spec": spec}
             return None
         site_scope = parts[2] == "cmd"
         suffix = "/".join(parts[2:] if site_scope else parts[3:])

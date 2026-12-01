@@ -1,0 +1,594 @@
+"""젯슨 팔 브리지(ADR 0011): 팔 카메라와 팀원 follow5.py를 관제 서버와 MQTT arm/*로 잇는다. 젯슨에서 팀원 python3(3.8)로 돈다.
+
+팔 제어는 젯슨이 하고, 관제 서버는 카메라·경로 승인·진행 확인·완료 확인만 한다.
+
+--camera-only  영상만: 카메라 화면(선 인식을 그린 것) → arm/frame. 서보 포트를 열지 않고, 경로 제안·follow5 실행도 하지 않는다.
+               팔은 젯슨에서 평소처럼 제어한다. 팀원 코드(follow5.py 등)가 돌기 시작하면 0.2초 안에 카메라를 내주고,
+               그 프로그램이 --snap /tmp/arm_snap.jpg로 쓰는 화면이 있으면 그것을 보낸다. 끝나면 카메라를 다시 잡는다.
+
+기본(승인 연동):
+  searching  카메라로 선을 찾는다(팀원 line_detect·marks·laser_spot). 영상 → arm/frame(초당 5장)
+  waiting    시작점(파랑)·끝점(빨강)이 둘 다 보이는 같은 선이 1초 이어지면 경로를 고정하고 arm/plan을 2초마다 같은 plan_id로 보낸다.
+             팔은 움직이지 않는다(--line-only면 점 없이 선만으로도 제안)
+  ── arm/decision approve=true ──→ running: 카메라를 놓고 follow5.py를 띄운다(--snap 영상 → arm/frame)
+  ── arm/decision approve=false ─→ 10초 쉬고 searching
+  running    follow5 출력 → arm/status(step·관절). 끝나면 done / failed(까닭), arm/stop이면 SIGTERM → stopped
+
+서보 보드(CH343)는 이 젯슨에서 USB를 다시 잡은 직후의 첫 연결만 확실히 된다(한 번 쓰고 나면 'servos did not respond').
+그래서 팔을 쓰기 직전(승인받아 follow5.py를 돌릴 때, --observe로 올릴 때)에 소프트웨어로 USB를 리셋한다(arm_preview.reset_servo_board).
+그 밖에는 서보 포트를 열지 않는다.
+
+  python3 -u arm_bridge.py --camera-only                          # 카메라만
+  python3 -u arm_bridge.py --site ship-block --cell spider-1      # 승인 연동
+  python3 -u arm_bridge.py --video ~/aiot/laser_tracker/runs/z_run11.avi --fake-follow5 --line-only   # 팔 없이 시험
+
+paho-mqtt 1.x(젯슨 apt)와 2.x 둘 다 된다. 토픽·형식: contracts/topics.json arm_topics, contracts/schemas/arm-*.schema.json.
+"""
+import argparse
+import glob
+import json
+import os
+import queue
+import re
+import signal
+import subprocess
+import sys
+import threading
+import time
+import uuid
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import arm_preview as AP  # noqa: E402  같은 폴더: 인식·그리기·자세 이동
+
+STOP = False
+TICKS_PER_REV = 4096
+Q_RE = re.compile(r"q=\[([-\d,\s]+)\]")
+REJECT_HOLD_S = 10.0
+DARK_MEAN = 4.0  # 평균 밝기가 이보다 낮으면(0~255) 빛이 안 들어오는 것으로 본다
+PLAN_LOST_S = 5.0  # 보낸 경로(선)가 이만큼 안 보이면 거둔다
+STABLE_S = 1.0  # 같은 선이 이만큼 이어져야 경로를 고정한다
+FRAME_EVERY_S = 0.2
+
+
+def log(*a):
+    print(time.strftime("%H:%M:%S"), *a, flush=True)
+
+
+def now_ms():
+    return int(time.time() * 1000)
+
+
+def ticks_to_deg(t):
+    return round((t - TICKS_PER_REV / 2) * 360 / TICKS_PER_REV, 2)
+
+
+def parse_line(s):
+    """follow5.py 출력 한 줄 → 바뀐 것(서버에 있던 adapters/robot_real.py와 같은 규칙)"""
+    s = s.strip()
+    out = {}
+    if s.startswith("moving to observe pose"):
+        out["step"] = "observe"
+    elif "calibration needed" in s or s.startswith("measuring calibration grid"):
+        out["step"] = "calibrating"
+    elif s.startswith("at START"):
+        out["step"] = "travel"
+    elif s.startswith("reached END"):
+        out["step"] = "arrived"
+    elif s.startswith("result:"):
+        r = s[len("result:"):].strip()
+        out["end"] = "done" if r == "completed" else "failed"
+        out["result"] = r
+    m = Q_RE.search(s)
+    if m:
+        try:
+            out["q"] = [int(v) for v in m.group(1).split(",") if v.strip()]
+        except ValueError:
+            pass
+    return out
+
+
+def similar(a, b, tol=25.0, either=False):
+    """두 경로의 양 끝이 tol 픽셀 안이면 같은 선으로 본다. either면 방향이 뒤집힌 것도 같은 선"""
+    if not a or not b:
+        return False
+    d = lambda p, q: ((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2) ** 0.5  # noqa: E731
+    if d(a[0], b[0]) < tol and d(a[-1], b[-1]) < tol:
+        return True
+    return either and d(a[0], b[-1]) < tol and d(a[-1], b[0]) < tol
+
+
+class Mqtt:
+    def __init__(self, host, port, site, cell):
+        import paho.mqtt.client as mqtt
+
+        self.base = "innoworks/%s/%s/arm/" % (site, cell)
+        self.inbox = queue.Queue()
+        try:
+            import warnings
+
+            warnings.filterwarnings("ignore", category=DeprecationWarning)  # paho 2.x: 1.x 콜백을 그대로 쓴다
+            self.c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION1, client_id="arm-bridge-%s" % cell)
+        except AttributeError:  # paho 1.x
+            self.c = mqtt.Client(client_id="arm-bridge-%s" % cell)
+        self.c.on_connect = self._on_connect
+        self.c.on_message = lambda _c, _u, m: self.inbox.put((m.topic[len(self.base):], m.payload))
+        self.c.reconnect_delay_set(1, 5)
+        self.c.connect_async(host, port, keepalive=10)
+        self.c.loop_start()
+
+    def _on_connect(self, c, _u, _f, rc):
+        log("MQTT 연결" if rc == 0 else "MQTT 연결 실패 %s" % rc)
+        for t in ("decision", "stop", "result"):
+            c.subscribe(self.base + t, qos=1)
+
+    def send(self, name, body, qos=0):
+        payload = dict(v=1, ts=now_ms(), **body)
+        self.c.publish(self.base + name, json.dumps(payload, ensure_ascii=False), qos=qos)
+
+    def frame(self, jpg):
+        self.c.publish(self.base + "frame", jpg, qos=0)
+
+    def close(self):
+        self.c.loop_stop()
+        self.c.disconnect()
+
+
+class Bridge:
+    def __init__(self, args):
+        self.a = args
+        self.code = os.path.abspath(os.path.expanduser(args.code))
+        os.chdir(self.code)
+        sys.path.insert(0, self.code)
+        self.m = Mqtt(args.broker, args.port, args.site, args.cell)
+        self.phase, self.msg = "searching", None
+        self.plan = None  # 고정한 경로 {plan_id, path_px, frame_size, ...}
+        self.cand, self.cand_t = None, 0.0  # 아직 고정하지 않은 후보
+        self.task = None
+        self.hold_until = 0.0
+        self.posed, self.pose_tried = False, False
+        self.so101 = os.path.expanduser("~/so101_arm")
+        self.last_status = 0.0
+        self.joints = None
+        self.snap = os.path.join("/tmp", "arm-bridge-%s.jpg" % args.cell)
+        self.dark = False
+        self.lost_t = None
+        self.reset_hint = None
+        self.recent = {}  # 최근에 보낸 경로 plan_id → path_px(번호가 바뀐 직후의 결정을 알아본다)
+        self.log_dir = os.path.abspath(os.path.expanduser(args.log_dir))
+
+    # ── 보내기 ──
+    def status(self, force=False, **extra):
+        t = time.time()
+        if not force and t - self.last_status < 0.5:
+            return
+        self.last_status = t
+        body = {"phase": self.phase}
+        if self.plan:
+            body["plan_id"] = self.plan["plan_id"]
+        if self.task:
+            body["task_id"] = self.task
+        if self.msg:
+            body["message"] = self.msg[:500]
+        if self.joints:
+            body["joints_deg"] = self.joints
+        body.update(extra)
+        self.m.send("status", body)
+
+    def set_phase(self, phase, msg=None, **extra):
+        if phase != self.phase:
+            log("단계:", self.phase, "→", phase, msg or "")
+        self.phase, self.msg = phase, msg
+        self.status(force=True, **extra)
+
+    # ── 받기 ──
+    def inbox(self):
+        out = []
+        while True:
+            try:
+                name, raw = self.m.inbox.get_nowait()
+            except queue.Empty:
+                return out
+            try:
+                out.append((name, json.loads(raw)))
+            except ValueError:
+                pass
+
+    # ── 대기: 카메라로 선 찾기 ──
+    def other_user(self):
+        """팀원 팔 코드로 도는 다른 파이썬 프로세스(follow5.py 등). 있으면 카메라를 내준다: 팔 제어가 먼저다"""
+        if self.a.video or not os.path.isdir("/proc"):
+            return None
+        me = os.getpid()
+        for d in os.listdir("/proc"):
+            if not d.isdigit() or int(d) == me:
+                continue
+            try:
+                with open("/proc/%s/cmdline" % d, "rb") as f:
+                    cmd = f.read().replace(b"\0", b" ").decode("utf-8", "ignore").strip()
+                if "python" not in cmd or "arm_bridge" in cmd or "arm-bridge" in cmd:
+                    continue
+                cwd = os.readlink("/proc/%s/cwd" % d)
+            except OSError:
+                continue
+            if cwd.startswith(self.code) or self.code in cmd or cwd.startswith(self.so101) or self.so101 in cmd:
+                return cmd[:80]
+        return None
+
+    def yielded(self, who, last_vis):
+        """다른 프로그램이 카메라를 쓰는 동안: 그 프로그램이 쓰는 --snap JPEG가 있으면 그것을, 없으면 마지막 화면을 어둡게 해 보낸다"""
+        import cv2
+
+        log("카메라를 내준다:", who)
+        held, gone_since, t_send, snap_mt = None, None, 0.0, 0.0
+        if last_vis is not None:
+            held = (last_vis * 0.35).astype(last_vis.dtype)
+            cv2.putText(held, "ARM PROGRAM IS USING THE CAMERA", (30, held.shape[0] // 2), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (255, 255, 255), 2, cv2.LINE_AA)
+            ok, jpg = cv2.imencode(".jpg", held, [cv2.IMWRITE_JPEG_QUALITY, 70])
+            held = jpg.tobytes() if ok else None
+        while not STOP:
+            t = time.time()
+            if self.other_user():
+                gone_since = None
+            else:
+                gone_since = gone_since or t
+                if t - gone_since >= 1.5:  # 끝났다: 장치가 풀릴 틈을 주고 다시 잡는다
+                    break
+            sent = False
+            for path in (self.a.watch, self.snap):
+                try:
+                    mt = os.path.getmtime(path)
+                except OSError:
+                    continue
+                if t - mt < 3.0:
+                    if mt != snap_mt:
+                        snap_mt = mt
+                        with open(path, "rb") as f:
+                            self.m.frame(f.read())
+                    sent = True
+                    break
+            if not sent and held and t - t_send >= 1.0:
+                t_send = t
+                self.m.frame(held)
+            self.msg = "팔 프로그램이 카메라를 쓰는 중: %s" % who
+            self.status()
+            self.inbox()  # 쌓이지 않게 비운다(이 동안의 결정은 따르지 않는다)
+            time.sleep(0.2)
+        self.msg = None
+        log("카메라를 다시 잡는다")
+
+    def search(self):
+        import cv2
+
+        who = self.other_user()
+        if who:
+            self.yielded(who, None)
+            return
+        cam = self.open_camera()
+        if cam is None:
+            self.set_phase("searching", "카메라를 열 수 없다")
+            time.sleep(3)
+            return
+        read, close = cam
+        last_frame, prev_path, t_path, t_check, vis = 0.0, None, 0.0, 0.0, None
+        try:
+            while not STOP:
+                if time.time() - t_check >= 0.2:
+                    t_check = time.time()
+                    who = self.other_user()
+                    if who:
+                        close()
+                        close = lambda: None  # noqa: E731
+                        self.yielded(who, vis)
+                        return
+                self.ensure_pose()
+                frame = read()
+                if frame is None:
+                    continue
+                t = time.time()
+                fresh = t - t_path >= 0.5  # 선 순서 잇기는 0.5초마다(젯슨에서 무겁다)
+                det = AP.detect(frame, None if fresh else prev_path)
+                if fresh:
+                    prev_path, t_path = det["path"], t
+                if not self.a.camera_only:
+                    self.track(det, frame.shape)
+                if t - last_frame >= FRAME_EVERY_S:
+                    last_frame = t
+                    vis = AP.draw(frame, det, 1.0 / FRAME_EVERY_S)
+                    dark = float(frame[::8, ::8].mean()) < DARK_MEAN
+                    if dark:  # 영상은 오는데 빛이 없다: 관제 화면에서 바로 알 수 있게
+                        for i, txt in enumerate(("CAMERA OK, IMAGE IS DARK", "lens cap / lights off / arm folded (rest pose)?")):
+                            cv2.putText(vis, txt, (30, vis.shape[0] // 2 + 40 * i), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 200, 255), 2, cv2.LINE_AA)
+                    self.dark = dark
+                    if self.plan:
+                        import numpy as np
+
+                        p = np.array(self.plan["path_px"], np.int32).reshape(-1, 1, 2)
+                        cv2.polylines(vis, [p], False, (255, 255, 255), 2, cv2.LINE_AA)
+                    ok, jpg = cv2.imencode(".jpg", vis, [cv2.IMWRITE_JPEG_QUALITY, 75])
+                    if ok:
+                        self.m.frame(jpg.tobytes())
+                if self.plan and t - self.plan.get("_sent", 0) >= 2.0:
+                    self.plan["_sent"] = t
+                    self.m.send("plan", {k: v for k, v in self.plan.items() if not k.startswith("_")}, qos=1)
+                if self.phase == "searching" and not self.plan:
+                    self.msg = "카메라는 정상인데 영상이 어둡다(렌즈 가림·조명·팔이 접힌 자세?)" if self.dark else None
+                self.status()
+                for name, msg in self.inbox():
+                    if not self.a.camera_only and self.on_message(name, msg):
+                        return  # 승인: 카메라를 놓고 follow5로
+                if self.a.video:
+                    time.sleep(0.05)
+        finally:
+            close()
+
+    def track(self, det, shape):
+        """같은 선이 STABLE_S 이어지면 경로를 고정(waiting). 거부 뒤에는 잠시 쉰다"""
+        t = time.time()
+        path = det["path"]
+        if self.plan:
+            # 기다리는 동안 그 선이 화면에서 사라지면(팔·종이가 움직였다) 경로를 거둔다. 서버도 제안을 닫는다.
+            # 선만 보면 된다: 시작점·끝점 인식은 프레임마다 흔들리고, 시작점을 놓치면 선의 방향이 뒤집혀 나온다
+            if path and similar(self.plan["path_px"], path, tol=80.0, either=True):
+                self.lost_t = None
+            else:
+                self.lost_t = self.lost_t or t
+                if t - self.lost_t >= PLAN_LOST_S:
+                    log("경로가 화면에서 사라졌다:", self.plan["plan_id"])
+                    self.plan, self.cand, self.lost_t = None, None, None
+                    self.set_phase("searching", "경로가 화면에서 사라졌다")
+            return
+        if t < self.hold_until:
+            return
+        # 제안 조건: 흰 종이 위의 선 + 파란 시작점(선의 방향이 정해진다). 끝점은 없어도 된다(follow5.py도 선의 끝을 도착으로 본다).
+        # 종이 밖은 detect가 이미 걸렀다(책상의 전선). --line-only면 시작점 없이도 제안
+        if path and not self.a.line_only and not (det.get("sheet") and det["blue"]):
+            path = None
+        if not path:
+            self.cand = None
+            if self.phase != "searching":
+                self.set_phase("searching")
+            return
+        if not similar(self.cand, path):
+            self.cand, self.cand_t = path, t
+            return
+        if t - self.cand_t < STABLE_S:
+            return
+        h, w = shape[:2]
+        clip = lambda p: [min(max(p[0], 0.0), w - 1.0), min(max(p[1], 0.0), h - 1.0)]  # noqa: E731
+        self.plan = {"plan_id": "p-" + uuid.uuid4().hex[:8], "path_px": [clip(p) for p in path], "frame_size": [w, h], "confidence": det["conf"]}
+        if det["blue"]:
+            self.plan["start_px"] = clip(det["blue"])
+        if det["red"]:
+            self.plan["end_px"] = clip(det["red"])
+        self.recent[self.plan["plan_id"]] = self.plan["path_px"]
+        for old in list(self.recent)[:-6]:
+            del self.recent[old]
+        self.set_phase("waiting", "경로 %d점, 승인을 기다린다" % len(path))
+
+    def on_message(self, name, msg):
+        """True면 follow5를 시작한다"""
+        if name == "decision":
+            pid = msg.get("plan_id")
+            if self.plan and pid != self.plan["plan_id"] and similar(self.recent.get(pid), self.plan["path_px"], tol=80.0, either=True):
+                # 화면이 본 것은 조금 전 번호지만 같은 선이다(인식이 흔들려 번호만 바뀌었다): 지금 경로의 결정으로 받는다
+                log("이전 번호(%s)의 결정을 같은 선(%s)의 것으로 받는다" % (pid, self.plan["plan_id"]))
+            elif not self.plan or pid != self.plan["plan_id"]:
+                log("모르는 경로의 %s: %s" % ("승인" if msg.get("approve") else "거부(이미 닫힌 경로, 무시)", msg.get("plan_id")))
+                if msg.get("approve"):  # 서버가 기다리지 않게 바로 실패를 알린다
+                    self.m.send("status", {"phase": "failed", "task_id": msg.get("task_id"), "message": "모르는 경로(plan_id %s)" % msg.get("plan_id")}, qos=1)
+                return False
+            if not msg.get("approve"):
+                log("거부:", self.plan["plan_id"])
+                self.plan, self.cand = None, None
+                self.hold_until = time.time() + REJECT_HOLD_S
+                self.set_phase("searching", "거부됨. %d초 뒤 다시 찾는다" % REJECT_HOLD_S)
+                return False
+            self.task = msg.get("task_id")
+            log("승인:", self.plan["plan_id"], self.task, "(사람이 고친 경로)" if msg.get("edited") else "")
+            return True
+        if name == "result":
+            log("확인 결과:", msg.get("task_id"), msg.get("result"))
+        return False
+
+    def open_camera(self):
+        if self.a.video:
+            import cv2
+
+            cap = cv2.VideoCapture(self.a.video)
+
+            def read():
+                ok, f = cap.read()
+                if not ok:
+                    cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+                    ok, f = cap.read()
+                return f if ok else None
+
+            return (read, cap.release) if cap.isOpened() else None
+        AP.use_camera(self.code)
+        import vision  # noqa: E402  팀원 카메라
+
+        try:
+            cam = vision.Camera()
+        except Exception as e:  # noqa: BLE001
+            log("카메라:", e)
+            return None
+        def close():
+            cam.running = False  # 읽기 스레드가 멈춘 뒤에 장치를 놓는다(읽는 중에 놓으면 OpenCV가 죽을 수 있다)
+            time.sleep(0.15)
+            cam.cap.release()
+
+        return (lambda: cam.read(timeout=2.0)[1]), close
+
+    def ensure_pose(self):
+        """--observe일 때만 관측 자세로(종이를 보게). 한 번만 해 본다: 서보 포트(CH343)는 여닫기를 되풀이하면 멈춘다"""
+        if self.posed or self.pose_tried or self.a.video or not self.a.observe or self.a.camera_only:
+            return
+        self.pose_tried = True
+        self.reset_board()
+        try:
+            AP.move_to("observe")
+            self.posed, self.msg = True, None
+            log("관측 자세")
+        except Exception as e:  # noqa: BLE001
+            self.msg = "팔을 관측 자세로 못 올렸다(다시 하려면 브리지를 다시 띄운다): %s" % e
+            log(self.msg)
+
+    def reset_board(self):
+        """팔을 쓰기 직전에 서보 보드를 소프트웨어로 다시 꽂는다(이 보드는 그 직후의 첫 연결만 확실히 된다)"""
+        if self.a.video or self.a.fake_follow5:
+            return True
+        ok, why = AP.reset_servo_board()
+        log(why)
+        self.reset_hint = None if ok else why
+        return ok
+
+    # ── 실행: follow5.py ──
+    def run(self):
+        self.set_phase("running", None, step="start", progress=0.0)
+        if self.a.fake_follow5:
+            cmd = [sys.executable, "-u", "-c", FAKE_FOLLOW5, "--snap", self.snap]
+        else:
+            launch = os.path.join(HERE, "follow5_launch.py")
+            cmd = [sys.executable, "-u", launch, "--code", self.code, "--"] + self.a.follow5_args.split() + ["--snap", self.snap]
+        os.makedirs(self.log_dir, exist_ok=True)
+        log_path = os.path.join(self.log_dir, "follow5-%s.log" % time.strftime("%Y%m%d-%H%M%S"))
+        logf = open(log_path, "a")
+        log("follow5 출력:", log_path)
+        proc = None
+        for attempt in range(1, 5):  # 서보 포트가 열리지 않으면(CH343) 다시(팀원 run.sh와 같다)
+            self.reset_board()
+            logf.write("=== attempt %d: %s\n" % (attempt, " ".join(cmd)))
+            logf.flush()
+            proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True, bufsize=1, start_new_session=True)
+            lines = queue.Queue()
+
+            def pump(p=proc, q=lines):
+                for ln in p.stdout:
+                    q.put(ln)
+                q.put(None)  # 끝
+
+            threading.Thread(target=pump, daemon=True).start()
+            started, end, result, t_frame, t_start = False, None, None, 0.0, time.time()
+            stopped, tail = False, []
+            while True:
+                try:
+                    line = lines.get(timeout=0.1)
+                except queue.Empty:
+                    line = ""
+                if line is None:
+                    break
+                if line:
+                    logf.write(line)
+                    logf.flush()
+                    tail = (tail + [line.strip()])[-5:]
+                    ch = parse_line(line)
+                    if "q" in ch:
+                        self.joints = {"so101_%d" % (i + 1): ticks_to_deg(q) for i, q in enumerate(ch["q"])}
+                    if "step" in ch:
+                        started = True
+                        extra = {"step": ch["step"]}
+                        if ch["step"] == "arrived":
+                            extra["progress"] = 0.97
+                        self.status(force=True, **extra)
+                    if "end" in ch:
+                        end, result = ch["end"], ch["result"]
+                if not started and time.time() - t_start > 10 and proc.poll() is None:
+                    os.killpg(proc.pid, signal.SIGKILL)  # 포트가 멈췄다
+                for name, msg in self.inbox():
+                    if name == "stop" and not stopped:
+                        stopped = True
+                        log("정지:", msg.get("reason"))
+                        os.killpg(proc.pid, signal.SIGTERM)  # follow5가 그 자리에 멈춘 뒤 쉬는 자세로
+                if STOP and not stopped:
+                    stopped = True
+                    os.killpg(proc.pid, signal.SIGTERM)
+                if time.time() - t_frame >= 0.5 and os.path.exists(self.snap):
+                    t_frame = time.time()
+                    with open(self.snap, "rb") as f:
+                        self.m.frame(f.read())
+                self.status()
+            proc.wait()
+            if not started and not stopped and attempt < 4:
+                log("follow5가 시작하지 못했다(시도 %d/4): %s" % (attempt, tail[-1] if tail else "출력 없음"))
+                time.sleep(1)
+                continue
+            break
+        logf.close()
+        if stopped:
+            # 경로는 그대로 둔다: 서버에서 재개 → 다시 승인하면 같은 plan_id로 온다(follow5는 처음부터 다시 따라간다)
+            self.set_phase("stopped", result or "정지 명령")
+            self.task = None
+        elif end == "done":
+            self.set_phase("done", None, progress=1.0)
+            self.plan, self.cand, self.task = None, None, None
+        else:
+            why = result or "follow5 종료: %s" % (tail[-1] if tail else "?")
+            if not started and self.reset_hint:  # 서보에 붙지도 못했다: 리셋을 못 한 까닭을 함께 알린다
+                why = "%s / %s" % (why, self.reset_hint)
+            self.set_phase("failed", why)
+            self.plan, self.cand, self.task = None, None, None
+        self.posed, self.pose_tried = False, False  # follow5가 쉬는 자세로 내렸다
+        time.sleep(1)
+
+    def loop(self):
+        log("브리지 시작:", self.m.base, "(카메라: %s%s)" % (self.a.video or "팔", ", 영상만: 팔·서보는 건드리지 않는다" if self.a.camera_only else ""))
+        while not STOP:
+            self.search()
+            if STOP:
+                break
+            if self.task:
+                self.run()
+                self.set_phase("searching")
+        self.set_phase("searching", "브리지 종료")
+        if self.posed and not self.a.video:
+            try:
+                AP.move_to("rest")
+            except Exception as e:  # noqa: BLE001
+                log("쉬는 자세로 못 내렸다:", e)
+        self.m.close()
+
+
+FAKE_FOLLOW5 = r"""
+import sys, time, os
+snap = sys.argv[sys.argv.index('--snap') + 1]
+import cv2, numpy as np
+print('moving to observe pose [2048, 2048, 2048, 2048, 2048]', flush=True); time.sleep(0.5)
+print('at START (blue) -> travelling along the line', flush=True)
+for i in range(8):
+    img = np.full((600, 960, 3), 50, np.uint8); cv2.putText(img, 'FAKE FOLLOW5 %d' % i, (60, 300), 0, 2, (0, 0, 255), 3)
+    cv2.imwrite(snap + '.tmp.jpg', img); os.replace(snap + '.tmp.jpg', snap)
+    print('TRAVEL q=[%d, 1900, 2048, 3000, 2048]' % (2000 + 20 * i), flush=True); time.sleep(0.5)
+print('reached END (red)', flush=True)
+print('result: completed', flush=True)
+"""
+
+
+def main():
+    ap = argparse.ArgumentParser(description="젯슨 팔 ↔ 관제 서버 MQTT 브리지")
+    ap.add_argument("--broker", default="localhost")
+    ap.add_argument("--port", type=int, default=1883)
+    ap.add_argument("--site", default="ship-block")
+    ap.add_argument("--cell", default="spider-1")
+    ap.add_argument("--code", default="~/aiot/laser_tracker", help="팀원 laser_tracker 폴더")
+    ap.add_argument("--follow5-args", default="", help='follow5.py에 더 줄 인자(예: "--arc weak")')
+    ap.add_argument("--camera-only", action="store_true", help="카메라 영상만 관제에 보낸다. 서보 포트를 열지 않고, 경로 제안·follow5 실행도 하지 않는다")
+    ap.add_argument("--observe", action="store_true", help="대기 때 이 브리지가 팔을 관측 자세로 올린다(기본: 팔을 건드리지 않는다)")
+    ap.add_argument("--watch", default="/tmp/arm_snap.jpg", help="다른 프로그램이 카메라를 쓰는 동안 이 JPEG가 새로 쓰이면 그것을 보낸다(follow5.py --snap 경로)")
+    ap.add_argument("--log-dir", default=os.path.join(HERE, "..", "..", "data", "robot"), help="follow5.py 출력을 남길 폴더")
+    ap.add_argument("--line-only", action="store_true", help="시작점·끝점이 안 보여도 선만으로 경로를 제안한다(기본: 둘 다 보여야 제안)")
+    ap.add_argument("--video", help="카메라 대신 녹화 영상(팔 없이 시험)")
+    ap.add_argument("--fake-follow5", action="store_true", help="follow5 대신 가짜(팔 없이 시험)")
+    args = ap.parse_args()
+
+    def bye(*_):
+        global STOP
+        STOP = True
+
+    signal.signal(signal.SIGTERM, bye)
+    signal.signal(signal.SIGINT, bye)
+    Bridge(args).loop()
+
+
+if __name__ == "__main__":
+    main()

@@ -46,9 +46,17 @@ innoworks/{site}/{cell}/task/progress    서버→웹  진행률, QoS 0
 innoworks/{site}/{cell}/vision/metrics   서버→웹  지연·신뢰도·외란 강도, QoS 0
 innoworks/{site}/{cell}/alarm            서버→웹  QoS 1
 innoworks/{site}/{cell}/status           서버→웹  online/offline, retained, LWT
-innoworks/{site}/{cell}/cmd/{이름}        웹→서버  edit_start, edit_cancel, drag, approve, confirm, estop, resume. QoS 1
+innoworks/{site}/{cell}/cmd/{이름}        웹→서버  edit_start, edit_cancel, drag, approve, reject, confirm, estop, resume. QoS 1
 innoworks/operator/{client_id}/heartbeat 웹→서버  1초마다, QoS 0
+innoworks/{site}/{cell}/arm/plan         젯슨 팔→서버  찾은 경로(픽셀), 결정 전까지 2초마다 같은 plan_id
+innoworks/{site}/{cell}/arm/frame        젯슨 팔→서버  카메라 JPEG 바이트(JSON 아님)
+innoworks/{site}/{cell}/arm/status       젯슨 팔→서버  단계·진행률·관절, 0.5초마다
+innoworks/{site}/{cell}/arm/decision     서버→젯슨 팔  승인(경로)·거부
+innoworks/{site}/{cell}/arm/stop         서버→젯슨 팔  긴급정지·일시정지
+innoworks/{site}/{cell}/arm/result       서버→젯슨 팔  완료 확인(ok·rework)
 ```
+
+`arm/*`는 젯슨 팔과 서버 사이 것이다(ADR 0011, `topics.json` `arm_topics`). 웹은 구독하지 않는다. 젯슨 쪽 규칙은 `tools/arm-bridge/README.md`.
 
 - 브로커: 엣지는 mosquitto(`infra/mosquitto.conf`), 맥 개발·검사는 aedes(`infra/broker.mjs`). 서버·도구는 TCP 1883, 브라우저는 WebSocket 9001(ADR 0004).
 - 웹(bus)은 받은 payload를 이 폴더의 스키마로 검사하고, 틀린 메시지는 경고하고 버린다.

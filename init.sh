@@ -7,12 +7,14 @@
 #   ./init.sh play ship-block-weld 서버 대신 픽스처를 반복 재생(명령에는 답하지 않는다)
 #   LAN=1 ./init.sh                같은 네트워크의 태블릿에서 http://<맥 IP>:5173/ 로 연다
 #   MOCK=robot,camera ./init.sh    Mock으로 쓸 장비를 고른다(빠진 것은 실제 어댑터)
+#   ./init.sh edge 사용자@엣지주소   실제 로봇: 코드를 MIC-711D로 보내 브로커·서버(팔)를 띄우고, 이 맥의 프론트를 거기에 붙인다
+#   DEPLOY=0 ./init.sh edge …      보내기·띄우기 없이 이미 돌고 있는 엣지에 프론트만 붙인다
 #   ./init.sh --setup              설치만 하고 실행하지 않는다
 #   ./init.sh --check              무엇이 준비됐는지만 본다(설치·실행 없음)
 #   ./init.sh --help
 #
-# 실행 부분은 infra/dev.sh가 맡는다. 이 스크립트는 그 앞의 준비와 점검을 더한다.
-# 끝낼 때는 Ctrl+C. 브로커·서버·프론트가 함께 내려간다.
+# 실행 부분은 infra/dev.sh(맥), infra/edge.sh(엣지)가 맡는다. 이 스크립트는 그 앞의 준비와 점검을 더한다.
+# 끝낼 때는 Ctrl+C. 브로커·서버·프론트가 함께 내려간다(edge 모드는 엣지 쪽도).
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -25,7 +27,7 @@ step() { echo; echo "${bold}$*${reset}"; }
 
 action=run
 case "${1:-}" in
-  -h|--help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
   --setup) action=setup; shift ;;
   --check) action=check; shift ;;
 esac
@@ -33,9 +35,103 @@ mode="${1:-server}"
 site="${2:-ship-block}"
 case "$mode" in
   server|mock|play) ;;
-  *) echo "모르는 모드: $mode (server, mock, play). ./init.sh --help" >&2; exit 2 ;;
+  edge)
+    edge="${2:-${EDGE:-}}"; site="${3:-ship-block}"
+    [ -n "$edge" ] || { echo "엣지 주소가 없다: ./init.sh edge 사용자@엣지주소 [사이트]  (예: ./init.sh edge nvidia@192.168.0.50)" >&2; exit 2; }
+    ;;
+  *) echo "모르는 모드: $mode (server, mock, play, edge). ./init.sh --help" >&2; exit 2 ;;
 esac
 need_python=0; [ "$mode" = server ] && need_python=1
+
+lan_host() { ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || hostname -I 2>/dev/null | awk '{print $1}' || true; }
+
+# ── edge 모드: 실제 로봇은 MIC-711D에서, 이 맥은 프론트만 ─────────────────
+if [ "$mode" = edge ]; then
+  problems=0
+  edge_dir="${EDGE_DIR:-welding-hitl}"   # 엣지 홈 아래
+  ssh_opts=(-o BatchMode=yes -o ConnectTimeout=5)
+  # ssh 별칭(~/.ssh/config)도 받는다: 실제 주소는 ssh -G로 푼다
+  edge_ip="$(ssh -G "$edge" 2>/dev/null | awk '/^hostname /{print $2; exit}')"; edge_ip="${edge_ip:-${edge#*@}}"
+
+  step "1. 필요한 도구"
+  for t in node ssh rsync curl; do
+    if command -v "$t" >/dev/null 2>&1; then ok "$t"; else fail "$t가 없다"; problems=$((problems + 1)); fi
+  done
+  if [ "$problems" -gt 0 ]; then echo; echo "${red}도구가 모자라 멈춘다.${reset}"; exit 1; fi
+
+  step "2. 의존성"
+  if [ -d node_modules ] && [ -f node_modules/.package-lock.json ] && [ ! package-lock.json -nt node_modules/.package-lock.json ]; then ok "node_modules 최신"
+  elif [ "$action" = check ]; then warn "node_modules 설치·갱신 필요(npm install)"; problems=$((problems + 1))
+  else echo "  npm install …"; npm install --no-audit --no-fund; ok "node_modules 설치"; fi
+
+  step "3. 엣지 연결 ($edge → $edge_ip)"
+  if ssh "${ssh_opts[@]}" "$edge" true 2>/dev/null; then ok "ssh 접속"
+  else
+    fail "ssh $edge 에 비밀번호 없이 접속하지 못했다"
+    echo "     ${dim}같은 네트워크인지 확인하고, 키를 한 번 등록한다: ssh-copy-id $edge${reset}"
+    problems=$((problems + 1))
+  fi
+  if lsof -nP -iTCP:5173 -sTCP:LISTEN -t >/dev/null 2>&1; then warn "5173 사용 중. 프론트는 다음 빈 포트(5174…)로 뜬다"; else ok "5173 비어 있음"; fi
+  if [ "$action" != run ]; then
+    echo; if [ "$problems" = 0 ]; then echo "${green}준비됐다.${reset} ./init.sh edge $edge"; else echo "${yellow}위의 ${problems}가지를 먼저 해결한다.${reset}"; fi
+    exit 0
+  fi
+  if [ "$problems" -gt 0 ]; then echo; echo "${red}엣지에 붙지 못해 멈춘다.${reset}"; exit 1; fi
+
+  pids=()
+  cleanup() { for p in ${pids[@]+"${pids[@]}"}; do kill "$p" 2>/dev/null || true; done; }
+  trap cleanup EXIT INT TERM
+
+  if [ "${DEPLOY:-1}" != 0 ]; then
+    step "4. 엣지로 보내기"
+    echo "  웹 빌드(엣지 8090에서 태블릿이 바로 열 수 있게) …"
+    VITE_DEFAULT_SITE="$site" npm run build -w frontend >/dev/null
+    ok "frontend/dist"
+    # 서버가 읽는 것만 보낸다: server·contracts·site-config·픽스처·Mock 사이트·웹 빌드. 엣지의 .venv·data는 지우지 않는다
+    rsync -az --delete \
+      --exclude .git --exclude node_modules --exclude .venv --exclude data --exclude __pycache__ --exclude .pytest_cache \
+      --exclude digital-twin/pipeline --exclude digital-twin/harness --exclude digital-twin/assets \
+      --exclude frontend/public --exclude frontend/src --exclude test-results --exclude playwright-report --exclude .DS_Store \
+      ./ "$edge:$edge_dir/"
+    ok "rsync → $edge:~/$edge_dir"
+
+    step "5. 엣지 실행 (브로커 + 서버 + 실제 로봇)"
+    remote_env=""
+    for v in MOCK WELD_ROBOT_CELL WELD_ARM_TRAVEL_S; do
+      if [ -n "${!v:-}" ]; then remote_env+="$v=$(printf %q "${!v}") "; fi
+    done
+    # -tt: 이 창에서 Ctrl+C하거나 ssh가 끊기면 엣지 쪽도 내려간다(infra/edge.sh가 HUP을 받는다)
+    ssh -tt "$edge" "cd $edge_dir && ${remote_env}exec bash infra/edge.sh $(printf %q "$site")" &
+    pids+=($!)
+  else
+    step "4. 엣지 실행은 건너뛴다(DEPLOY=0): 이미 돌고 있는 엣지에 붙는다"
+  fi
+
+  echo "  엣지 서버를 기다린다(처음에는 Python·패키지 설치로 몇 분) …"
+  for _ in $(seq 300); do
+    curl -sf -m 2 "http://$edge_ip:8090/health" >/dev/null 2>&1 && break
+    if [ "${DEPLOY:-1}" != 0 ] && ! kill -0 "${pids[0]}" 2>/dev/null; then echo; echo "${red}엣지 실행이 끝났다. 위의 [edge] 줄을 본다.${reset}"; exit 1; fi
+    sleep 1
+  done
+  if ! curl -sf -m 2 "http://$edge_ip:8090/health" >/dev/null 2>&1; then echo "${red}5분 안에 엣지 서버(http://$edge_ip:8090/health)가 뜨지 않았다.${reset}"; exit 1; fi
+  ok "엣지 서버 http://$edge_ip:8090/health"
+
+  host=localhost
+  if [ "${LAN:-0}" = 1 ]; then host="$(lan_host)"; host="${host:-localhost}"; fi
+  step "6. 이 맥의 프론트 → 엣지 브로커·서버"
+  echo
+  echo "  ${bold}관제 화면${reset}   http://$host:5173/?site=$site     ${dim}(맥 개발 서버, 고치면 바로 바뀐다)${reset}"
+  echo "  엣지 화면    http://$edge_ip:8090/?site=$site   ${dim}(맥 없이 엣지가 직접 준다. 태블릿은 이것도 된다)${reset}"
+  echo "  서버 API     http://$edge_ip:8090/api/docs  ·  /api/tasks"
+  echo
+  echo "  ${dim}끝내려면 Ctrl+C(엣지 쪽도 내려간다).${reset}"
+  echo
+  export VITE_BROKER_URL="ws://$edge_ip:9001" WELD_MEDIA_URL="http://$edge_ip:8090" VITE_DEFAULT_SITE="$site"
+  if [ "${LAN:-0}" = 1 ]; then npm run dev -w frontend -- --host & else npm run dev -w frontend & fi
+  pids+=($!)
+  wait
+  exit 0
+fi
 
 problems=0
 
@@ -114,7 +210,7 @@ if [ "$problems" -gt 0 ]; then echo; echo "${red}포트가 사용 중이라 멈�
 # ── 4. 실행 ────────────────────────────────────────────────
 host=localhost
 if [ "${LAN:-0}" = 1 ]; then
-  lan_ip="$(ipconfig getifaddr en0 2>/dev/null || hostname -I 2>/dev/null | awk '{print $1}' || true)"
+  lan_ip="$(lan_host)"
   [ -n "$lan_ip" ] && host="$lan_ip"
 fi
 step "4. 실행 (모드 $mode, $([ "$mode" = play ] && echo "픽스처" || echo "사이트") $site)"

@@ -56,6 +56,7 @@ npm run dev                                   # infra/dev.sh: 브로커(aedes, 1
 npm run dev -- mock                           # 서버 대신 Node Mock 서버(tools/mock-server.mjs)
 npm run dev -- play ship-block-weld           # 서버 대신 픽스처를 반복 재생
 LAN=1 npm run dev                             # 같은 네트워크의 태블릿에서 http://<맥 IP>:5173/ 로 연다
+./init.sh edge 사용자@엣지주소                   # 실제 로봇 팔: MIC-711D로 보내 브로커·서버(infra/edge.sh)를 띄우고 맥 프론트를 붙인다. 팔은 MIC가 돌린다: 상주 서비스 weld-arm-bridge(tools/arm-bridge/install-service.sh)가 MQTT 신호를 받아 실행한다(ADR 0011)
 npm run play -- <픽스처> [--speed 2]           # 픽스처 한 번 재생(브로커가 떠 있어야 한다)
 npm run dev -w frontend                       # 프론트만(픽스처 트윈 랩)
 npm run server -- --site ship-block           # 서버만(옵션 server/docs/mock.md)
@@ -68,4 +69,4 @@ digital-twin/harness/shot.sh "<랩 주소 인자>"   # 장면 한 장 (/twin-sho
 
 화면: 관제 `http://localhost:5173/`(기본 사이트 ship-block, 브로커·Mock 서버. 디자인 시안 Welding Control v3 + `frontend/DESIGN.md`, ADR 0006), 트윈 랩 `/lab`(픽스처) 또는 `/lab?site=ship-block&source=mqtt`(브로커), 로봇 랩 `/lab/robot`.
 
-서버(ADR 0007): Python FastAPI, Mock 어댑터(vision·robot·camera)로 끝까지 동작하고 관제 L3를 Node Mock 서버와 같이 통과한다. 실제 비전·로봇·카메라 연결(팀원 코드)과 Jetson 실행 확인이 남았다.
+서버(ADR 0007): Python FastAPI, Mock 어댑터(vision·robot·camera)로 끝까지 동작하고 관제 L3를 Node Mock 서버와 같이 통과한다. 팔 로봇(팀원 5축 팔, github.com/nth0709/Adventech-Aiot `follow5.py`)은 젯슨이 제어하고, 서버는 MQTT `arm/*`로 경로 승인·거부·진행·완료 확인만 한다(ADR 0011, 젯슨 쪽 예시 `tools/arm-bridge`). 실제 팔로 승인 → 실행 확인이 남았다.

@@ -101,6 +101,16 @@
       ]
     },
     {
+      "suffix": "cmd/reject",
+      "schema": "cmd-reject",
+      "dir": "web->server",
+      "qos": 1,
+      "retained": false,
+      "scopes": [
+        "cell"
+      ]
+    },
+    {
       "suffix": "cmd/confirm",
       "schema": "cmd-confirm",
       "dir": "web->server",
@@ -139,6 +149,51 @@
       "schema": "heartbeat",
       "dir": "web->server",
       "qos": 0,
+      "retained": false
+    }
+  ],
+  "arm_note": "젯슨 팔 ↔ 서버(ADR 0011). 셀 토픽 {prefix}/{site}/{cell}/arm/…. 웹은 구독하지 않는다. arm/frame은 JSON이 아니라 JPEG 바이트",
+  "arm_topics": [
+    {
+      "suffix": "arm/plan",
+      "schema": "arm-plan",
+      "dir": "arm->server",
+      "qos": 1,
+      "retained": false
+    },
+    {
+      "suffix": "arm/status",
+      "schema": "arm-status",
+      "dir": "arm->server",
+      "qos": 0,
+      "retained": false
+    },
+    {
+      "suffix": "arm/frame",
+      "format": "jpeg",
+      "dir": "arm->server",
+      "qos": 0,
+      "retained": false
+    },
+    {
+      "suffix": "arm/decision",
+      "schema": "arm-decision",
+      "dir": "server->arm",
+      "qos": 1,
+      "retained": false
+    },
+    {
+      "suffix": "arm/stop",
+      "schema": "arm-stop",
+      "dir": "server->arm",
+      "qos": 1,
+      "retained": false
+    },
+    {
+      "suffix": "arm/result",
+      "schema": "arm-result",
+      "dir": "server->arm",
+      "qos": 1,
       "retained": false
     }
   ]
