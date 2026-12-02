@@ -59,10 +59,12 @@ sim/
 ├─ fetch_so101.py    공식 모델 받기
 ├─ make_model.py     팔(공식 − 그리퍼 + 끝단)과 장면·이음선 정답 생성
 ├─ weldsim.py        장면 읽기, 레이저가 닿는 점, 자세 풀기
-├─ render.py         전경·옆모습·손목 카메라 그림
+├─ render.py         전경·옆모습·손목 카메라 그림, 자세(*-pose.json)
 ├─ reach.py          닿는 범위 측정
 ├─ test_model.py     검사
-├─ isaac/            Spark(Isaac Lab 가상환경)에서 도는 것: add_camera.py(변환한 USD에 카메라 달기, MuJoCo와 자세 대조)
+├─ isaac/            Spark(Isaac Lab 가상환경)에서 도는 것: add_camera.py(변환한 USD에 카메라 달기, MuJoCo와 자세 대조),
+│                    wrist_shot.py(겨눈 자세로 놓고 손목 카메라 영상 한 장), newton_hold.py(Newton에서 팔 세우기),
+│                    weld_tasks/(Isaac Lab 과제), train.py(학습·재생), check_task.py, camera_check.py, record_policy.py(영상)
 ├─ arm/              tool_head.stl(끝단), tool.json(카메라 가정값)
 ├─ model/            생성물
 ├─ vendor/           공식 모델(git 제외)
@@ -72,6 +74,6 @@ sim/
 ## 다음
 
 1. 실물 보정: 카메라 위치·화각, 레이저 축, 작업물 치수를 재서 가정값을 바꾼다.
-2. Spark의 Isaac Sim으로 옮긴다. 설치 확인과 팔 변환까지 됐다. 진행 상태와 명령은 [spark.md](spark.md).
-3. 같은 장면을 Isaac Lab 과제로 만들어 이음선 정답이 붙은 영상을 만든다(조명·재질·장착 오차 무작위).
+2. Spark의 Isaac Sim으로 옮긴다. 팔 변환, 카메라 달기·자세 대조, 손목 카메라 영상 한 장까지 됐다. 진행 상태와 명령은 [spark.md](spark.md).
+3. Isaac Lab 과제: 사각 파이프 선생 학습까지 됐다(평균 3.6mm, 더 줄여야 한다). 연결핀, 무작위 영상은 아직. [spark.md](spark.md)
 4. 선생(이음선 위치를 아는 정책) → 학생(손목 카메라만) 학습, MIC용으로 줄이기.

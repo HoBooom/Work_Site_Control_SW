@@ -13,3 +13,6 @@ __pycache__/
 # 가상 학습 환경: 받아 오는 공식 모델과 그림 출력
 sim/vendor/
 sim/out/
+
+# Isaac Lab 학습 기록(sim/isaac/train.py)
+/logs/

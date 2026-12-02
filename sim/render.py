@@ -3,19 +3,21 @@
     uv run --project sim python sim/render.py scene_pin collar_left --at 0     # 원 위쪽(0°)
     uv run --project sim python sim/render.py scene_pipe butt_top --at 0.5     # 직선의 가운데
 
-그림은 sim/out/ 에 쓴다.
+그림과 자세(관절 각, 레이저·카메라 자세, *-pose.json)는 sim/out/ 에 쓴다.
+화면이 없는 기계(Spark를 ssh로)에서는 앞에 MUJOCO_GL=egl 을 붙인다.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 
 import mujoco
 import numpy as np
 from PIL import Image
 
-from weldsim import Scene, best_aim
+from weldsim import JOINTS, Scene, best_aim
 
 OUT = Path(__file__).resolve().parent / "out"
 
@@ -57,6 +59,17 @@ def main() -> None:
 
     OUT.mkdir(exist_ok=True)
     tag = f"{args.scene}-{args.seam}-{args.at:g}"
+    # 다른 도구(Isaac Sim, sim/isaac/wrist_shot.py)가 같은 자세를 쓰고 대조할 수 있게 남긴다. 세계 좌표, m
+    m, d = scene.model, scene.data
+    cam_id, laser_dir = m.camera("wrist_cam").id, scene.laser()[1]
+    pose = {"scene": args.scene, "seam": args.seam, "at": args.at,
+            "joints": dict(zip(JOINTS, np.degrees(aim.q).tolist())),
+            "laser": {"pos": origin.tolist(), "dir": laser_dir.tolist()},
+            "hit": None if hit is None else hit.tolist(),
+            "wrist_cam": {"pos": d.cam_xpos[cam_id].tolist(),
+                          "axes": d.cam_xmat[cam_id].reshape(3, 3).T.tolist()}}
+    (OUT / f"{tag}-pose.json").write_text(json.dumps(pose, indent=1), encoding="utf-8")
+    print(OUT / f"{tag}-pose.json")
     cam_size = tuple(int(v) for v in scene.model.cam_resolution[scene.model.camera("wrist_cam").id])
     for name, (w, h), beam in (("overview", (960, 720), True), ("side", (960, 720), True),
                                ("wrist_cam", cam_size, False)):
