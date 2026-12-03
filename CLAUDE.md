@@ -70,6 +70,6 @@ digital-twin/harness/shot.sh "<랩 주소 인자>"   # 장면 한 장 (/twin-sho
 
 프론트(서버 전): 기능명세 `frontend/docs/spec.md`, F0~F3 완료(ADR 0005, 화면 디자인 ADR 0006). F4는 메트릭·태블릿 기준 화면까지, 태블릿 사람 확인이 남았다.
 
-화면: 관제 `http://localhost:5173/`(기본 사이트 ship-block, 브로커·Mock 서버. 디자인 시안 Welding Control v3 + `frontend/DESIGN.md`, ADR 0006), 트윈 랩 `/lab`(픽스처) 또는 `/lab?site=ship-block&source=mqtt`(브로커), 로봇 랩 `/lab/robot`.
+화면: 관제 `http://localhost:5173/`(기본 사이트 ship-block, 브로커·Mock 서버. 디자인 시안 Welding Control v3 + `frontend/DESIGN.md`, ADR 0006), 트윈 랩 `/lab`(픽스처) 또는 `/lab?site=ship-block&source=mqtt`(브로커), 로봇 랩 `/lab/robot`, 실제 팔 실시간 `/lab/robot?live`(우리 팔 so101-welder 하나, robot/state로 움직임).
 
 서버(ADR 0007): Python FastAPI, Mock 어댑터(vision·robot·camera)로 끝까지 동작하고 관제 L3를 Node Mock 서버와 같이 통과한다. 팔 로봇(팀원 5축 팔, github.com/nth0709/Adventech-Aiot `follow5.py`)은 젯슨이 제어하고, 서버는 MQTT `arm/*`로 경로 승인·거부·진행·완료 확인만 한다(ADR 0011, 젯슨 쪽 예시 `tools/arm-bridge`). 실제 팔로 승인 → 실행 확인이 남았다.

@@ -72,7 +72,7 @@ frontend/src/lab/       트윈 랩(씬만 띄우는 개발용 화면)
 
 ## 로봇 랩
 
-`/lab/robot?robot=spider-welder&mount=floor|wall&j=arm_2:30,fl_knee:-20&panel=0`. 사이트·픽스처 없이 로봇 하나를 바닥이나 강판 벽에 붙여 보고, 오른쪽 패널의 슬라이더로 관절을 움직인다.
+`/lab/robot?robot=spider-welder&mount=floor|wall&j=arm_2:30,fl_knee:-20&panel=0`. 사이트·픽스처 없이 로봇 하나를 바닥이나 강판 벽에 붙여 보고, 오른쪽 패널의 슬라이더로 관절을 움직인다. `?live[=로봇 id]`면 슬라이더 대신 브로커 `robot/state`의 관절각을 따라간다(기본 로봇 so101-welder).
 로봇은 0° 자세의 크기로 자동으로 놓인다(바닥: 최저점이 z=0, 벽: 발판이 벽 면 y=0). `window.__robotLab`(`frontend/src/lab/robot-lab-api.ts`)으로 링크 상자·좌표계를 조회하고, `e2e/robot.spec.ts`(L3)가 이것으로 단언한다.
 `shot.sh "robot?robot=spider-welder&mount=wall"`로 한 장 찍는다.
 

@@ -1,10 +1,13 @@
 import { OrbitControls } from '@react-three/drei';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Selection } from '@react-three/postprocessing';
-import { Suspense, useEffect, useLayoutEffect, useMemo, useState, type CSSProperties } from 'react';
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Box3, Mesh, SRGBColorSpace, Vector3, type Object3D } from 'three';
 import { suspend } from 'suspend-react';
 import type { URDFRobot } from 'urdf-loader';
+import { connectBus, defaultBrokerUrl, type BusState } from '../bus/mqtt-bus';
+import { parseCellTopic } from '../bus/topics';
+import type { RobotState } from '../contracts/messages.gen';
 import { Effects } from '../scene/Effects';
 import { SITE_TO_SCENE_ROTATION_X, siteToScene, type V3 } from '../scene/frame';
 import { LightRig } from '../scene/Lighting';
@@ -12,11 +15,14 @@ import { QUALITY, type QualityTier } from '../scene/quality';
 import { cloneRobot, loadUrdf } from '../scene/Robot';
 import { LoadingOverlay } from '../scene/ui/LoadingOverlay';
 import { SceneErrorBoundary } from '../scene/ui/SceneErrorBoundary';
+import { defaultSite, loadSiteConfig } from '../scene/site-configs';
 import type { JointMeta, Mount } from './robot-lab-api';
 
 /**
  * 로봇 랩(/lab/robot): 로봇 하나만 바닥이나 벽에 붙여 보고 관절을 손으로 움직인다. 사이트·픽스처 없이 URDF만 본다.
  *   /lab/robot?robot=spider-welder&mount=floor|wall&quality=high|low&panel=0&j=arm_2:30,fl_knee:-20
+ * 실시간: /lab/robot?live[=로봇 id][&site=…] 이면 브로커의 robot/state로 관절을 움직인다(기본 로봇 so101-welder = 우리 팔,
+ * 기본 로봇 id는 사이트의 첫 로봇 = 서버 WELD_ROBOT_CELL 기본값). 슬라이더 대신 받은 관절각을 보여 준다.
  * window.__robotLab으로 상태를 조회한다(harness/e2e/robot.spec.ts). 좌표는 사이트 좌표계(Z-up, m).
  */
 
@@ -34,11 +40,15 @@ interface Params {
   quality: QualityTier;
   panel: boolean;
   joints: Record<string, number>;
+  /** 실시간 모드: 이 사이트·로봇의 robot/state를 따른다. cell이 ''이면 사이트의 첫 로봇 */
+  live: { site: string; cell: string } | null;
 }
 
 function parseParams(search: string): Params {
   const q = new URLSearchParams(search);
-  const robot = q.get('robot') ?? (ROBOTS.includes('spider-welder') ? 'spider-welder' : ROBOTS[0]);
+  const live = q.has('live') ? { site: q.get('site') ?? defaultSite() ?? 'ship-block', cell: q.get('live') ?? '' } : null;
+  const fallback = live && ROBOTS.includes('so101-welder') ? 'so101-welder' : ROBOTS.includes('spider-welder') ? 'spider-welder' : ROBOTS[0];
+  const robot = q.get('robot') ?? fallback;
   if (!ROBOTS.includes(robot)) throw new Error(`로봇 없음: ${robot} (있는 것: ${ROBOTS.join(', ')})`);
   const mount = (q.get('mount') ?? 'floor') as Mount;
   if (mount !== 'floor' && mount !== 'wall') throw new Error(`mount는 floor 또는 wall이다: ${mount}`);
@@ -49,9 +59,60 @@ function parseParams(search: string): Params {
     if (!name || !Number.isFinite(Number(v))) throw new Error(`j 형식은 이름:각도(deg),…다: ${part}`);
     joints[name] = Number(v);
   }
-  return { robot, mount, quality, panel: q.get('panel') !== '0', joints };
+  return { robot, mount, quality, panel: q.get('panel') !== '0', joints, live };
 }
 
+
+// ---------- 실시간 ----------
+
+/** 브로커에서 받은 마지막 관절각(deg). useFrame이 React 리렌더 없이 읽고 보간한다(frontend 핵심 규칙) */
+const liveTarget: { joints: Record<string, number>; at: number } = { joints: {}, at: 0 };
+/** 받은 각도를 따라가는 빠르기(1/s). 서버 10Hz, 팔 최대 10Hz 사이를 부드럽게 잇는다 */
+const FOLLOW_RATE = 18;
+
+interface LiveInfo {
+  bus: BusState;
+  cell: string;
+  joints: Record<string, number>;
+  at: number;
+}
+
+/** 실시간 모드의 브로커 연결. 화면 표시는 0.2초마다만 갱신한다 */
+function useLive(live: Params['live']): LiveInfo | null {
+  const [info, setInfo] = useState<LiveInfo | null>(null);
+  useEffect(() => {
+    if (!live) return;
+    let cancelled = false;
+    let bus: ReturnType<typeof connectBus> | null = null;
+    let timer: ReturnType<typeof setInterval> | null = null;
+    (async () => {
+      const cell = live.cell || (await loadSiteConfig(live.site)).cells[0]?.id;
+      if (!cell) throw new Error(`사이트 ${live.site}에 로봇이 없다`);
+      if (cancelled) return;
+      let state: BusState = 'connecting';
+      bus = connectBus({
+        url: defaultBrokerUrl(),
+        site: live.site,
+        now: Date.now,
+        onChange: (s) => (state = s.state),
+        apply: (topic, payload, at) => {
+          const t = parseCellTopic(topic);
+          if (!t || t.cell !== cell || t.suffix !== 'robot/state') return false;
+          liveTarget.joints = { ...(payload as RobotState).joints };
+          liveTarget.at = at;
+          return true;
+        },
+      });
+      timer = setInterval(() => setInfo({ bus: state, cell, joints: liveTarget.joints, at: liveTarget.at }), 200);
+    })().catch((e) => console.error(`[robot-lab] ${e instanceof Error ? e.message : String(e)}`));
+    return () => {
+      cancelled = true;
+      if (timer) clearInterval(timer);
+      void bus?.close();
+    };
+  }, [live]);
+  return info;
+}
 
 // ---------- 디버그 API ----------
 
@@ -139,6 +200,7 @@ export default function RobotLab() {
   const [params, setParams] = useState<Params | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [meta, setMeta] = useState<JointMeta[]>([]);
+  const liveInfo = useLive(params?.live ?? null);
 
   useEffect(() => {
     try {
@@ -185,7 +247,8 @@ export default function RobotLab() {
         </Canvas>
       </SceneErrorBoundary>
       <LoadingOverlay />
-      {params.panel && (
+      {params.panel && params.live && <LivePanel info={liveInfo} meta={meta} site={params.live.site} />}
+      {params.panel && !params.live && (
         <JointPanel
           params={params}
           meta={meta}
@@ -256,6 +319,21 @@ function RobotStage({ params, onMeta, setJoints, setMount }: StageProps) {
     }
   }, [robot, params.joints]);
 
+  // 실시간: 받은 관절각을 매 프레임 지수 보간으로 따라간다. URDF에 없는 관절(같은 자리 Mock 로봇 것)은 건너뛴다
+  const current = useRef<Record<string, number>>({});
+  useFrame((_, dt) => {
+    if (!params.live || !liveTarget.at) return;
+    const k = 1 - Math.exp(-FOLLOW_RATE * Math.min(dt, 0.1));
+    for (const [name, deg] of Object.entries(liveTarget.joints)) {
+      const j = robot.joints[name];
+      if (!j) continue;
+      const v = current.current[name] ?? deg;
+      const next = v + (deg - v) * k;
+      current.current[name] = next;
+      j.setJointValue((next * Math.PI) / 180);
+    }
+  });
+
   useEffect(() => {
     onMeta(jointMeta(robot));
     live = { robot, params, setJoints, setMount };
@@ -271,7 +349,7 @@ function RobotStage({ params, onMeta, setJoints, setMount }: StageProps) {
 
   return (
     <>
-      <OrbitControls target={target} makeDefault minDistance={0.3} maxDistance={8} maxPolarAngle={(85 * Math.PI) / 180} />
+      <OrbitControls target={target} makeDefault minDistance={Math.min(0.3, placement.extent * 0.4)} maxDistance={8} maxPolarAngle={(85 * Math.PI) / 180} />
       <group rotation-x={SITE_TO_SCENE_ROTATION_X}>
         <group position={placement.position} rotation-x={placement.rotationX}>
           <primitive object={robot} />
@@ -352,6 +430,33 @@ function JointPanel({
           })}
         </fieldset>
       ))}
+    </div>
+  );
+}
+
+const BUS_LABEL: Record<BusState, string> = { connecting: '연결 중', connected: '연결됨', reconnecting: '다시 연결 중', closed: '끊김' };
+
+/** 실시간 모드 패널: 연결 상태, 마지막 수신 뒤 지난 시간, 관절각 */
+function LivePanel({ info, meta, site }: { info: LiveInfo | null; meta: JointMeta[]; site: string }) {
+  const age = info?.at ? Date.now() - info.at : null;
+  const fresh = age !== null && age < 1500;
+  return (
+    <div style={{ ...styles.panel, bottom: 'auto', width: 240 }}>
+      <div style={{ fontWeight: 600, marginBottom: 4 }}>
+        실시간 · {site}/{info?.cell ?? '…'}
+      </div>
+      <div style={{ marginBottom: 6, color: fresh ? '#1a7f37' : '#b35900' }}>
+        브로커 {info ? BUS_LABEL[info.bus] : '연결 중'} · {age === null ? '관절각을 아직 못 받음' : fresh ? '받는 중' : `${(age / 1000).toFixed(0)}초 전 마지막 수신`}
+      </div>
+      {meta.map((j) => {
+        const v = info?.joints[j.name];
+        return (
+          <div key={j.name} style={{ ...styles.slider, gridTemplateColumns: '110px 1fr' }}>
+            <span style={styles.name}>{j.name}</span>
+            <span style={styles.value}>{v === undefined ? '–' : `${v.toFixed(1)}°`}</span>
+          </div>
+        );
+      })}
     </div>
   );
 }

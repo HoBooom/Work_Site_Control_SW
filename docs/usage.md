@@ -239,6 +239,11 @@ uv run --no-project --with paho-mqtt --with opencv-python-headless --with numpy 
 /lab/robot?robot=spider-welder&mount=wall&j=arm_2:30,fl_knee:-20
 ```
 
+**실제 팔 실시간 보기**: `/lab/robot?live` — 우리 팔(`so101-welder`) 하나만 가까이 띄우고, 브로커의 `robot/state`(서버가 팔의 `arm/status` 관절각을 10Hz로 넘긴다)로 움직인다. 기본 로봇 id는 사이트의 첫 로봇(서버 `WELD_ROBOT_CELL` 기본값과 같다). 다르면 `?live=spider-2&site=ship-block`. 오른쪽 위에 연결 상태·마지막 수신·관절각이 나온다.
+
+- 팔이 관절각을 보내는 것은 젯슨 브리지가 `follow5.py`를 돌리는 동안(승인 → 실행)뿐이다. 대기 중에는 마지막 자세에 멈춰 있다.
+- 0°는 서버 2048 틱 = MuJoCo 모델 0°로 가정했다(실물 대조 전). 방향·영점이 어긋나면 브리지의 `ticks_to_deg`를 맞춘다.
+
 ## 5-1. 가상 학습 환경 (`sim/`)
 
 관제와 따로 도는 가상 팔이다(ADR 0012). 우리 팔(SO-101 + 레이저·카메라 끝단)을 MuJoCo에 올려 두 과제(연결핀 원통 둘레, 사각 파이프 맞대기)의 이음선을 겨눠 본다. 자세한 내용은 `sim/docs/README.md`.

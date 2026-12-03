@@ -1,0 +1,166 @@
+<?xml version="1.0"?>
+<!--
+  생성 파일(sim/to_urdf.py ← sim/model/weld_arm.xml). 직접 고치지 않는다.
+  우리 팔: SO-101 몸체(mujoco_menagerie robotstudio_so101, Apache-2.0) + 레이저·카메라 끝단(sim/arm).
+  관절 so101_1~so101_5 = shoulder_pan, shoulder_lift, elbow_flex, wrist_flex, wrist_roll(팔 브리지 joints_deg와 같은 이름).
+  좌표: Z-up, m. 관절 0°는 MuJoCo 모델의 0°(서보 2048 틱으로 가정, 실물 대조 전).
+-->
+<robot name="so101-welder">
+  <material name="base_motor_holder_so101_v1_material"><color rgba="0.10 0.22 0.78 1"/></material>
+  <material name="base_so101_v2_material"><color rgba="0.10 0.22 0.78 1"/></material>
+  <material name="camera_body"><color rgba="0.05 0.05 0.05 1"/></material>
+  <material name="laser_body"><color rgba="0.75 0.62 0.2 1"/></material>
+  <material name="motor_holder_so101_base_v1_material"><color rgba="0.10 0.22 0.78 1"/></material>
+  <material name="motor_holder_so101_wrist_v1_material"><color rgba="0.10 0.22 0.78 1"/></material>
+  <material name="rotation_pitch_so101_v1_material"><color rgba="0.10 0.22 0.78 1"/></material>
+  <material name="sts3215_03a_no_horn_v1_material"><color rgba="0.1 0.1 0.1 1.0"/></material>
+  <material name="sts3215_03a_v1_material"><color rgba="0.1 0.1 0.1 1"/></material>
+  <material name="tool_head_material"><color rgba="0.10 0.22 0.78 1"/></material>
+  <material name="under_arm_so101_v1_material"><color rgba="0.10 0.22 0.78 1"/></material>
+  <material name="upper_arm_so101_v1_material"><color rgba="0.10 0.22 0.78 1"/></material>
+  <material name="waveshare_mounting_plate_so101_v2_material"><color rgba="0.10 0.22 0.78 1"/></material>
+  <material name="wrist_roll_pitch_so101_v2_material"><color rgba="0.10 0.22 0.78 1"/></material>
+
+  <link name="base">
+    <visual>
+      <origin xyz="-0.006365 -9.9e-05 -0.0024" rpy="1.570796327 0 1.570796327"/>
+      <geometry><mesh filename="meshes/base_motor_holder_so101_v1.stl"/></geometry>
+      <material name="base_motor_holder_so101_v1_material"/>
+    </visual>
+    <visual>
+      <origin xyz="-0.006365 0 -0.0024" rpy="1.570796327 0 1.570796327"/>
+      <geometry><mesh filename="meshes/base_so101_v2.stl"/></geometry>
+      <material name="base_so101_v2_material"/>
+    </visual>
+    <visual>
+      <origin xyz="0.0263353 0 0.0437" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/sts3215_03a_v1.stl"/></geometry>
+      <material name="sts3215_03a_v1_material"/>
+    </visual>
+    <visual>
+      <origin xyz="-0.0309827 -0.000199 0.0474" rpy="1.570796327 0 1.570796327"/>
+      <geometry><mesh filename="meshes/waveshare_mounting_plate_so101_v2.stl"/></geometry>
+      <material name="waveshare_mounting_plate_so101_v2_material"/>
+    </visual>
+  </link>
+
+  <link name="shoulder">
+    <visual>
+      <origin xyz="-0.030399 0.000422 -0.0417" rpy="1.570796327 1.570796327 0"/>
+      <geometry><mesh filename="meshes/sts3215_03a_v1.stl"/></geometry>
+      <material name="sts3215_03a_v1_material"/>
+    </visual>
+    <visual>
+      <origin xyz="-0.067599 -0.0001778 0.01585" rpy="1.570796327 -1.570796327 0"/>
+      <geometry><mesh filename="meshes/motor_holder_so101_base_v1.stl"/></geometry>
+      <material name="motor_holder_so101_base_v1_material"/>
+    </visual>
+    <visual>
+      <origin xyz="0.012201 2.2e-05 0.0464" rpy="-1.570796327 0 0"/>
+      <geometry><mesh filename="meshes/rotation_pitch_so101_v1.stl"/></geometry>
+      <material name="rotation_pitch_so101_v1_material"/>
+    </visual>
+  </link>
+
+  <link name="upper_arm">
+    <visual>
+      <origin xyz="-0.11257 -0.0155 0.0187" rpy="3.141592654 0 -1.570796327"/>
+      <geometry><mesh filename="meshes/sts3215_03a_v1.stl"/></geometry>
+      <material name="sts3215_03a_v1_material"/>
+    </visual>
+    <visual>
+      <origin xyz="-0.065085 0.012 0.0182" rpy="3.141592654 0 0"/>
+      <geometry><mesh filename="meshes/upper_arm_so101_v1.stl"/></geometry>
+      <material name="upper_arm_so101_v1_material"/>
+    </visual>
+  </link>
+
+  <link name="lower_arm">
+    <visual>
+      <origin xyz="-0.06485 -0.032 0.0182" rpy="3.141592654 0 0"/>
+      <geometry><mesh filename="meshes/under_arm_so101_v1.stl"/></geometry>
+      <material name="under_arm_so101_v1_material"/>
+    </visual>
+    <visual>
+      <origin xyz="-0.06485 -0.032 0.018" rpy="3.141592654 0 0"/>
+      <geometry><mesh filename="meshes/motor_holder_so101_wrist_v1.stl"/></geometry>
+      <material name="motor_holder_so101_wrist_v1_material"/>
+    </visual>
+    <visual>
+      <origin xyz="-0.1224 0.0052 0.0187" rpy="3.141592654 0 3.141592654"/>
+      <geometry><mesh filename="meshes/sts3215_03a_v1.stl"/></geometry>
+      <material name="sts3215_03a_v1_material"/>
+    </visual>
+  </link>
+
+  <link name="wrist">
+    <visual>
+      <origin xyz="0 -0.0424 0.0306" rpy="1.570796327 1.570796327 0"/>
+      <geometry><mesh filename="meshes/sts3215_03a_no_horn_v1.stl"/></geometry>
+      <material name="sts3215_03a_no_horn_v1_material"/>
+    </visual>
+    <visual>
+      <origin xyz="0 -0.028 0.0181" rpy="-1.570796327 -1.570796327 0"/>
+      <geometry><mesh filename="meshes/wrist_roll_pitch_so101_v2.stl"/></geometry>
+      <material name="wrist_roll_pitch_so101_v2_material"/>
+    </visual>
+  </link>
+
+  <link name="tool_head">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/tool_head.stl"/></geometry>
+      <material name="tool_head_material"/>
+    </visual>
+    <visual>
+      <origin xyz="0.025 0 -0.06005" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/laser_module.stl"/></geometry>
+      <material name="laser_body"/>
+    </visual>
+    <visual>
+      <origin xyz="0.025 -0.028 -0.064" rpy="0 0 -1.570796327"/>
+      <geometry><mesh filename="meshes/camera_board.stl"/></geometry>
+      <material name="camera_body"/>
+    </visual>
+  </link>
+
+  <joint name="so101_1" type="revolute">
+    <parent link="base"/>
+    <child link="shoulder"/>
+    <origin xyz="0.0388353 0 0.0624" rpy="3.141592654 0 3.141592654"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-1.91986" upper="1.91986" effort="2.94" velocity="5"/>
+  </joint>
+
+  <joint name="so101_2" type="revolute">
+    <parent link="shoulder"/>
+    <child link="upper_arm"/>
+    <origin xyz="-0.0303992 -0.0182778 -0.0542" rpy="-1.570796327 -1.570796327 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-1.74533" upper="1.74533" effort="2.94" velocity="5"/>
+  </joint>
+
+  <joint name="so101_3" type="revolute">
+    <parent link="upper_arm"/>
+    <child link="lower_arm"/>
+    <origin xyz="-0.11257 -0.028 0" rpy="0 0 1.570796327"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-1.69" upper="1.69" effort="2.94" velocity="5"/>
+  </joint>
+
+  <joint name="so101_4" type="revolute">
+    <parent link="lower_arm"/>
+    <child link="wrist"/>
+    <origin xyz="-0.1349 0.0052 0" rpy="0 0 -1.570796327"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-1.65806" upper="1.65806" effort="2.94" velocity="5"/>
+  </joint>
+
+  <joint name="so101_5" type="revolute">
+    <parent link="wrist"/>
+    <child link="tool_head"/>
+    <origin xyz="0 -0.0611 0.0181" rpy="1.570796327 0.04867951485 3.141592654"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-2.74385" upper="2.84121" effort="2.94" velocity="5"/>
+  </joint>
+</robot>

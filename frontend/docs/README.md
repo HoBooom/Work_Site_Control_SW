@@ -22,7 +22,7 @@ frontend/src/
 ├─ bus/       MQTT 연결·재연결, 구독, 계약 스키마 검증, 명령 발행(cmd/*, 보내기 전에 계약 검사), heartbeat
 ├─ store/     Zustand. 셀별 상태(task, 제안·수렴, 진행률, joints, alarms, metrics, 연결 상태)
 ├─ scene/     R3F 씬: 배경 GLB, 로봇(URDF), 작업판, 용접선, 마커, 카메라 프리셋, 선택
-├─ lab/       트윈 랩: 씬만 띄우는 개발용 화면, 픽스처 재생기, window.__twin. 로봇 랩(/lab/robot): 로봇 하나와 관절 슬라이더
+├─ lab/       트윈 랩: 씬만 띄우는 개발용 화면, 픽스처 재생기, window.__twin. 로봇 랩(/lab/robot): 로봇 하나와 관절 슬라이더, ?live면 브로커 robot/state로 실시간
 ├─ panel/     로봇 목록·로봇 패널, 카메라 뷰, canvas 오버레이, 수정 모드(그리기), 작업 제어 버튼, 2D 상태 색(ui-state.ts)
 ├─ alarms/    알람 카드(활성 알람, 심각도순·최신순, 누르면 그 로봇), 상태 알림(Toasts.tsx, ADR 0008)
 └─ metrics/   신뢰도·추론 지연·외란 강도 칸

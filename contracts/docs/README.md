@@ -50,7 +50,7 @@ innoworks/{site}/{cell}/cmd/{이름}        웹→서버  edit_start, edit_cance
 innoworks/operator/{client_id}/heartbeat 웹→서버  1초마다, QoS 0
 innoworks/{site}/{cell}/arm/plan         젯슨 팔→서버  찾은 경로(픽셀), 결정 전까지 2초마다 같은 plan_id
 innoworks/{site}/{cell}/arm/frame        젯슨 팔→서버  카메라 JPEG 바이트(JSON 아님)
-innoworks/{site}/{cell}/arm/status       젯슨 팔→서버  단계·진행률·관절, 0.5초마다
+innoworks/{site}/{cell}/arm/status       젯슨 팔→서버  단계·진행률·관절, 0.5초마다(관절이 움직이면 0.1초마다까지)
 innoworks/{site}/{cell}/arm/decision     서버→젯슨 팔  승인(경로)·거부
 innoworks/{site}/{cell}/arm/stop         서버→젯슨 팔  긴급정지·일시정지
 innoworks/{site}/{cell}/arm/result       서버→젯슨 팔  완료 확인(ok·rework)

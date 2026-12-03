@@ -1,0 +1,2 @@
+meshes/*so101*.stl, sts3215*.stl: mujoco_menagerie robotstudio_so101 (Apache-2.0), google-deepmind/mujoco_menagerie @ 79a68d43c43bf2a2b281495be4c0fe7759506db2 / robotstudio_so101
+meshes/tool_head.stl: 우리 끝단(sim/arm/tool_head.stl). laser_module.stl, camera_board.stl: to_urdf.py가 만든 도형

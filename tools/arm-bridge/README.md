@@ -71,7 +71,7 @@ done / failed → searching
 | --- | --- | --- |
 | `arm/plan` | 팔→서버 | 결정 전까지 **같은 plan_id**로 2초마다. 경로는 원본 프레임 픽셀, 시작 → 끝 |
 | `arm/frame` | 팔→서버 | JPEG 바이트. 5초 넘게 없으면 화면에 경고 |
-| `arm/status` | 팔→서버 | 0.5초마다. 승인받으면 8초 안에 `running` + 받은 `task_id`. 끝나면 `done`·`failed`(message에 까닭) |
+| `arm/status` | 팔→서버 | 0.5초마다(관절이 움직이면 0.1초마다까지). 승인받으면 8초 안에 `running` + 받은 `task_id`. 끝나면 `done`·`failed`(message에 까닭) |
 | `arm/decision` | 서버→팔 | `approve`가 true면 받은 `path_px`로 용접(사람이 고쳤을 수 있다), false면 움직이지 않는다 |
 | `arm/stop` | 서버→팔 | 바로 멈추고 `stopped` |
 | `arm/result` | 서버→팔 | 사람의 확인(`ok`·`rework`). 기록용 |

@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "arm-status",
   "title": "ArmStatus",
-  "description": "innoworks/{site}/{cell}/arm/status. 젯슨 팔→서버, QoS 0, retained 금지. 0.5초마다와 단계가 바뀔 때. 5초 넘게 없으면 서버는 팔이 꺼진 것으로 본다(실행 중이면 일시정지).",
+  "description": "innoworks/{site}/{cell}/arm/status. 젯슨 팔→서버, QoS 0, retained 금지. 0.5초마다와 단계가 바뀔 때. 관절각(joints_deg)이 바뀌는 동안은 0.1초마다까지(관제 트윈이 팔을 실시간으로 따라간다). 5초 넘게 없으면 서버는 팔이 꺼진 것으로 본다(실행 중이면 일시정지).",
   "type": "object",
   "additionalProperties": false,
   "required": [

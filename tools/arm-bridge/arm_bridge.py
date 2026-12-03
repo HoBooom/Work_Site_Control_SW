@@ -150,6 +150,7 @@ class Bridge:
         self.so101 = os.path.expanduser("~/so101_arm")
         self.last_status = 0.0
         self.joints = None
+        self.sent_joints = None
         self.snap = os.path.join("/tmp", "arm-bridge-%s.jpg" % args.cell)
         self.dark = False
         self.lost_t = None
@@ -160,9 +161,12 @@ class Bridge:
     # ── 보내기 ──
     def status(self, force=False, **extra):
         t = time.time()
-        if not force and t - self.last_status < 0.5:
+        # 0.5초마다. 관절각이 바뀌었으면 0.1초마다까지(관제 트윈이 팔을 실시간으로 따라간다)
+        moved = self.joints is not None and self.joints != self.sent_joints
+        if not force and t - self.last_status < (0.1 if moved else 0.5):
             return
         self.last_status = t
+        self.sent_joints = self.joints
         body = {"phase": self.phase}
         if self.plan:
             body["plan_id"] = self.plan["plan_id"]
