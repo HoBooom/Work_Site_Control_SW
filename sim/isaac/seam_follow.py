@@ -72,7 +72,7 @@ from weld_tasks.cameras import camera_cfg  # noqa: E402
 from weld_tasks.pipe_env_cfg import WeldPipeEnvCfg  # noqa: E402
 from weld_tasks.geom import make as make_geom  # noqa: E402
 from weld_tasks.seam_util import cam_rot, plan_at_s, spot_cfg  # noqa: E402
-from weld_tasks.student_net import PerceptNet, crop_gray  # noqa: E402
+from weld_tasks.student_net import CROP, PerceptNet, cam_intrinsics, crop_gray  # noqa: E402
 
 SPEED = 0.010          # 이음선 따라가는 속도(m/s). 연결핀은 끝단이 관 둘레를 크게 돌아야 해서 PIN_SPEED
 PIN_SPEED = float(__import__("os").environ.get("PIN_SPEED", "0.003"))  # 5mm/s는 최대 1.4mm, 3mm/s는 0.64mm(눈=정답, 2026-12-03)
@@ -224,15 +224,15 @@ class Arm:
 
 
 def spot_uv(env):
-    """레이저 점의 잘라 낸 영상 속 픽셀(u, v). 카메라 640x480, 세로 화각 60°, 자르기 CROP."""
-    from weld_tasks.student_net import CROP
+    """레이저 점의 잘라 낸 영상 속 픽셀(u, v). 카메라 해상도·화각은 frames.json, 자르기 CROP."""
+    from weld_tasks.student_net import CROP, cam_intrinsics
     sp, _, _ = GEOM.spot(env)
     p, R = mdp.head_pose(env)
     _, _, cp, cR = mdp._local(env.device)
     rel = ((R @ cR).transpose(1, 2) @ (sp - (p + R @ cp)).unsqueeze(-1)).squeeze(-1)
-    f = 240.0 / math.tan(math.radians(30))
+    w, h, f = cam_intrinsics()
     z = (-rel[:, 2]).clamp(min=1e-4)
-    return torch.stack([320 + f * rel[:, 0] / z - CROP[2], 240 - f * rel[:, 1] / z - CROP[0]], -1)
+    return torch.stack([w / 2 + f * rel[:, 0] / z - CROP[2], h / 2 - f * rel[:, 1] / z - CROP[0]], -1)
 
 
 def new_rec():
@@ -442,7 +442,7 @@ def train_eye(dev):
         print(f"  {ep + 1}/{args.epochs} ({time.time() - t0:.0f}초) 검증: 옆 거리 오차 {(pr[:, :3] - gt[:, :3]).norm(dim=-1).mean():.3f}mm"
               f"(95% {(pr[:, :3] - gt[:, :3]).norm(dim=-1).quantile(.95):.3f}), 거리 {e[:, 3].mean():.3f}mm, "
               f"방향 {ang.mean():.2f}°, 가장자리 {e[:, 7:9].mean():.2f}mm", flush=True)
-    torch.save({"model": net.state_dict(), "crop": [144, 336, 53, 245], "scale": SCALE.tolist(),
+    torch.save({"model": net.state_dict(), "crop": list(CROP), "image": list(cam_intrinsics()[:2]), "scale": SCALE.tolist(),
                 "outputs": "side_cam(3) mm, standoff_err mm, tangent_cam(3), d_start mm, d_end mm"
                 + (", normal_cam(3)" if GEOM.n_out == 12 else "") + (", visible_logit" if args.dr else ""),
                 "task": args.task, "n_out": GEOM.n_out, "dr": args.dr}, args.model)
@@ -514,13 +514,22 @@ def main() -> int:
         if args.mode == "check":   # 시작 자세에서 영상 한 장과 계산값(레이저 점 자리, 정답)을 본다
             from PIL import Image
             arm = Arm(env, "test")
-            arm.start(0.0)
+            arm.start(args.start_noise if args.trace else 0.0)   # --trace 를 주면 평가와 같은 출발 흔들기
+            for _ in range(3):
+                arm.send(arm.q())
             sp, valid, t = GEOM.spot(env)
             lab, _ = GEOM.labels(env)
             st = GEOM.state(env)
             rgb = env.scene["wrist_cam"].data.output["rgb"].torch[0, ..., :3].cpu().numpy()
             print(f"유효 {valid[:4].tolist()}, 거리 {(t[:4] * 1000).tolist()}, 상태 s {st[0][:4].tolist()} 가로 {(st[1][:4] * 1000).tolist()}")
             print(f"정답 0번 {[round(v, 2) for v in lab[0].tolist()]}, 밝은 픽셀 {(arm.image() > 240).flatten(1).sum(-1)[:4].tolist()}")
+            n_bright = (arm.image() > SPOT_LEVEL).flatten(1).sum(-1)
+            print(f"모든 환경: 빨강 {SPOT_LEVEL} 넘는 픽셀 {n_bright.tolist()}, 잘라 낸 영상 속 레이저 점 {spot_uv(env).round().int().tolist()}")
+            from PIL import Image as _I
+            _I.fromarray(arm.image()[0].cpu().numpy()).save(SIM / "out" / f"check_{args.task}_crop.png")
+            for i in args.trace if args.trace != [-1] else []:
+                _I.fromarray(env.scene["wrist_cam"].data.output["rgb"].torch[i, ..., :3].cpu().numpy()).save(SIM / "out" / f"check_{args.task}_env{i}.png")
+                print(f"  환경 {i}: 밝은 픽셀 {int(n_bright[i])}, 점 {spot_uv(env)[i].round().tolist()}, 유효 {bool(valid[i])}, 거리 {t[i].item() * 1000:.1f}mm")
             out = SIM / "out" / f"check_{args.task}.png"
             Image.fromarray(rgb).save(out)
             print(f"영상 → {out}")

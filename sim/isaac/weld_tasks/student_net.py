@@ -1,8 +1,9 @@
 """학생 신경망: 손목 카메라 영상(레이저 점 둘레를 잘라 낸 흑백) + 관절 각 + 움직이는 중인지 → 다음 관절 변화.
 
 정답(이음선 위치)은 받지 않는다. 실물에서도 얻을 수 있는 것만 받는다:
-- 영상: 손목 카메라 640x480에서 레이저 점(60mm일 때 (149, 240) 픽셀) 둘레 CROP 를 잘라 빨강 채널만.
-  레이저 점은 거리에 따라 영상에서 옆으로 움직여서(50mm 119px, 70mm 171px) 거리를 알려 준다.
+- 영상: 손목 카메라(해상도·화각은 weld_arm.frames.json, 2026-12-03 실물 보정 960x600)에서 레이저 점(60mm일 때 자리)
+  둘레 CROP 를 잘라 빨강 채널만. 레이저 점은 거리에 따라 영상에서 옆으로 움직여서 거리를 알려 준다
+  (실물: 40mm 802px, 50mm 743px, 60mm 713px, 70mm 688px).
 - 관절 각 5개(서보가 알려 주는 값), 움직이는 중인지(0 = 시작점에서 기다림, 1 = 이음선을 따라 감).
 출력: 다음 제어 단계의 관절 목표 - 지금 관절 각(라디안) x DQ_SCALE.
 MIC-711D에 올리기 쉽게 작게 만든다(약 0.6M 변수).
@@ -13,14 +14,45 @@ from __future__ import annotations
 import torch
 from torch import nn
 
-CROP = (144, 336, 53, 245)  # y0, y1, x0, x1 (192x192, 원본 해상도)
+import json as _json
+import math as _math
+from pathlib import Path as _Path
+
+import numpy as _np
+
+
+def cam_intrinsics():
+    """손목 카메라 (가로, 세로, 초점거리 픽셀). 주점은 영상 가운데."""
+    loc = _json.loads((_Path(__file__).resolve().parents[2] / "model" / "weld_arm.frames.json").read_text())["wrist_cam_local"]
+    w, h = loc["resolution"]
+    return w, h, (h / 2) / _math.tan(_math.radians(loc["fovy_deg"]) / 2)
+
+
+def _crop_at_60mm():
+    """레이저 점이 60mm일 때 영상 자리를 가운데로 192x192 (y0, y1, x0, x1)."""
+    f = _json.loads((_Path(__file__).resolve().parents[2] / "model" / "weld_arm.frames.json").read_text())
+    cp, cR = _np.array(f["wrist_cam"]["pos"]), _np.array(f["wrist_cam"]["axes"]).T
+    p = cR.T @ (_np.array(f["laser"]["pos"]) + 0.06 * _np.array(f["laser"]["axes"][2]) - cp)  # OpenGL 카메라
+    w, h, fpx = cam_intrinsics()
+    u, v = w / 2 + fpx * p[0] / -p[2], h / 2 - fpx * p[1] / -p[2]
+    x0 = int(min(max(round(u) - 96, 0), w - 192))
+    y0 = int(min(max(round(v) - 96, 0), h - 192))
+    return (y0, y0 + 192, x0, x0 + 192)
+
+
+CROP = _crop_at_60mm()  # y0, y1, x0, x1 (192x192, 원본 해상도). 2026-12-03 보정 전에는 (144, 336, 53, 245) @640x480
 DQ_SCALE = 100.0           # 라디안 x 100 (0.01rad = 1)
 
 
 def crop_gray(rgb: torch.Tensor) -> torch.Tensor:
-    """(N, 480, 640, 3|4) uint8 → (N, 192, 192) uint8. 빨강 채널만 쓴다(빨간 레이저 점이 가장 밝게 보인다)."""
+    """(N, H, W, 3|4) uint8 → (N, 192, 192) uint8. 빨강 채널만 쓴다(빨간 레이저 점이 가장 밝게 보인다)."""
     y0, y1, x0, x1 = CROP
-    return rgb[:, y0:y1, x0:x1, 0].contiguous()
+    c = rgb[:, y0:y1, x0:x1, :3].to(torch.int16)
+    red = c[..., 0]
+    # 가상 레이저 점(빨간 공)은 렌더러가 '스스로 빛남'을 무시해 그늘에서 어둡게 나온다(2026-12-03, 4/32판에서 점을 못 봄).
+    # 실물 레이저 점은 늘 빨강이 포화되므로, 빨강이 초록·파랑보다 뚜렷이 큰 픽셀(회색 표면에는 없다)을 255로 칠한다.
+    spot = (red - torch.maximum(c[..., 1], c[..., 2])) > 40
+    return torch.where(spot, torch.full_like(red, 255), red).to(torch.uint8).contiguous()
 
 
 class StudentNet(nn.Module):

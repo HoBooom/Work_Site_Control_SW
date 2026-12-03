@@ -54,7 +54,7 @@ def test_wrist_camera_sees_the_laser_spot_on_the_camera_side_seam(pin):
 
 
 def test_camera_sits_beside_the_laser_at_the_same_height(pin):
-    """평소 손목 각에서 카메라는 레이저 옆(앞에서 볼 때 왼쪽), 같은 높이에 있고 화면 위쪽이 세계 위쪽이다."""
+    """평소 손목 각에서 카메라는 레이저 옆(앞에서 볼 때 왼쪽), 같은 높이에 있고 위아래 뒤집혀 붙어 화면 위쪽이 세계 아래쪽이다(2026-12-03 실물 보정)."""
     from weldsim import WORK_ROLL
     pin.set_pose([0.0, 0.0, 0.0, 0.0, WORK_ROLL])  # 팔을 앞(+x)으로 뻗은 자세
     origin, direction = pin.laser()
@@ -63,7 +63,7 @@ def test_camera_sits_beside_the_laser_at_the_same_height(pin):
     assert abs(eye[2] - origin[2]) < 0.005      # 같은 높이
     assert 0.02 < origin[1] - eye[1] < 0.05     # 앞에서 보면 카메라가 왼쪽(세계 -y)
     up = pin.data.cam_xmat[pin.model.camera("wrist_cam").id].reshape(3, 3)[:, 1]
-    assert up @ np.array([0, 0, 1.0]) > 0.99
+    assert up @ np.array([0, 0, 1.0]) < -0.98   # 뒤집혀 붙었다(선이 위로, 글씨가 거꾸로)
 
 
 def test_twin_urdf_matches_mujoco_kinematics():

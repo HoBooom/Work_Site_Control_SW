@@ -54,12 +54,13 @@ def add_cameras(cfg, work_x: float = 0.26):
     cfg._side_eye, cfg._side_R = eye, R
 
 
-def _project(point, eye, axes):
+def _project(point, eye, axes, wh_f=None):
+    """wh_f = (가로, 세로, 초점 픽셀). 없으면 옆 카메라(640x480, 60°)."""
     rel = axes.T @ (point - eye)
     if rel[2] > -1e-4:
         return None
-    f = (H / 2) / math.tan(math.radians(VFOV) / 2)
-    return W / 2 + f * rel[0] / -rel[2], H / 2 - f * rel[1] / -rel[2]
+    w, h, f = wh_f or (W, H, (H / 2) / math.tan(math.radians(VFOV) / 2))
+    return w / 2 + f * rel[0] / -rel[2], h / 2 - f * rel[1] / -rel[2]
 
 
 def _draw(img, spot_px, target_px, text):
@@ -72,7 +73,7 @@ def _draw(img, spot_px, target_px, text):
     if spot_px:
         u, v = spot_px
         d.ellipse([u - 4, v - 4, u + 4, v + 4], fill=(255, 30, 30))
-    d.rectangle([0, 0, W, 22], fill=(0, 0, 0))
+    d.rectangle([0, 0, im.width, 22], fill=(0, 0, 0))
     d.text((6, 5), text, fill=(255, 255, 255))
     return np.asarray(im)
 
@@ -120,9 +121,13 @@ class Viewer:
         sp = spot[0].cpu().numpy() if bool(valid[0]) else None
         tg = target[0].cpu().numpy()
         text = f"t={t:4.1f}s  progress {s_now:.2f}  side error {err_mm:5.2f} mm"
-        wrist = _draw(env.scene["wrist_cam"].data.output["rgb"].torch[0].cpu().numpy(),
-                      _project(sp, eye, axes) if sp is not None else None, _project(tg, eye, axes),
+        from .student_net import cam_intrinsics
+        wk = cam_intrinsics()
+        wimg = env.scene["wrist_cam"].data.output["rgb"].torch[0].cpu().numpy()
+        wrist = _draw(wimg, _project(sp, eye, axes, wk) if sp is not None else None, _project(tg, eye, axes, wk),
                       "wrist camera  " + text)
+        if wrist.shape[:2] != (H, W):  # 보정한 카메라(960x600)는 창 높이에 맞춰 줄인다
+            wrist = np.asarray(Image.fromarray(wrist).resize((round(wrist.shape[1] * H / wrist.shape[0]), H)))
         side = _draw(env.scene["side_cam"].data.output["rgb"].torch[0].cpu().numpy(),
                      _project(sp, self.side_eye, self.side_R) if sp is not None else None,
                      _project(tg, self.side_eye, self.side_R), "side view")

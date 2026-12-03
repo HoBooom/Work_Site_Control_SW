@@ -181,7 +181,10 @@ def build_arm(tool: dict) -> ET.ElementTree:
 
     # 카메라(가정값): MuJoCo 카메라는 자기 -z를 본다. 끝단 -z를 보게 두고 레이저 쪽으로 기울일 수 있다
     cx, cy, cz = (v * 1e-3 for v in cam["pos_mm"])
-    q = _quat_mul(_axis_quat("z", cam["roll_deg"]), _axis_quat("y", -cam["toe_in_deg"]))
+    if "quat_wxyz" in cam:  # 실물 보정 값(끝단 좌표, MuJoCo 카메라 축)
+        q = np.asarray(cam["quat_wxyz"], dtype=float) / np.linalg.norm(cam["quat_wxyz"])
+    else:
+        q = _quat_mul(_axis_quat("z", cam["roll_deg"]), _axis_quat("y", -cam["toe_in_deg"]))
     qs = " ".join(f"{v:.6f}" for v in q)
     ET.SubElement(head, "camera", name="wrist_cam", mode="fixed", pos=f"{cx:.5f} {cy:.5f} {cz:.5f}", quat=qs,
                   fovy=str(cam["fovy_deg"]), resolution=f"{cam['width']} {cam['height']}")
