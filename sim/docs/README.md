@@ -27,6 +27,7 @@
 uv sync --project sim                                               # 한 번
 uv run --project sim python sim/fetch_so101.py                      # 공식 모델 받기(18MB, 커밋 고정·해시 대조, git 제외)
 uv run --project sim python sim/make_model.py                       # 모델·장면 생성 → sim/model/
+uv run --project sim python sim/to_urdf.py                          # 관제 트윈용 URDF → digital-twin/assets/robot/so101-welder/ (그다음 pipeline/build.py로 웹에 복사)
 uv run --project sim python sim/render.py scene_pin collar_left --at -45   # 그림 3장 → sim/out/
 uv run --project sim python sim/reach.py                            # 닿는 범위 표
 uv run --project sim --with pytest pytest sim -q                    # 검사
@@ -58,13 +59,20 @@ uv run --project sim --with pytest pytest sim -q                    # 검사
 sim/
 ├─ fetch_so101.py    공식 모델 받기
 ├─ make_model.py     팔(공식 − 그리퍼 + 끝단)과 장면·이음선 정답 생성
+├─ to_urdf.py        팔 → 관제 트윈 URDF(관절 so101_1~5, 실제 팔 실시간 보기 /lab/robot?live). MuJoCo와 자세가 같은지 test_model.py가 본다
 ├─ weldsim.py        장면 읽기, 레이저가 닿는 점, 자세 풀기
 ├─ render.py         전경·옆모습·손목 카메라 그림, 자세(*-pose.json)
 ├─ reach.py          닿는 범위 측정
 ├─ test_model.py     검사
 ├─ isaac/            Spark(Isaac Lab 가상환경)에서 도는 것: add_camera.py(변환한 USD에 카메라 달기, MuJoCo와 자세 대조),
 │                    wrist_shot.py(겨눈 자세로 놓고 손목 카메라 영상 한 장), newton_hold.py(Newton에서 팔 세우기),
-│                    weld_tasks/(Isaac Lab 과제), train.py(학습·재생), check_task.py, camera_check.py, record_policy.py(영상)
+│                    weld_tasks/(Isaac Lab 과제), train.py(학습·재생), check_task.py, camera_check.py, record_policy.py(영상),
+│                    ik_follow.py(역기구학 선생을 Newton에서), student.py(학생 1차, 접음),
+│                    seam_follow.py(눈=학습 + 손=역기구학, --task pipe|pin, --dr 영상 무작위화: 데이터·학습·평가·창 보기)
+│                    weld_tasks/geom.py(작업물별 레이저 점·정답 계산), augment.py(연기·아크·조명 흉내)
+├─ place_pipe.py     데모 토막 놓을 범위(역기구학으로 이음선 전체를 겨누는 자리)
+├─ place_pin.py      데모 연결핀 놓을 범위와 따라갈 호
+├─ ik_library.py     작업물 자리 2000곳의 이음선 자세 모음(sim/out/ik_plans_<pipe|pin>.npz)
 ├─ arm/              tool_head.stl(끝단), tool.json(카메라 가정값)
 ├─ model/            생성물
 ├─ vendor/           공식 모델(git 제외)

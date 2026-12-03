@@ -8,6 +8,9 @@
         --policy logs/rsl_rl/weld_pipe_teacher/<날짜>/model_1499.pt --episodes 3
 
 --policy 를 빼면 행동 0(시작 자세 유지)으로 찍는다(비교용). 결과: sim/out/weld_pipe-<정책>.mp4
+
+--show 를 주면 파일 대신 창에 바로 띄운다(원격 데스크톱 화면에서). --speed 0.25 = 실제의 1/4 속도.
+창을 닫거나 Ctrl+C로 끝낸다.
 """
 
 from __future__ import annotations
@@ -15,6 +18,7 @@ from __future__ import annotations
 import argparse
 import math
 import sys
+import time
 from pathlib import Path
 
 from isaaclab.app import add_launcher_args, launch_simulation
@@ -25,6 +29,8 @@ SIM = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
 parser.add_argument("--policy", type=Path)
 parser.add_argument("--episodes", type=int, default=3)
+parser.add_argument("--show", action="store_true", help="파일 대신 창에 바로 띄운다")
+parser.add_argument("--speed", type=float, default=1.0, help="--show 재생 속도(1 = 실제 시간, 0.25 = 1/4)")
 add_launcher_args(parser)
 args = parser.parse_args()
 
@@ -137,12 +143,30 @@ def main() -> int:
             name = "zero"
 
         out = SIM / "out" / f"weld_pipe-{name}.mp4"
-        writer = imageio.get_writer(out, fps=round(1 / env.step_dt), codec="libx264", quality=8)
+        if args.show:
+            import tkinter as tk
+            from PIL import ImageTk
+
+            root = tk.Tk()
+            root.title(f"weld_pipe {name}  (속도 x{args.speed})")
+            label = tk.Label(root)
+            label.pack()
+            closed = []
+            root.protocol("WM_DELETE_WINDOW", lambda: closed.append(1))
+            writer = None
+        else:
+            writer = imageio.get_writer(out, fps=round(1 / env.step_dt), codec="libx264", quality=8)
         _, _, cp, cR = mdp._local(env.device)
         errors = []
-        for ep in range(args.episodes):
+        ep_range = range(10**9) if args.show else range(args.episodes)   # 창은 닫을 때까지 반복
+        for ep in ep_range:
+            if args.show and closed:
+                break
             env.reset()
             for i in range(int(env.max_episode_length) - 1):
+                if args.show and closed:
+                    break
+                t_frame = time.time()
                 env.step(act())
                 spot, valid, _ = mdp.spot(env)
                 target, _ = mdp.seam_target(env)
@@ -162,12 +186,23 @@ def main() -> int:
                             project(sp, SIDE_EYE, SIDE_R) if sp is not None else None, project(tg, SIDE_EYE, SIDE_R),
                             "side view")
                 frame = np.concatenate([wrist, side], 1)
+                if args.show:
+                    photo = ImageTk.PhotoImage(Image.fromarray(frame))
+                    label.configure(image=photo)
+                    label.image = photo
+                    root.update()
+                    time.sleep(max(0.0, env.step_dt / args.speed - (time.time() - t_frame)))
+                    continue
                 writer.append_data(frame)
                 if ep == 0 and i == int(3.0 / env.step_dt):
                     Image.fromarray(frame).save(out.with_suffix(".png"))
-        writer.close()
-        print(f"영상 → {out}  (에피소드 {args.episodes}개, 평균 오차 {np.mean(errors):.1f} mm)")
-        print(f"한 장(3초) → {out.with_suffix('.png')}")
+        if args.show:
+            root.destroy()
+            print(f"창 닫음. 본 동안 평균 오차 {np.mean(errors):.1f} mm")
+        else:
+            writer.close()
+            print(f"영상 → {out}  (에피소드 {args.episodes}개, 평균 오차 {np.mean(errors):.1f} mm)")
+            print(f"한 장(3초) → {out.with_suffix('.png')}")
         env.close()
     return 0
 

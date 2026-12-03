@@ -55,6 +55,44 @@ def ensure_pipe_usd(path: Path) -> Path:
     return path
 
 
+# ---------- 연결핀 ----------
+# MuJoCo scene_pin과 같은 치수(가정값): 관 지름 42.7, 밴드 지름 48.6, 밴드 폭 20, 길이 220mm. 가로(y축)로 눕혀 밴드가 바닥에 닿는다.
+TUBE_R = 0.0427 / 2
+COLLAR_R = 0.0486 / 2
+COLLAR_W = 0.020
+PIN_LEN = 0.22
+PIN_Z = COLLAR_R            # 축 높이(작업물 원점은 바닥 위, 축 바로 아래)
+SEAM_INSET = 0.0005         # 이음선은 밴드 옆면에서 0.5mm 떨어진 관 표면
+SEAM_Y = -(COLLAR_W / 2 + SEAM_INSET)   # 밴드 오른쪽 이음(카메라가 있는 쪽)
+PIN_ARC_DEG = (-48.0, 12.0)  # 데모 호(위쪽 0°, 팔 쪽 -). sim/place_pin.py, sim/ik_library.py와 같다
+
+
+def ensure_pin_usd(path: Path) -> Path:
+    from pxr import Gf, Usd, UsdGeom, UsdPhysics
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    stage = Usd.Stage.CreateInMemory()
+    UsdGeom.SetStageUpAxis(stage, UsdGeom.Tokens.z)
+    UsdGeom.SetStageMetersPerUnit(stage, 1.0)
+    root = UsdGeom.Xform.Define(stage, "/Work")
+    stage.SetDefaultPrim(root.GetPrim())
+    UsdPhysics.RigidBodyAPI.Apply(root.GetPrim()).CreateKinematicEnabledAttr(True)
+    UsdPhysics.MassAPI.Apply(root.GetPrim()).CreateMassAttr(1.0)
+    parts = {"tube": (TUBE_R, PIN_LEN, (0.55, 0.57, 0.6)), "collar": (COLLAR_R, COLLAR_W, (0.48, 0.5, 0.53))}
+    for name, (r, h, color) in parts.items():
+        cyl = UsdGeom.Cylinder.Define(stage, f"/Work/{name}")
+        cyl.CreateRadiusAttr(r)
+        cyl.CreateHeightAttr(h)
+        cyl.CreateAxisAttr("Y")
+        cyl.CreateDisplayColorAttr([Gf.Vec3f(*color)])
+        UsdGeom.Xformable(cyl).AddTranslateOp().Set(Gf.Vec3d(0, 0, PIN_Z))
+        UsdPhysics.CollisionAPI.Apply(cyl.GetPrim())
+    text = stage.GetRootLayer().ExportToString()
+    if not path.exists() or path.read_text() != text:
+        path.write_text(text)
+    return path
+
+
 if __name__ == "__main__":
     import sys
 

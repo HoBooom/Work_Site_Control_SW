@@ -106,11 +106,14 @@ class Aim:
 
 
 def solve_aim(scene: Scene, target, normal, standoff: float = 0.06, seed=None, iters: int = 300,
-              direction_gain: float = 0.3, roll_gain: float = 0.05, roll: float | None = None) -> Aim:
+              direction_gain: float = 0.3, roll_gain: float = 0.05, roll: float | None = None,
+              lock_roll: bool = False) -> Aim:
     """레이저가 target에 닿고, 되도록 표면에 수직(-normal)으로 들어가는 관절 각을 찾는다.
 
     위치를 먼저 맞추고, 위치를 흐트러뜨리지 않는 남은 움직임으로만 방향을 수직 쪽으로 돌린다
     (이 팔은 레이저를 옆으로 기울일 수 없어서 수직이 안 되는 점이 많다).
+    lock_roll=True면 손목 회전을 지금 값에 고정하고 나머지 4개로 푼다(레이저가 회전축에서 25mm 떨어져 있어
+    따라가는 도중 손목을 돌리면 레이저 점이 크게 움직인다).
     """
     m, d = scene.model, scene.data
     target, normal = np.asarray(target, float), np.asarray(normal, float)
@@ -132,6 +135,8 @@ def solve_aim(scene: Scene, target, normal, standoff: float = 0.06, seed=None, i
         pull = direction_gain * d_dir.T @ (-normal - direction)
         pull[4] += roll_gain * (roll - q[4])  # 카메라가 기울지 않게 손목 회전을 작업 각 쪽으로
         active = np.ones(5, bool)  # 한계에 붙어서 더 못 가는 관절은 빼고 나머지로 푼다
+        if lock_roll:
+            active[4] = False
         for _ in range(5):
             jt = d_tip[:, active]
             pinv = jt.T @ np.linalg.inv(jt @ jt.T + 1e-8 * np.eye(3))
@@ -176,3 +181,32 @@ def best_aim(scene: Scene, target, normal, standoff: float = 0.06, warm=None) ->
     if good:
         return min(good, key=lambda r: (not r.spot_visible, r.incidence_deg))
     return min(results, key=lambda r: r.miss_mm)
+
+
+def seam_ik(scene: Scene, seam: list, standoff: float = 0.06, need_visible: bool = True):
+    """이음선 전체를 끊김 없이 따라가는 자세 열을 푼다(용접 중에 손목이 휙 돌면 안 된다).
+
+    손목 회전 계열(평소 각 / 180° 돌린 각)과 출발 자세마다, 첫 점만 여러 출발점으로 풀고
+    나머지 점은 바로 앞 자세에서 이어서 푼다. 모든 점이 닿고(필요하면 카메라도 점을 보고)
+    이웃 점 사이 관절 변화가 가장 작은 열을 고른다. 돌려주는 값: (Aim 목록, 이웃 점 사이 최대 관절 변화(도)).
+    """
+    lo, hi = scene.model.jnt_range[4] + np.array([LIMIT_MARGIN, -LIMIT_MARGIN])
+    flipped = min((WORK_ROLL + np.pi, WORK_ROLL - np.pi), key=lambda r: abs(r - np.clip(r, lo, hi)))
+    best = None
+    for roll in (WORK_ROLL, flipped):
+        roll = float(np.clip(roll, lo, hi))
+        for seed in SEEDS:
+            first = solve_aim(scene, seam[0]["p"], seam[0]["n"], standoff, seed=np.array(seed), roll=roll)
+            if not first.ok:
+                continue
+            aims = [first]
+            for pt in seam[1:]:
+                aims.append(solve_aim(scene, pt["p"], pt["n"], standoff, seed=aims[-1].q, iters=200, roll=roll))
+            jump = max(float(np.degrees(np.abs(b.q - a.q).max())) for a, b in zip(aims, aims[1:]))
+            good = all(a.ok and (a.spot_visible or not need_visible) for a in aims)
+            key = (not good, jump > 10.0, max(a.incidence_deg for a in aims), jump)
+            if best is None or key < best[0]:
+                best = (key, aims, jump)
+    if best is None:
+        return [], float("inf")
+    return best[1], best[2]

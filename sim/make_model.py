@@ -244,12 +244,19 @@ def scene_base(name: str) -> ET.Element:
 
 
 def scene_pin(x: float = 0.24, tube_d: float = 0.0427, collar_d: float = 0.0486, collar_w: float = 0.020,
-              length: float = 0.22):
-    """연결핀을 팔 앞에 가로(y축 방향)로 눕힌다. 치수는 실측 전 가정값."""
+              length: float = 0.22, y: float = 0.0, yaw_deg: float = 0.0):
+    """연결핀을 팔 앞에 가로(y축 방향)로 눕힌다. 치수는 실측 전 가정값.
+
+    y, yaw_deg(수직축으로 돌린 각)를 주면 그만큼 옮겨 놓는다(놓을 자리 찾기용). 기본값이면 예전과 같은 장면이다.
+    """
     root = scene_base("scene_pin")
     world = root.find("worldbody")
     z = collar_d / 2
-    body = ET.SubElement(world, "body", name="pin", pos=f"{x} 0 {z}")
+    yaw = np.radians(yaw_deg)
+    attrs = {"name": "pin", "pos": f"{x} {y} {z}" if (y or yaw_deg) else f"{x} 0 {z}"}
+    if yaw_deg:
+        attrs["quat"] = f"{np.cos(yaw / 2)} 0 0 {np.sin(yaw / 2)}"
+    body = ET.SubElement(world, "body", **attrs)
     ET.SubElement(body, "geom", name="pin_tube", type="cylinder", material="zinc", euler="1.5708 0 0",
                   size=f"{tube_d / 2} {length / 2}")
     ET.SubElement(body, "geom", name="pin_collar", type="cylinder", material="zinc", euler="1.5708 0 0",
@@ -257,22 +264,51 @@ def scene_pin(x: float = 0.24, tube_d: float = 0.0427, collar_d: float = 0.0486,
     seams = {"frame": "world, m", "assumed_dimensions": True,
              "collar_left": circle_seam((x, 0, z), +(collar_w / 2 + SEAM_INSET), tube_d / 2),
              "collar_right": circle_seam((x, 0, z), -(collar_w / 2 + SEAM_INSET), tube_d / 2)}
+    if y or yaw_deg:
+        c, s_ = np.cos(yaw), np.sin(yaw)
+        rot = np.array([[c, -s_, 0], [s_, c, 0], [0, 0, 1]])
+        for name in ("collar_left", "collar_right"):
+            for pt in seams[name]:
+                local = np.array(pt["p"]) - np.array([x, 0, z])
+                pt["p"] = (np.array([x, y, z]) + rot @ local).tolist()
+                pt["n"] = (rot @ np.array(pt["n"])).tolist()
     return root, seams
 
 
-def scene_pipe(x: float = 0.24, side: float = 0.050, piece: float = 0.12, gap: float = 0.001):
-    """사각 파이프 두 개를 y축 방향으로 맞댄다. 윗면 이음선은 x방향 직선. 치수는 실측 전 가정값."""
+def scene_pipe(x: float = 0.24, side: float = 0.050, piece: float = 0.12, gap: float = 0.001,
+               y: float = 0.0, yaw_deg: float = 0.0, z: float = 0.0):
+    """사각 파이프 두 개를 y축 방향으로 맞댄다. 윗면 이음선은 x방향 직선. 치수는 실측 전 가정값.
+
+    y, yaw_deg(작업물을 수직축으로 돌린 각), z(받침대 높이)를 주면 그만큼 옮겨 놓는다(놓을 자리 찾기용).
+    z > 0이면 파이프 아래에 받침대 상자를 둔다. 기본값이면 예전과 같은 장면이다.
+    """
     root = scene_base("scene_pipe")
     world = root.find("worldbody")
     half = side / 2
+    yaw = np.radians(yaw_deg)
+    holder = world
+    if y or yaw_deg or z:
+        holder = ET.SubElement(world, "body", name="work", pos=f"{x} {y} {z}",
+                               quat=f"{np.cos(yaw / 2)} 0 0 {np.sin(yaw / 2)}")
+        if z > 0:
+            ET.SubElement(holder, "geom", name="stand", type="box", material="steel", rgba="0.35 0.35 0.38 1",
+                          pos=f"0 0 {-z / 2}", size=f"{half + 0.01} {piece + 0.01} {z / 2}")
+        ox = 0.0
+    else:
+        ox = x
     for sign, name in ((+1, "pipe_a"), (-1, "pipe_b")):
-        ET.SubElement(world, "geom", name=name, type="box", material="steel",
-                      pos=f"{x} {sign * (piece / 2 + gap / 2)} {half}", size=f"{half} {piece / 2} {half}")
+        ET.SubElement(holder, "geom", name=name, type="box", material="steel",
+                      pos=f"{ox} {sign * (piece / 2 + gap / 2)} {half}", size=f"{half} {piece / 2} {half}")
     # 틈의 바닥(이음 뿌리). 윗면보다 0.5mm 낮아서 레이저 점이 틈 안에 맺힌다
-    ET.SubElement(world, "geom", name="pipe_root", type="box", material="steel", rgba="0.2 0.2 0.22 1",
-                  pos=f"{x} 0 {half - 0.00025}", size=f"{half} {gap / 2} {half - 0.00025}")
+    ET.SubElement(holder, "geom", name="pipe_root", type="box", material="steel", rgba="0.2 0.2 0.22 1",
+                  pos=f"{ox} 0 {half - 0.00025}", size=f"{half} {gap / 2} {half - 0.00025}")
+    c, s_ = np.cos(yaw), np.sin(yaw)
+
+    def world_pt(lx):
+        return (x + c * lx, y + s_ * lx, z + side)
+
     seams = {"frame": "world, m", "assumed_dimensions": True,
-             "butt_top": line_seam((x - half, 0, side), (x + half, 0, side), (0, 0, 1))}
+             "butt_top": line_seam(world_pt(-half), world_pt(half), (0, 0, 1))}
     return root, seams
 
 
