@@ -470,6 +470,63 @@ def ship_block_stale():
     return out
 
 
+# ---------- 시연대: 우리 팔(SO-101 + 레이저·카메라 끝단, ADR 0015) ----------
+# 관절 이름은 sim/model/weld_arm.xml과 같다. 가상 팔(sim/bridge.py)이 붙으면 실제 자세는 팔이 보낸다.
+# 이 픽스처는 팔 없이 돌릴 때(Mock 서버·재생·트윈 랩)의 그럴듯한 움직임이다.
+
+WELD_LAB = ("weld-lab", ("arm-1",))
+SO_REST = {"shoulder_pan": 0.0, "shoulder_lift": -95.0, "elbow_flex": 85.0, "wrist_flex": 60.0, "wrist_roll": 0.0}
+
+
+def so101_weld_pose(p: float) -> dict:
+    s = math.sin(math.pi * p)
+    return {
+        "shoulder_pan": round(-9.0 + 18.0 * p, 3),
+        "shoulder_lift": round(-38.0 + 3.0 * s, 3),
+        "elbow_flex": round(48.0 - 4.0 * s, 3),
+        "wrist_flex": round(78.0 + 2.0 * s, 3),
+        "wrist_roll": 0.0,
+    }
+
+
+def weld_lab_idle():
+    site, cells = WELD_LAB
+    out = []
+    _online_idle(out, site, cells)
+    _robot_stream(out, site, cells[0], 0, 3000, lambda t: dict(SO_REST))
+    return out
+
+
+def weld_lab_weld():
+    """제안(0.5s) → 실행(2s~8s) → 완료(8s). 10초. 경로는 작업판(300×300mm) 가운데 가로선"""
+    site, cells = WELD_LAB
+    c = cells[0]
+    out = []
+    _online_idle(out, site, cells)
+    path = [[round(80 + 17.5 * i, 1), round(150 + 4 * math.sin(math.pi * i / 8), 1)] for i in range(9)]
+    out.append(msg(500, site, c, "task/state", state="proposed", task_id=SEAM_T))
+    out.append(msg(500, site, c, "task/proposal", task_id=SEAM_T, path=path, confidence=0.9))
+    out.append(msg(2000, site, c, "task/state", state="running", task_id=SEAM_T))
+    for t in range(2000, 8001, 500):
+        out.append(msg(t, site, c, "task/progress", task_id=SEAM_T, progress=round((t - 2000) / 6000, 4)))
+    out.append(msg(8000, site, c, "task/state", state="completed", task_id=SEAM_T))
+    start, end = so101_weld_pose(0.0), so101_weld_pose(1.0)
+
+    def pose(t):
+        if t < 1000:
+            return dict(SO_REST)
+        if t < 2000:
+            return _blend(SO_REST, start, (t - 1000) / 1000)
+        if t <= 8000:
+            return so101_weld_pose((t - 2000) / 6000)
+        if t < 9000:
+            return _blend(end, SO_REST, (t - 8000) / 1000)
+        return dict(SO_REST)
+
+    _robot_stream(out, site, c, 0, 10000, pose)
+    return out
+
+
 FIXTURES = {
     # 제조공장(고정 로봇 셀 1개, M4)
     "factory-idle": lambda: idle(*FACTORY),
@@ -482,6 +539,9 @@ FIXTURES = {
     "ship-block-alarm": ship_block_alarm,
     "ship-block-offline": ship_block_offline,
     "ship-block-stale": ship_block_stale,
+    # 시연대: 우리 팔(ADR 0015)
+    "weld-lab-idle": weld_lab_idle,
+    "weld-lab-weld": weld_lab_weld,
 }
 
 

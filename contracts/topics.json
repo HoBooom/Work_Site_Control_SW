@@ -57,6 +57,13 @@
       "dir": "server->web",
       "qos": 0,
       "retained": false
+    },
+    {
+      "suffix": "map",
+      "schema": "map",
+      "dir": "arm->web",
+      "qos": 0,
+      "retained": true
     }
   ],
   "command_topics": [

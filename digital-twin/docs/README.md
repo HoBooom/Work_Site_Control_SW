@@ -24,9 +24,9 @@
 ```
 digital-twin/
 ├─ assets/          재사용 단위: robot/(URDF+STL), props/(USD), materials/(재질 라이브러리), gen/(절차적 생성기)
-├─ sites/           ship-block.usda, factory.usda  (assets를 reference로 조립)
+├─ sites/           ship-block.usda, factory.usda, weld-lab.usda  (assets를 reference로 조립)
 ├─ pipeline/        validate.py, build.py, glb.py(USD→GLB), check_glb.py, test_pipeline.py, pyproject.toml(uv)
-├─ site-config/     ship-block.json, factory.json  (웹이 읽는 설정)
+├─ site-config/     ship-block.json, factory.json, weld-lab.json  (웹이 읽는 설정)
 ├─ fixtures/        시나리오 녹화본(JSONL). 트윈 랩과 tools/play.py가 같이 쓴다
 └─ harness/         검사 명령, Playwright 테스트, 기준 스크린샷
 ```
@@ -48,7 +48,7 @@ site-config  ship-block.json cells[id = "spider-1"]
 ## site-config가 담는 것
 
 - 배경 GLB 경로
-- 셀 목록: id, 씬 안 위치·회전, 작업판 크기(mm), 로봇 URDF, 카메라 영상 주소
+- 셀 목록: id, 씬 안 위치·회전, 작업판 크기(mm), 로봇 URDF, 카메라 영상 주소, 상태등 자리·높이(`lamp`, 선택. USD 셀 아래 `Lamp` prim. 없으면 셀 크기에서 정한 기본 자리)
 - 카메라 프리셋: 전경, 셀 클로즈업
 - 판 좌표(mm) → 씬 좌표(m) 변환은 셀의 위치·회전에서 계산한다
 
@@ -73,6 +73,7 @@ site-config의 셀 좌표는 손으로 고치지 않는다. USD를 고치고 다
 | 사이트 | 내용 | 로봇 |
 | --- | --- | --- |
 | `factory` | 제조공장 용접 부스 1개(M4) | 고정형 대역 6축 |
+| `weld-lab` | 시연대(ADR 0015). 작업대 위 우리 팔 1대, 작업판 300×300mm, 상태등. 작업물은 배경에 넣지 않는다: 손목 카메라로 쌓는 실시간 지도(`map`)가 보여 준다 | 우리 팔(SO-101 + 레이저·카메라 끝단, `so101-weld`. `sim/export_urdf.py`가 가상 팔 모델에서 만든다) |
 | `ship-block` | 건조 도크 안 이중저 블록(ADR 0003). 외판·론지·늑판·거더·측면 외판, 면 2개(`bottom-shell`, `side-shell`). 주변: 도크 벽·안벽, 앞에 탑재된 선체(비계), 뒤에 대기 블록, 골리앗·지브 크레인, 블록 옆 작업 장비(운영자 책상, 로봇 투입 카트, 송풍기·덕트, 가스 랙, 분전반, 적치 자재, 비계 타워, 고소 작업대, 안전 펜스) | 4족 자석발 이동 용접 로봇 2대 |
 
 M1~M3의 고정 셀 조선소 사이트 `shipyard`는 ship-block으로 대체하고 지웠다(2026-11-18). 고정 로봇 셀은 `factory`가 검사한다.

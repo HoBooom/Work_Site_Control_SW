@@ -1,0 +1,35 @@
+{
+  "schema": "map",
+  "why": "이음선 점이 2차원이다(3차원이어야 한다)",
+  "payload": {
+    "v": 1,
+    "ts": 1796040000000,
+    "map_id": "m-0001",
+    "phase": "scanning",
+    "views": 3,
+    "views_total": 8,
+    "voxel_mm": 3,
+    "count": 3,
+    "points": "8AAAADIA8QACADIA7wD9/zEA",
+    "colors": "eHh9eHh9eHh9",
+    "seam_score": "Cvoo",
+    "seams": [
+      {
+        "id": "seam-1",
+        "points_mm": [
+          [
+            215,
+            0
+          ],
+          [
+            265,
+            0
+          ]
+        ],
+        "confidence": 0.92
+      }
+    ],
+    "depth_source": "sim-render",
+    "model_version": "seam-unet-0.1.0"
+  }
+}

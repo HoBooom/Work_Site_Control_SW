@@ -1,7 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import type { Episode, EpisodeRow } from '../contracts/messages.gen';
-import { listQuery, type Filters } from './api';
-import { EMPTY, dayLabel, duration, envLines, eventText, frameAt, groupByDay, parseSearch, passRate, shots, signals, toSearch } from './logic';
+import type { DailyAnalysis, Episode, EpisodeRow } from '../contracts/messages.gen';
+import { analysisQuery, listQuery, type Filters } from './api';
+import {
+  EMPTY,
+  dayLabel,
+  duration,
+  envLines,
+  eventText,
+  frameAt,
+  groupByDay,
+  notableText,
+  num,
+  pText,
+  parseSearch,
+  passRate,
+  percent1,
+  rateChart,
+  shots,
+  signals,
+  splitText,
+  toSearch,
+  type Factor,
+} from './logic';
 
 const row = (over: Partial<EpisodeRow> = {}): EpisodeRow => ({
   episode_id: 'ship-block_t-1_1', day: '2026-12-05', dir: '2026-12-05/t-1_1', site: 'ship-block', cell: 'spider-1', task_id: 't-1',
@@ -21,7 +41,11 @@ describe('대시보드 계산(ADR 0014)', () => {
   });
   it('주소 ↔ 거르기 상태가 왕복하고, 틀린 값은 버린다', () => {
     const f: Filters = { tab: 'check', site: 'ship-block', cell: 'spider-2', model: 'policy-0.3.1', from: '2026-12-01', to: '2026-12-07', q: 't-spider', page: 3 };
-    expect(parseSearch(toSearch(f))).toEqual({ filters: f, ep: null });
+    expect(parseSearch(toSearch(f))).toEqual({ filters: f, ep: null, view: 'list' });
+    expect(parseSearch(toSearch(f, null, null, 'analysis'))).toEqual({ filters: f, ep: null, view: 'analysis' });
+    expect(toSearch(EMPTY, null, null, 'analysis')).toBe('?view=analysis');
+    expect(toSearch(EMPTY, '2026-12-05/t-1_1', null, 'analysis'), '한 건을 열면 목록 쪽 화면이다').toBe('?ep=2026-12-05/t-1_1');
+    expect(parseSearch('?view=nope').view).toBe('list');
     expect(toSearch(EMPTY)).toBe('');
     expect(toSearch(EMPTY, '2026-12-05/t-1_1')).toBe('?ep=2026-12-05/t-1_1');
     expect(toSearch(EMPTY, null, 'http://localhost:9')).toContain('lab=');
@@ -85,5 +109,52 @@ describe('한 건 다시 보기', () => {
     expect(eventText({ ts: 1, kind: 'paused', detail: { code: 'HEARTBEAT_LOST' } })).toBe('일시정지 (연결 끊김)');
     expect(eventText({ ts: 1, kind: 'checked', detail: { cause: 'vision' } })).toBe('관리자 현장 확인: 인식');
     expect(eventText({ ts: 1, kind: 'new_kind' })).toBe('new_kind');
+  });
+});
+
+const FACTOR: Factor = {
+  key: 'weather.wind_mps', label: '바람', unit: 'm/s', source: 'weather', kind: 'number', n_ok: 44, n_fail: 16, mean_ok: 3.1, mean_fail: 6.2,
+  bins: [{ label: '1~6', lo: 1, hi: 6, n: 45, ok: 39, fail: 6, rate: 0.8667, ci: [0.74, 0.94] }],
+  split: { cut: 6, hi: { n: 15, fail: 10, fail_rate: 0.6667 }, lo: { n: 45, fail: 6, fail_rate: 0.1333 }, diff: 0.5333, z: 4.07, p: 0.00005, tests: 3 },
+  flag: true, direction: 'high',
+};
+
+describe('분석 화면(ADR 0016): 서버가 센 숫자를 옮기기만 한다', () => {
+  it('분석 요청은 기간·사이트·로봇·모델만 보낸다', () => {
+    expect(analysisQuery(EMPTY)).toBe('');
+    expect(analysisQuery({ ...EMPTY, tab: 'fail', q: 't-1', page: 3, from: '2026-12-01', site: 'ship-block', model: 'policy-0.3.1' })).toBe('day_from=2026-12-01&site=ship-block&model=policy-0.3.1');
+  });
+  it('합격률 선: 판정이 없는 날은 점이 없고 선이 끊긴다. 위가 100%', () => {
+    const series: DailyAnalysis['series'] = [
+      { day: '2026-12-01', n: 4, ok: 4, fail: 0, judged: 4, rate: 1 },
+      { day: '2026-12-02', n: 4, ok: 2, fail: 2, judged: 4, rate: 0.5 },
+      { day: '2026-12-03', n: 0, ok: 0, fail: 0, judged: 0, rate: null },
+      { day: '2026-12-04', n: 2, ok: 0, fail: 2, judged: 2, rate: 0 },
+    ];
+    const c = rateChart(series, 300, 140, { l: 0, r: 0, t: 10, b: 30 });
+    expect(c.points.map((p) => [p.day, p.x, p.y])).toEqual([['2026-12-01', 0, 10], ['2026-12-02', 100, 60], ['2026-12-04', 300, 110]]);
+    expect(c.segments).toEqual(['0,10 100,60', '300,110']);
+    expect(c.ticks.map((t) => t.label)).toEqual(['1', '2', '3', '4']);
+    expect(rateChart([series[0]], 300, 140, { l: 0, r: 0, t: 10, b: 30 }).points[0].x, '하루면 가운데').toBe(150);
+    const long = Array.from({ length: 40 }, (_, i) => ({ ...series[0], day: `2026-11-${String((i % 28) + 1).padStart(2, '0')}` }));
+    const ticks = rateChart(long, 800, 200).ticks;
+    expect(ticks.length).toBeLessThanOrEqual(21);
+    expect(ticks[ticks.length - 1].x, '마지막 날 글자는 늘 있다').toBe(800 - 12);
+  });
+  it('숫자 표기', () => {
+    expect([percent1(0.7333), percent1(1), percent1(null)]).toEqual(['73.3%', '100.0%', '-']);
+    expect([num(3.14159), num(336), num(null)]).toEqual(['3.14', '336', '-']);
+    expect([pText(0.00005), pText(0.01521)]).toEqual(['p<0.0001', 'p=0.0152']);
+  });
+  it('요인: 나눈 자리와 양쪽 불합격률', () => {
+    expect(splitText(FACTOR)).toBe('6 m/s 이상 66.7% · 미만 13.3%');
+    expect(splitText({ ...FACTOR, kind: 'flag', unit: undefined, split: { ...FACTOR.split!, cut: undefined } })).toBe('있음 66.7% · 없음 13.3%');
+    expect(splitText({ ...FACTOR, split: null })).toBe('표본이 적다');
+  });
+  it('눈여겨볼 것을 한 줄로', () => {
+    expect(notableText({ kind: 'drop_day', day: '2026-12-05', rate: 0.4, baseline: 1, n: 10, baseline_n: 40, p: 0.0001, significant: true })).toBe('12월 5일 합격률 40.0%(판정 10건), 앞 7일 100.0%');
+    expect(notableText({ kind: 'fail_streak', site: 's', cell: 'c-1', length: 3, day: '2026-12-05', first_task: 't-1', last_task: 't-3', ongoing: true })).toBe('c-1(s) 연속 불합격 3건: t-1 ~ t-3 · 지금도 이어진다');
+    expect(notableText({ kind: 'model_change', site: 's', models: ['a', 'b'], rate: 0.9, baseline: 0.7, n: 60, baseline_n: 70, p: 0.001, significant: true })).toBe('s: b 90.0%(판정 60건) ← a 70.0%(판정 70건) · 차이가 뚜렷하다');
+    expect(notableText({ kind: 'pending_checks', n: 2, day: '2026-12-06' })).toBe('관리자 현장 확인 대기 2건(가장 오래된 것 12월 6일)');
   });
 });

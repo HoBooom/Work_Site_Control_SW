@@ -1,0 +1,126 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "map",
+  "title": "LiveMap",
+  "description": "innoworks/{site}/{cell}/map. 팔(지도 만드는 쪽)→웹, QoS 0, retained. 손목 카메라로 훑으며 쌓는 실시간 3D 지도와 그 위에서 찾은 이음선(ADR 0015). 카메라 영상처럼 센서 자료라 작업 상태를 바꾸지 않는다. 좌표는 사이트 좌표계(Z-up), mm.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "v",
+    "ts",
+    "map_id",
+    "phase",
+    "views",
+    "voxel_mm",
+    "count",
+    "points"
+  ],
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "ts": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "epoch ms"
+    },
+    "map_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "지도 id. 새로 훑기 시작하면 바뀐다(웹은 옛 지도를 지운다)"
+    },
+    "phase": {
+      "type": "string",
+      "enum": [
+        "scanning",
+        "ready"
+      ],
+      "description": "scanning 훑는 중(점이 늘어난다), ready 다 훑었다"
+    },
+    "views": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "지금까지 합친 카메라 시점 수"
+    },
+    "views_total": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "이번 훑기에서 볼 시점 수. 모르면 뺀다"
+    },
+    "voxel_mm": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "점 간격(복셀 한 변, mm)"
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "점 수"
+    },
+    "points": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9+/]*={0,2}$",
+      "description": "점 좌표: Int16 리틀엔디언 [x, y, z] × count를 base64로. 사이트 좌표 mm"
+    },
+    "colors": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9+/]*={0,2}$",
+      "description": "점 색: Uint8 [r, g, b] × count를 base64로. 없으면 웹이 높이로 칠한다"
+    },
+    "seam_score": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9+/]*={0,2}$",
+      "description": "점마다 이음선일 가능성: Uint8(0~255) × count를 base64로. 없으면 뺀다"
+    },
+    "seams": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "points_mm"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "points_mm": {
+            "type": "array",
+            "minItems": 2,
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "description": "지도에서 찾은 이음선 [x, y, z] mm, 시작 → 끝"
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        }
+      },
+      "description": "지도 위에서 찾은 이음선들"
+    },
+    "depth_source": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "깊이를 어디서 얻었나. 예: sim-render(가상 렌더러), stereo, mono-depth"
+    },
+    "model_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "이음선을 찾은 인식 모델 버전"
+    }
+  }
+}

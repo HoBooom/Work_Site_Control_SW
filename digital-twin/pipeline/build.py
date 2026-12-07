@@ -71,6 +71,10 @@ def site_config(site: str, stage, previous: dict | None) -> dict:
             entry["plate"] = {"size_mm": [tu._num(size[0]), tu._num(size[1])], "pose": ppose.to_json()}
         entry["robot"] = {"urdf": robot.GetAttribute("innoworks:urdf").Get(), "pose": rpose.to_json()}
         entry["camera"] = {"stream": f"/stream/{cid}"}
+        lamp = cell.GetChild("Lamp")
+        if lamp:  # 상태 램프 기둥 자리(규모가 다른 셀, ADR 0015). 없으면 웹 기본 자리
+            lpose, _ = tu.local_pose(lamp)
+            entry["lamp"] = {"pose": lpose.to_json(), "height_m": tu._num(round(float(lamp.GetAttribute("innoworks:heightM").Get()), 4))}
         cells.append(entry)
     surfaces = []
     for s in tu.surfaces(stage):

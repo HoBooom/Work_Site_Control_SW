@@ -1,0 +1,248 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "analysis",
+  "title": "DailyAnalysis",
+  "description": "연구실 서버(lab/)의 일일 분석 응답(GET /lab-api/analysis, lab/analyze.py의 JSON, ADR 0016). 숫자는 모두 코드가 센다. text는 그 숫자를 옮긴 문장일 뿐 새 숫자를 만들지 않는다. 합격률의 분모는 판정이 난 것(합격+불합격)만이다. 비율은 0~1. MQTT 메시지가 아니다.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["v", "generated_ts", "filters", "range", "totals", "series", "models", "causes", "factors", "notable", "text", "text_source"],
+  "definitions": {
+    "analysis_day": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "analysis_ratio": {
+      "type": ["number", "null"],
+      "minimum": 0,
+      "maximum": 1,
+      "description": "0~1. 분모가 0이면 null"
+    },
+    "analysis_ci": {
+      "type": ["array", "null"],
+      "items": { "type": "number", "minimum": 0, "maximum": 1 },
+      "minItems": 2,
+      "maxItems": 2,
+      "description": "합격률의 95% Wilson 구간 [아래, 위]. 판정이 없으면 null"
+    },
+    "analysis_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "analysis_group": {
+      "type": "object",
+      "description": "요인으로 나눈 한쪽: 판정 수, 불합격 수, 불합격률",
+      "additionalProperties": false,
+      "required": ["n", "fail", "fail_rate"],
+      "properties": {
+        "n": { "$ref": "#/definitions/analysis_count" },
+        "fail": { "$ref": "#/definitions/analysis_count" },
+        "fail_rate": { "$ref": "#/definitions/analysis_ratio" }
+      }
+    },
+    "analysis_cause": {
+      "type": "string",
+      "enum": ["vision", "tracking", "calibration", "disturbance", "workpiece", "other", "unchecked"],
+      "description": "episode.check.cause의 값, 그리고 unchecked(원인이 아직 적히지 않은 불합격)"
+    }
+  },
+  "properties": {
+    "v": { "const": 1 },
+    "generated_ts": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "만든 시각, epoch ms"
+    },
+    "filters": {
+      "type": "object",
+      "description": "요청의 거르기(준 것만)",
+      "additionalProperties": false,
+      "properties": {
+        "day_from": { "$ref": "#/definitions/analysis_day" },
+        "day_to": { "$ref": "#/definitions/analysis_day" },
+        "site": { "type": "string" },
+        "cell": { "type": "string" },
+        "model": { "type": "string" }
+      }
+    },
+    "range": {
+      "type": "object",
+      "description": "날짜 축. 거르기에 날짜가 없으면 기록의 처음·마지막 날. 기록이 없으면 빈 객체",
+      "additionalProperties": false,
+      "properties": {
+        "from": { "$ref": "#/definitions/analysis_day" },
+        "to": { "$ref": "#/definitions/analysis_day" }
+      }
+    },
+    "totals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["n", "ok", "fail", "judged", "rate", "ci", "rejected", "open", "check_pending"],
+      "properties": {
+        "n": { "$ref": "#/definitions/analysis_count", "description": "작업 수(거부·닫지 못함 포함)" },
+        "ok": { "$ref": "#/definitions/analysis_count" },
+        "fail": { "$ref": "#/definitions/analysis_count" },
+        "judged": { "$ref": "#/definitions/analysis_count", "description": "합격 + 불합격" },
+        "rate": { "$ref": "#/definitions/analysis_ratio", "description": "합격 / 판정" },
+        "ci": { "$ref": "#/definitions/analysis_ci" },
+        "rejected": { "$ref": "#/definitions/analysis_count" },
+        "open": { "$ref": "#/definitions/analysis_count" },
+        "check_pending": { "$ref": "#/definitions/analysis_count", "description": "관리자 현장 확인을 기다리는 불합격" }
+      }
+    },
+    "series": {
+      "type": "array",
+      "description": "날짜마다 하나, range의 모든 날(기록이 없는 날은 n=0, rate=null)",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["day", "n", "ok", "fail", "judged", "rate"],
+        "properties": {
+          "day": { "$ref": "#/definitions/analysis_day" },
+          "n": { "$ref": "#/definitions/analysis_count" },
+          "ok": { "$ref": "#/definitions/analysis_count" },
+          "fail": { "$ref": "#/definitions/analysis_count" },
+          "judged": { "$ref": "#/definitions/analysis_count" },
+          "rate": { "$ref": "#/definitions/analysis_ratio" }
+        }
+      }
+    },
+    "models": {
+      "type": "array",
+      "description": "모델 버전마다. 버전이 적히지 않은 기록은 model '(없음)'",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["model", "site", "n", "ok", "fail", "judged", "rate", "ci", "first_day", "last_day"],
+        "properties": {
+          "model": { "type": "string" },
+          "site": { "type": "array", "items": { "type": "string" }, "description": "그 버전이 쓰인 사이트" },
+          "n": { "$ref": "#/definitions/analysis_count" },
+          "ok": { "$ref": "#/definitions/analysis_count" },
+          "fail": { "$ref": "#/definitions/analysis_count" },
+          "judged": { "$ref": "#/definitions/analysis_count" },
+          "rate": { "$ref": "#/definitions/analysis_ratio" },
+          "ci": { "$ref": "#/definitions/analysis_ci" },
+          "first_day": { "$ref": "#/definitions/analysis_day" },
+          "last_day": { "$ref": "#/definitions/analysis_day" }
+        }
+      }
+    },
+    "causes": {
+      "type": "array",
+      "description": "불합격을 관리자가 적은 원인으로 나눈 것. 많은 것부터",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["cause", "n", "share"],
+        "properties": {
+          "cause": { "$ref": "#/definitions/analysis_cause" },
+          "n": { "$ref": "#/definitions/analysis_count" },
+          "share": { "$ref": "#/definitions/analysis_ratio", "description": "불합격 가운데 비율" }
+        }
+      }
+    },
+    "factors": {
+      "type": "array",
+      "description": "요인(AI 신뢰도, 도중 정지, 사람이 고침, 처음 환경 값의 숫자·참거짓)마다 합격·불합격을 견준 것. 표시한 것부터, p가 작은 것부터. 판단 규칙은 lab/docs/README.md",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "label", "source", "kind", "n_ok", "n_fail", "mean_ok", "mean_fail", "bins", "split", "flag", "direction"],
+        "properties": {
+          "key": { "type": "string", "description": "confidence, stops, edited, 또는 {env source}.{이름}" },
+          "label": { "type": "string", "description": "사람이 읽을 이름(모르는 환경 값은 이름 그대로)" },
+          "unit": { "type": "string" },
+          "source": { "type": "string", "description": "episode(기록 자체의 값) 또는 env source" },
+          "kind": { "type": "string", "enum": ["number", "flag"], "description": "number 숫자, flag 참거짓" },
+          "n_ok": { "$ref": "#/definitions/analysis_count" },
+          "n_fail": { "$ref": "#/definitions/analysis_count" },
+          "mean_ok": { "type": ["number", "null"], "description": "합격 작업의 평균(flag는 참인 비율)" },
+          "mean_fail": { "type": ["number", "null"], "description": "불합격 작업의 평균(flag는 참인 비율)" },
+          "bins": {
+            "type": "array",
+            "description": "구간별 합격률. number는 사분위 경계, flag는 없음·있음",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["label", "n", "ok", "fail", "rate", "ci"],
+              "properties": {
+                "label": { "type": "string" },
+                "lo": { "type": "number" },
+                "hi": { "type": "number" },
+                "n": { "$ref": "#/definitions/analysis_count" },
+                "ok": { "$ref": "#/definitions/analysis_count" },
+                "fail": { "$ref": "#/definitions/analysis_count" },
+                "rate": { "$ref": "#/definitions/analysis_ratio" },
+                "ci": { "$ref": "#/definitions/analysis_ci" }
+              }
+            }
+          },
+          "split": {
+            "description": "가장 뚜렷한 둘로 나누기(hi: cut 이상 또는 참, lo: 미만 또는 거짓). 양쪽 다 10건 이상인 자리가 없으면 null",
+            "oneOf": [
+              { "type": "null" },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["hi", "lo", "diff", "z", "p", "tests"],
+                "properties": {
+                  "cut": { "type": "number", "description": "number만. 이 값 이상이 hi" },
+                  "hi": { "$ref": "#/definitions/analysis_group" },
+                  "lo": { "$ref": "#/definitions/analysis_group" },
+                  "diff": { "type": "number", "minimum": -1, "maximum": 1, "description": "불합격률 hi - lo" },
+                  "z": { "type": "number" },
+                  "p": { "type": "number", "minimum": 0, "maximum": 1, "description": "두 비율 z 검정의 양쪽 p" },
+                  "tests": { "type": "integer", "minimum": 1, "description": "견준 자리 수(Bonferroni로 나눈다)" }
+                }
+              }
+            ]
+          },
+          "flag": { "type": "boolean", "description": "p < 0.05/tests이고 |diff| ≥ 0.1" },
+          "direction": { "enum": ["high", "low", null], "description": "flag일 때 불합격이 많은 쪽: high(cut 이상·참) 또는 low" }
+        }
+      }
+    },
+    "notable": {
+      "type": "array",
+      "description": "눈여겨볼 것. kind마다 쓰는 항목이 다르다",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind"],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": ["drop_day", "fail_streak", "model_change", "pending_checks"],
+            "description": "drop_day 합격률이 앞 7일보다 가장 크게 떨어진 날, fail_streak 한 로봇의 연속 불합격(3건 이상), model_change 사이트의 마지막 두 모델 버전, pending_checks 확인 대기"
+          },
+          "day": { "$ref": "#/definitions/analysis_day", "description": "drop_day 그날, fail_streak 마지막 불합격 날, pending_checks 가장 오래된 날" },
+          "site": { "type": "string" },
+          "cell": { "type": "string" },
+          "models": { "type": "array", "items": { "type": "string" }, "minItems": 2, "maxItems": 2, "description": "model_change: [앞 버전, 새 버전]" },
+          "rate": { "$ref": "#/definitions/analysis_ratio", "description": "그날(새 버전)의 합격률" },
+          "baseline": { "$ref": "#/definitions/analysis_ratio", "description": "앞 7일(앞 버전)의 합격률" },
+          "drop": { "type": "number", "description": "baseline - rate" },
+          "n": { "$ref": "#/definitions/analysis_count", "description": "그날(새 버전)의 판정 수, pending_checks는 대기 건수" },
+          "baseline_n": { "$ref": "#/definitions/analysis_count" },
+          "p": { "type": "number", "minimum": 0, "maximum": 1 },
+          "significant": { "type": "boolean", "description": "p < 0.05" },
+          "length": { "type": "integer", "minimum": 1 },
+          "first_task": { "type": "string" },
+          "last_task": { "type": "string" },
+          "ongoing": { "type": "boolean", "description": "fail_streak: 그 로봇의 마지막 판정까지 이어지는가" }
+        }
+      }
+    },
+    "text": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "minItems": 1,
+      "description": "위 숫자를 설명하는 한국어 문장"
+    },
+    "text_source": {
+      "type": "string",
+      "enum": ["template", "llm"],
+      "description": "template 코드의 문장 틀, llm 로컬 모델이 다시 쓴 것(사실에 없는 숫자가 있으면 쓰지 않는다)"
+    }
+  }
+}

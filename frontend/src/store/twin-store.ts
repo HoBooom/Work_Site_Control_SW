@@ -4,6 +4,7 @@ import type {
   Alarm,
   CellTopicPayloads,
   FootContacts,
+  LiveMap,
   RobotBase,
   TaskProgress,
   TaskProposal,
@@ -35,6 +36,8 @@ export interface CellState {
   alarms: Record<string, Alarm>;
   /** 마지막 비전 메트릭(UI-09) */
   metrics: VisionMetrics | null;
+  /** 실시간 3D 지도(ADR 0015). 팔이 보낸 센서 자료라 작업 상태와 따로 간다 */
+  map: LiveMap | null;
 }
 
 export interface JointSample {
@@ -68,6 +71,7 @@ function emptyCell(site: string, cell: string): CellState {
     progress: null,
     alarms: {},
     metrics: null,
+    map: null,
   };
 }
 
@@ -123,6 +127,8 @@ export function reduceCell<S extends keyof CellTopicPayloads>(
       return { ...prev, online: (payload as CellTopicPayloads['status']).state === 'online' };
     case 'vision/metrics':
       return { ...prev, metrics: payload as VisionMetrics };
+    case 'map':
+      return { ...prev, map: payload as LiveMap };
     default:
       return prev;
   }

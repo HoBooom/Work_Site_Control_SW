@@ -21,6 +21,262 @@ export interface Alarm {
   cmd_id?: string;
 }
 
+export type AnalysisDay = string;
+export type AnalysisCount = number;
+/**
+ * 합격률의 95% Wilson 구간 [아래, 위]. 판정이 없으면 null
+ *
+ * @minItems 2
+ * @maxItems 2
+ */
+export type AnalysisCi = [number, number] | null;
+/**
+ * 0~1. 분모가 0이면 null
+ */
+export type AnalysisRatio = number | null;
+/**
+ * episode.check.cause의 값, 그리고 unchecked(원인이 아직 적히지 않은 불합격)
+ */
+export type AnalysisCause =
+  'vision' | 'tracking' | 'calibration' | 'disturbance' | 'workpiece' | 'other' | 'unchecked';
+
+/**
+ * 연구실 서버(lab/)의 일일 분석 응답(GET /lab-api/analysis, lab/analyze.py의 JSON, ADR 0016). 숫자는 모두 코드가 센다. text는 그 숫자를 옮긴 문장일 뿐 새 숫자를 만들지 않는다. 합격률의 분모는 판정이 난 것(합격+불합격)만이다. 비율은 0~1. MQTT 메시지가 아니다.
+ */
+export interface DailyAnalysis {
+  v: 1;
+  /**
+   * 만든 시각, epoch ms
+   */
+  generated_ts: number;
+  /**
+   * 요청의 거르기(준 것만)
+   */
+  filters: {
+    day_from?: AnalysisDay;
+    day_to?: AnalysisDay;
+    site?: string;
+    cell?: string;
+    model?: string;
+  };
+  /**
+   * 날짜 축. 거르기에 날짜가 없으면 기록의 처음·마지막 날. 기록이 없으면 빈 객체
+   */
+  range: {
+    from?: AnalysisDay;
+    to?: AnalysisDay;
+  };
+  totals: {
+    /**
+     * 작업 수(거부·닫지 못함 포함)
+     */
+    n: number;
+    ok: AnalysisCount;
+    fail: AnalysisCount;
+    /**
+     * 합격 + 불합격
+     */
+    judged: number;
+    /**
+     * 0~1. 분모가 0이면 null
+     */
+    rate: number | null;
+    ci: AnalysisCi;
+    rejected: AnalysisCount;
+    open: AnalysisCount;
+    /**
+     * 관리자 현장 확인을 기다리는 불합격
+     */
+    check_pending: number;
+  };
+  /**
+   * 날짜마다 하나, range의 모든 날(기록이 없는 날은 n=0, rate=null)
+   */
+  series: {
+    day: AnalysisDay;
+    n: AnalysisCount;
+    ok: AnalysisCount;
+    fail: AnalysisCount;
+    judged: AnalysisCount;
+    rate: AnalysisRatio;
+  }[];
+  /**
+   * 모델 버전마다. 버전이 적히지 않은 기록은 model '(없음)'
+   */
+  models: {
+    model: string;
+    /**
+     * 그 버전이 쓰인 사이트
+     */
+    site: string[];
+    n: AnalysisCount;
+    ok: AnalysisCount;
+    fail: AnalysisCount;
+    judged: AnalysisCount;
+    rate: AnalysisRatio;
+    ci: AnalysisCi;
+    first_day: AnalysisDay;
+    last_day: AnalysisDay;
+  }[];
+  /**
+   * 불합격을 관리자가 적은 원인으로 나눈 것. 많은 것부터
+   */
+  causes: {
+    cause: AnalysisCause;
+    n: AnalysisCount;
+    /**
+     * 0~1. 분모가 0이면 null
+     */
+    share: number | null;
+  }[];
+  /**
+   * 요인(AI 신뢰도, 도중 정지, 사람이 고침, 처음 환경 값의 숫자·참거짓)마다 합격·불합격을 견준 것. 표시한 것부터, p가 작은 것부터. 판단 규칙은 lab/docs/README.md
+   */
+  factors: {
+    /**
+     * confidence, stops, edited, 또는 {env source}.{이름}
+     */
+    key: string;
+    /**
+     * 사람이 읽을 이름(모르는 환경 값은 이름 그대로)
+     */
+    label: string;
+    unit?: string;
+    /**
+     * episode(기록 자체의 값) 또는 env source
+     */
+    source: string;
+    /**
+     * number 숫자, flag 참거짓
+     */
+    kind: 'number' | 'flag';
+    n_ok: AnalysisCount;
+    n_fail: AnalysisCount;
+    /**
+     * 합격 작업의 평균(flag는 참인 비율)
+     */
+    mean_ok: number | null;
+    /**
+     * 불합격 작업의 평균(flag는 참인 비율)
+     */
+    mean_fail: number | null;
+    /**
+     * 구간별 합격률. number는 사분위 경계, flag는 없음·있음
+     */
+    bins: {
+      label: string;
+      lo?: number;
+      hi?: number;
+      n: AnalysisCount;
+      ok: AnalysisCount;
+      fail: AnalysisCount;
+      rate: AnalysisRatio;
+      ci: AnalysisCi;
+    }[];
+    /**
+     * 가장 뚜렷한 둘로 나누기(hi: cut 이상 또는 참, lo: 미만 또는 거짓). 양쪽 다 10건 이상인 자리가 없으면 null
+     */
+    split: null | {
+      /**
+       * number만. 이 값 이상이 hi
+       */
+      cut?: number;
+      hi: AnalysisGroup;
+      lo: AnalysisGroup;
+      /**
+       * 불합격률 hi - lo
+       */
+      diff: number;
+      z: number;
+      /**
+       * 두 비율 z 검정의 양쪽 p
+       */
+      p: number;
+      /**
+       * 견준 자리 수(Bonferroni로 나눈다)
+       */
+      tests: number;
+    };
+    /**
+     * p < 0.05/tests이고 |diff| ≥ 0.1
+     */
+    flag: boolean;
+    /**
+     * flag일 때 불합격이 많은 쪽: high(cut 이상·참) 또는 low
+     */
+    direction: 'high' | 'low' | null;
+  }[];
+  /**
+   * 눈여겨볼 것. kind마다 쓰는 항목이 다르다
+   */
+  notable: {
+    /**
+     * drop_day 합격률이 앞 7일보다 가장 크게 떨어진 날, fail_streak 한 로봇의 연속 불합격(3건 이상), model_change 사이트의 마지막 두 모델 버전, pending_checks 확인 대기
+     */
+    kind: 'drop_day' | 'fail_streak' | 'model_change' | 'pending_checks';
+    /**
+     * drop_day 그날, fail_streak 마지막 불합격 날, pending_checks 가장 오래된 날
+     */
+    day?: string;
+    site?: string;
+    cell?: string;
+    /**
+     * model_change: [앞 버전, 새 버전]
+     *
+     * @minItems 2
+     * @maxItems 2
+     */
+    models?: [string, string];
+    /**
+     * 0~1. 분모가 0이면 null
+     */
+    rate?: number | null;
+    /**
+     * 0~1. 분모가 0이면 null
+     */
+    baseline?: number | null;
+    /**
+     * baseline - rate
+     */
+    drop?: number;
+    /**
+     * 그날(새 버전)의 판정 수, pending_checks는 대기 건수
+     */
+    n?: number;
+    baseline_n?: AnalysisCount;
+    p?: number;
+    /**
+     * p < 0.05
+     */
+    significant?: boolean;
+    length?: number;
+    first_task?: string;
+    last_task?: string;
+    /**
+     * fail_streak: 그 로봇의 마지막 판정까지 이어지는가
+     */
+    ongoing?: boolean;
+  }[];
+  /**
+   * 위 숫자를 설명하는 한국어 문장
+   *
+   * @minItems 1
+   */
+  text: [string, ...string[]];
+  /**
+   * template 코드의 문장 틀, llm 로컬 모델이 다시 쓴 것(사실에 없는 숫자가 있으면 쓰지 않는다)
+   */
+  text_source: 'template' | 'llm';
+}
+/**
+ * 요인으로 나눈 한쪽: 판정 수, 불합격 수, 불합격률
+ */
+export interface AnalysisGroup {
+  n: AnalysisCount;
+  fail: AnalysisCount;
+  fail_rate: AnalysisRatio;
+}
+
 /**
  * innoworks/{site}/{cell}/arm/decision. 서버→젯슨 팔, QoS 1, retained 금지. 사람이 경로를 승인(true)하거나 거부(false)했다. 승인이면 path_px(사람이 고쳤으면 고친 경로)를 따라 용접을 시작한다. 거부면 움직이지 않고 새 경로를 찾는다.
  */
@@ -94,6 +350,17 @@ export interface ArmPlan {
    * 이 경로를 낸 모델(정책)의 버전. 서버가 작업 기록에 남긴다(ADR 0013). 모르면 뺀다
    */
   model_version?: string;
+  /**
+   * 이 프레임의 픽셀 → 셀 작업판(plate) mm 호모그래피(행 우선 3×3). 팔이 자기 자세와 깊이로 계산해 보낸다(ADR 0015). 없으면 서버가 Mock 보정을 늘려 쓴다
+   *
+   * @minItems 9
+   * @maxItems 9
+   */
+  h_px_to_mm?: [number, number, number, number, number, number, number, number, number];
+  /**
+   * 선택. 이 경로를 낸 인식 한 번에 걸린 시간(ms). 서버가 vision/metrics의 추론 지연으로 쓴다
+   */
+  latency_ms?: number;
 }
 
 /**
@@ -636,6 +903,74 @@ export interface Heartbeat {
 }
 
 /**
+ * innoworks/{site}/{cell}/map. 팔(지도 만드는 쪽)→웹, QoS 0, retained. 손목 카메라로 훑으며 쌓는 실시간 3D 지도와 그 위에서 찾은 이음선(ADR 0015). 카메라 영상처럼 센서 자료라 작업 상태를 바꾸지 않는다. 좌표는 사이트 좌표계(Z-up), mm.
+ */
+export interface LiveMap {
+  v: 1;
+  /**
+   * epoch ms
+   */
+  ts: number;
+  /**
+   * 지도 id. 새로 훑기 시작하면 바뀐다(웹은 옛 지도를 지운다)
+   */
+  map_id: string;
+  /**
+   * scanning 훑는 중(점이 늘어난다), ready 다 훑었다
+   */
+  phase: 'scanning' | 'ready';
+  /**
+   * 지금까지 합친 카메라 시점 수
+   */
+  views: number;
+  /**
+   * 이번 훑기에서 볼 시점 수. 모르면 뺀다
+   */
+  views_total?: number;
+  /**
+   * 점 간격(복셀 한 변, mm)
+   */
+  voxel_mm: number;
+  /**
+   * 점 수
+   */
+  count: number;
+  /**
+   * 점 좌표: Int16 리틀엔디언 [x, y, z] × count를 base64로. 사이트 좌표 mm
+   */
+  points: string;
+  /**
+   * 점 색: Uint8 [r, g, b] × count를 base64로. 없으면 웹이 높이로 칠한다
+   */
+  colors?: string;
+  /**
+   * 점마다 이음선일 가능성: Uint8(0~255) × count를 base64로. 없으면 뺀다
+   */
+  seam_score?: string;
+  /**
+   * 지도 위에서 찾은 이음선들
+   */
+  seams?: {
+    id: string;
+    /**
+     * 지도에서 찾은 이음선 [x, y, z] mm, 시작 → 끝
+     *
+     * @minItems 2
+     */
+    points_mm: [[number, number, number], [number, number, number], ...[number, number, number][]];
+    confidence?: number;
+  }[];
+  /**
+   * 깊이를 어디서 얻었나. 예: sim-render(가상 렌더러), stereo, mono-depth
+   */
+  depth_source?: string;
+  /**
+   * 이음선을 찾은 인식 모델 버전
+   */
+  model_version?: string;
+}
+
+/**
  * innoworks/{site}/{cell}/robot/state. 서버→웹, 10~20Hz, QoS 0. {cell}은 작업 단위 = 로봇 id(ADR 0003). 관절 이름은 로봇 URDF의 joint 이름과 같다. 이동 로봇은 base·contacts를 함께 보낸다. 고정 로봇은 보내지 않는다.
  */
 export interface RobotState {
@@ -757,6 +1092,7 @@ export interface SiteConfig {
          */
         stream?: string | null;
       };
+      lamp?: CellLamp;
     },
     ...{
       id: KebabId;
@@ -788,6 +1124,7 @@ export interface SiteConfig {
          */
         stream?: string | null;
       };
+      lamp?: CellLamp;
     }[]
   ];
   /**
@@ -836,6 +1173,16 @@ export interface Pose {
    * Z축 회전(deg). position_m은 위치(m)
    */
   yaw_deg: number;
+}
+/**
+ * 고정 로봇 셀의 상태 램프 기둥(셀 기준, USD 셀의 Lamp). 없으면 웹 기본 자리(공장 규모: 셀 기준 (2.2, 1.3, 0), 높이 1.7m). 작업대 위 작은 팔(weld-lab, ADR 0015)처럼 규모가 다르면 둔다
+ */
+export interface CellLamp {
+  pose: Pose;
+  /**
+   * 기둥 높이(m). 램프 머리도 이 비율로 줄어든다
+   */
+  height_m: number;
 }
 
 /**
@@ -989,11 +1336,12 @@ export interface CellTopicPayloads {
   'alarm': Alarm;
   'status': Status;
   'vision/metrics': VisionMetrics;
+  'map': LiveMap;
 }
 
 export type CellTopicSuffix = keyof CellTopicPayloads;
 
-export const CELL_TOPIC_SUFFIXES: readonly CellTopicSuffix[] = ['robot/state', 'task/state', 'task/proposal', 'task/snap', 'task/progress', 'alarm', 'status', 'vision/metrics'];
+export const CELL_TOPIC_SUFFIXES: readonly CellTopicSuffix[] = ['robot/state', 'task/state', 'task/proposal', 'task/snap', 'task/progress', 'alarm', 'status', 'vision/metrics', 'map'];
 
 /** 명령 토픽 접미사(cmd/…) → payload 타입. 웹→서버 */
 export interface CommandPayloads {

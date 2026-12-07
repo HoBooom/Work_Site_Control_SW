@@ -8,6 +8,7 @@ import { cellKey, useTwinStore } from '../store/twin-store';
 import { SEVERITY_COLOR, STATE_STYLE, cellVisualState, seamView, sortedAlarms } from './cell-view';
 import { deg, type V3 } from './frame';
 import { INTERP_DELAY_MS } from './joints';
+import { LiveMap } from './LiveMap';
 import { alarmName, labelTestId, objectName } from './names';
 import type { CellConfig } from './plate';
 import { sampleBase } from './pose';
@@ -59,7 +60,7 @@ export function Cell({ site, cell, surfaces = [] }: Props) {
           </group>
         )}
         {!mobile && <StatusLamp site={site} cell={cell} />}
-        {!mobile && <AlarmMarkers site={site} cellId={cell.id} base={ALARM_BASE} />}
+        {!mobile && <AlarmMarkers site={site} cellId={cell.id} base={alarmBase(cell)} />}
       </group>
       <RobotMount
         site={site}
@@ -77,8 +78,14 @@ export function Cell({ site, cell, surfaces = [] }: Props) {
         {mobile && <StatusLamp site={site} cell={cell} beacon />}
       </RobotMount>
       {mobile && <SurfaceSeam site={site} cellId={cell.id} surfaces={surfaces} />}
+      <LiveMap site={site} cellId={cell.id} />
     </>
   );
+}
+
+/** 고정 로봇 셀의 알람 마커 자리: 램프 높이를 따른다(작업대 위 작은 팔이면 낮게) */
+function alarmBase(cell: CellConfig): V3 {
+  return cell.lamp ? [ALARM_BASE[0] * (cell.lamp.height_m / LAMP_HEIGHT_M), 0, cell.lamp.height_m + 0.1] : ALARM_BASE;
 }
 
 /** 셀·로봇 자세를 합친 로봇 기준점(사이트 좌표). 고정 로봇은 늘 여기, 이동 로봇은 base가 오기 전 대기 위치 */
@@ -220,24 +227,27 @@ function StatusLamp({ site, cell, beacon = false }: { site: string; cell: CellCo
       </group>
     );
   }
+  // 램프 자리·높이: site-config에 있으면 그것(작업대 위 작은 팔 등), 없으면 공장 규모 기본값. 머리도 높이에 비례해 줄인다
+  const height = cell.lamp?.height_m ?? LAMP_HEIGHT_M;
+  const k = Math.max(0.3, height / LAMP_HEIGHT_M);
   return (
-    <group position={LAMP_POS}>
+    <group position={cell.lamp?.pose.position_m ?? LAMP_POS} rotation-z={deg(cell.lamp?.pose.yaw_deg ?? 0)}>
       {/* three 원기둥은 Y축 방향. 사이트 좌표계(Z-up)에서 세우려고 X축으로 돌린다 */}
-      <mesh position={[0, 0, LAMP_HEIGHT_M / 2]} rotation-x={Math.PI / 2} castShadow>
-        <cylinderGeometry args={[0.025, 0.025, LAMP_HEIGHT_M, 12]} />
+      <mesh position={[0, 0, height / 2]} rotation-x={Math.PI / 2} castShadow>
+        <cylinderGeometry args={[0.025 * k, 0.025 * k, height, 12]} />
         <meshStandardMaterial color="#2b2f33" roughness={0.6} />
       </mesh>
       <mesh
         name={objectName('lamp', site, cell.id)}
-        position={[0, 0, LAMP_HEIGHT_M + 0.09]}
+        position={[0, 0, height + 0.09 * k]}
         rotation-x={Math.PI / 2}
         userData={{ state }}
       >
-        <cylinderGeometry args={[0.07, 0.07, 0.18, 20]} />
+        <cylinderGeometry args={[0.07 * k, 0.07 * k, 0.18 * k, 20]} />
         <meshStandardMaterial color={style.lamp} emissive={style.lamp} emissiveIntensity={0.6} toneMapped={false} />
       </mesh>
       <DomLabel
-        position={[0, 0, LAMP_HEIGHT_M + 0.35]}
+        position={[0, 0, height + 0.35 * k]}
         testId={labelTestId(site, cell.id)}
         dataset={dataset}
         content={{ dot: style.lamp, bold: cell.name, text: style.label }}

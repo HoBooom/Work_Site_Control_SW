@@ -5,6 +5,7 @@
 #   ./init.sh server factory       다른 사이트로 실행
 #   ./init.sh mock                 파이썬 서버 대신 Node Mock 서버(파이썬 환경이 없어도 된다)
 #   ./init.sh play ship-block-weld 서버 대신 픽스처를 반복 재생(명령에는 답하지 않는다)
+#   ./init.sh sim                  시연: 가상 팔(MuJoCo)이 훑기 → 실시간 3D 지도 → 이음선 인식 → 승인 → 레이저 추종(사이트 weld-lab, ADR 0015)
 #   LAN=1 ./init.sh                같은 네트워크의 태블릿에서 http://<맥 IP>:5173/ 로 연다
 #   MOCK=robot,camera ./init.sh    Mock으로 쓸 장비를 고른다(빠진 것은 실제 어댑터)
 #   ./init.sh edge 사용자@엣지주소   실제 로봇: 코드를 MIC-711D로 보내 브로커·서버(팔)를 띄우고, 이 맥의 프론트를 거기에 붙인다
@@ -32,16 +33,16 @@ case "${1:-}" in
   --check) action=check; shift ;;
 esac
 mode="${1:-server}"
-site="${2:-ship-block}"
+site="${2:-$([ "$mode" = sim ] && echo weld-lab || echo ship-block)}"
 case "$mode" in
-  server|mock|play) ;;
+  server|mock|play|sim) ;;
   edge)
     edge="${2:-${EDGE:-}}"; site="${3:-ship-block}"
     [ -n "$edge" ] || { echo "엣지 주소가 없다: ./init.sh edge 사용자@엣지주소 [사이트]  (예: ./init.sh edge nvidia@192.168.0.50)" >&2; exit 2; }
     ;;
-  *) echo "모르는 모드: $mode (server, mock, play, edge). ./init.sh --help" >&2; exit 2 ;;
+  *) echo "모르는 모드: $mode (server, sim, mock, play, edge). ./init.sh --help" >&2; exit 2 ;;
 esac
-need_python=0; [ "$mode" = server ] && need_python=1
+need_python=0; { [ "$mode" = server ] || [ "$mode" = sim ]; } && need_python=1
 
 lan_host() { ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || hostname -I 2>/dev/null | awk '{print $1}' || true; }
 
@@ -173,6 +174,23 @@ if [ "$need_python" = 1 ]; then
     echo "  uv sync --project server …"; uv sync --project server --locked; ok "server/.venv 준비 ($(server/.venv/bin/python -V))"
   fi
 fi
+# 가상 팔(sim/, ADR 0012·0015). sim 모드에서만: 환경과 공식 팔 모델(받아 오는 파일)이 있어야 한다
+if [ "$mode" = sim ]; then
+  if [ -x sim/.venv/bin/python ] && uv sync --project sim --locked --check >/dev/null 2>&1; then
+    ok "sim/.venv 최신"
+  elif [ "$action" = check ]; then
+    warn "sim/.venv 설치·갱신 필요(uv sync --project sim)"; problems=$((problems + 1))
+  else
+    echo "  uv sync --project sim …"; uv sync --project sim --locked; ok "sim/.venv 준비"
+  fi
+  if [ -f sim/model/weld_arm.xml ]; then ok "가상 팔 모델 있음(sim/model/weld_arm.xml)"
+  else
+    warn "가상 팔 모델이 없다: uv run --project sim python sim/fetch_so101.py 한 번, 그다음 uv run --project sim python sim/make_model.py"
+    problems=$((problems + 1))
+  fi
+  if [ -f sim/model/seam_unet.onnx ]; then ok "이음선 인식 모델 있음(sim/model/seam_unet.onnx)"
+  else warn "이음선 인식 모델이 없다: 정답 마스크(oracle)로 돈다. 학습은 sim/docs/demo.md"; fi
+fi
 # 연구실 서버(lab/, 연구자 대시보드 /admin, ADR 0014). uv가 있으면 함께 준비한다. 없어도 관제는 돈다
 if [ "$mode" != play ] && command -v uv >/dev/null 2>&1; then
   if [ -x lab/.venv/bin/python ] && uv sync --project lab --locked --check >/dev/null 2>&1; then
@@ -229,6 +247,7 @@ case "$mode" in
   server) echo "  브로커(1883/9001) + 파이썬 관제 서버(Mock: ${MOCK:-vision,robot,camera}) + 프론트" ;;
   mock)   echo "  브로커(1883/9001) + Node Mock 서버 + 프론트" ;;
   play)   echo "  브로커(1883/9001) + 픽스처 반복 재생 + 프론트(명령 버튼은 응답이 없다)" ;;
+  sim)    echo "  브로커(1883/9001) + 파이썬 관제 서버(팔 = 가상 팔) + 가상 팔(sim/bridge.py ${SIM_ARGS:-}) + 프론트" ;;
 esac
 # play 모드의 인자는 픽스처 이름이다(factory-…, ship-block-…). 사이트는 그 앞부분
 lab_site="$site"
@@ -240,7 +259,7 @@ cat <<EOF
   로봇 랩     http://$host:5173/lab/robot
   작업 기록   http://$host:5173/admin   ${dim}(연구자 대시보드. 가짜 기록으로 보려면 LAB=fake ./init.sh)${reset}
 EOF
-if [ "$mode" = server ]; then echo "  서버 API    http://localhost:8090/api/docs  ·  /health  ·  /api/tasks"; fi
+if [ "$mode" = server ] || [ "$mode" = sim ]; then echo "  서버 API    http://localhost:8090/api/docs  ·  /health  ·  /api/tasks"; fi
 if [ "${front_busy:-0}" = 1 ]; then echo "  ${yellow}5173이 사용 중이다. 위 주소의 5173 대신 아래 Vite가 찍는 Local 주소의 포트를 쓴다${reset}"; fi
 echo
 echo "  ${dim}처음 뜨는 데 5~10초. 끝내려면 Ctrl+C.${reset}"

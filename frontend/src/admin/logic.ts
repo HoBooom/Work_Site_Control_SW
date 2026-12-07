@@ -1,5 +1,5 @@
 /** 연구자 대시보드의 계산·표시 규칙(순수 함수). 화면(Admin.tsx …)은 이것만 쓴다. */
-import type { Episode, EpisodeRow } from '../contracts/messages.gen';
+import type { DailyAnalysis, Episode, EpisodeRow } from '../contracts/messages.gen';
 import type { Cause, EventRow, Filters, Tab, TraceRow } from './api';
 
 export const TABS: { tab: Tab; label: string }[] = [
@@ -75,7 +75,10 @@ export const percent = (v: number) => `${Math.round(v * 100)}%`;
 export const EMPTY: Filters = { tab: 'all', site: '', cell: '', model: '', from: '', to: '', q: '', page: 1 };
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-export function parseSearch(search: string): { filters: Filters; ep: string | null } {
+/** 화면: 목록(기본)과 분석(3단계, ADR 0016) */
+export type View = 'list' | 'analysis';
+
+export function parseSearch(search: string): { filters: Filters; ep: string | null; view: View } {
   const q = new URLSearchParams(search);
   const tab = q.get('tab') as Tab;
   const day = (k: string) => (DAY.test(q.get(k) ?? '') ? (q.get(k) as string) : '');
@@ -92,12 +95,14 @@ export function parseSearch(search: string): { filters: Filters; ep: string | nu
       page: Math.max(1, Math.floor(Number(q.get('page'))) || 1),
     },
     ep: ep && /^\d{4}-\d{2}-\d{2}\/[A-Za-z0-9._-]+$/.test(ep) ? ep : null,
+    view: q.get('view') === 'analysis' ? 'analysis' : 'list',
   };
 }
 
-export function toSearch(f: Filters, ep: string | null = null, lab: string | null = null): string {
+export function toSearch(f: Filters, ep: string | null = null, lab: string | null = null, view: View = 'list'): string {
   const q = new URLSearchParams();
   if (lab) q.set('lab', lab);
+  if (view === 'analysis' && !ep) q.set('view', 'analysis');
   if (f.tab !== 'all') q.set('tab', f.tab);
   for (const k of ['site', 'cell', 'model', 'from', 'to', 'q'] as const) if (f[k]) q.set(k, f[k]);
   if (f.page > 1) q.set('page', String(f.page));
@@ -190,3 +195,97 @@ export function envLines(env: Episode['env']): EnvLine[] {
 }
 
 export const envValue = (v: number | string | boolean | undefined) => (v === undefined ? '-' : typeof v === 'boolean' ? (v ? '예' : '아니오') : String(v));
+
+// 분석(3단계, ADR 0016). 숫자는 연구실 서버가 센 것을 그대로 옮긴다. 여기서는 그리는 자리만 계산한다
+export type Analysis = DailyAnalysis;
+export type Factor = DailyAnalysis['factors'][number];
+export type Notable = DailyAnalysis['notable'][number];
+export type AnalysisCause = DailyAnalysis['causes'][number]['cause'];
+
+export const ANALYSIS_CAUSE_LABEL: Record<AnalysisCause, string> = { ...CAUSE_LABEL, unchecked: '원인 미기록' };
+export const TEXT_SOURCE_LABEL: Record<DailyAnalysis['text_source'], string> = {
+  template: '문장 틀(코드가 센 숫자를 옮김)',
+  llm: '로컬 모델이 다시 씀(숫자는 코드가 셌다)',
+};
+
+/** 0.734 → '73.4%'. null은 '-' */
+export const percent1 = (v: number | null | undefined) => (v === null || v === undefined ? '-' : `${(v * 100).toFixed(1)}%`);
+/** 요인 값: 소수 둘째 자리까지 */
+export const num = (v: number | null | undefined) => (v === null || v === undefined ? '-' : String(Math.round(v * 100) / 100));
+
+export interface ChartPoint {
+  day: string;
+  x: number;
+  y: number;
+  rate: number;
+  judged: number;
+}
+
+/**
+ * 날짜별 합격률 선. x는 날짜 순서대로 고르게, y는 0%(아래)~100%(위). 판정이 없는 날은 점이 없고 선이 끊긴다.
+ * segments는 이어진 날끼리의 polyline points 문자열.
+ */
+export function rateChart(series: DailyAnalysis['series'], w: number, h: number, box = { l: 44, r: 12, t: 12, b: 30 }) {
+  const n = series.length;
+  const xAt = (i: number) => box.l + (n <= 1 ? (w - box.l - box.r) / 2 : (i * (w - box.l - box.r)) / (n - 1));
+  const yAt = (r: number) => box.t + (1 - r) * (h - box.t - box.b);
+  const points: ChartPoint[] = [];
+  const segments: string[] = [];
+  let cur: string[] = [];
+  series.forEach((d, i) => {
+    if (d.rate === null || !d.judged) {
+      if (cur.length) segments.push(cur.join(' '));
+      cur = [];
+      return;
+    }
+    const p = { day: d.day, x: Math.round(xAt(i) * 10) / 10, y: Math.round(yAt(d.rate) * 10) / 10, rate: d.rate, judged: d.judged };
+    points.push(p);
+    cur.push(`${p.x},${p.y}`);
+  });
+  if (cur.length) segments.push(cur.join(' '));
+  const ticks = series.map((d, i) => ({ day: d.day, x: Math.round(xAt(i) * 10) / 10, label: String(Number(d.day.slice(8))) }));
+  // 날짜가 많으면 글자가 겹치지 않게 몇 개 건너뛴다(처음·마지막은 늘 둔다)
+  const every = Math.max(1, Math.ceil(n / 16));
+  return {
+    points,
+    segments,
+    ticks: ticks.filter((_, i) => i % every === 0 || i === n - 1),
+    y: (r: number) => yAt(r),
+  };
+}
+
+/** 요인을 둘로 나눈 자리: '6.6 m/s 이상 40.4% · 미만 15.7%'(불합격률) */
+export function splitText(f: Factor): string {
+  const s = f.split;
+  if (!s) return '표본이 적다';
+  const unit = f.unit ? ` ${f.unit}` : '';
+  if (f.kind === 'flag') return `있음 ${percent1(s.hi.fail_rate)} · 없음 ${percent1(s.lo.fail_rate)}`;
+  return `${num(s.cut)}${unit} 이상 ${percent1(s.hi.fail_rate)} · 미만 ${percent1(s.lo.fail_rate)}`;
+}
+
+/** p 값을 사람이 읽게 */
+export const pText = (p: number) => (p < 0.0001 ? 'p<0.0001' : `p=${p.toFixed(4)}`);
+
+/** 눈여겨볼 것 한 줄 */
+export function notableText(n: Notable): string {
+  const day = n.day ? dayLabel(n.day).replace(/ \(.\)$/, '') : '';
+  switch (n.kind) {
+    case 'drop_day':
+      return `${day} 합격률 ${percent1(n.rate)}(판정 ${n.n}건), 앞 7일 ${percent1(n.baseline)}${n.significant ? '' : ' · 건수가 적어 우연일 수 있다'}`;
+    case 'fail_streak':
+      return `${n.cell}(${n.site}) 연속 불합격 ${n.length}건: ${n.first_task} ~ ${n.last_task}${n.ongoing ? ' · 지금도 이어진다' : ''}`;
+    case 'model_change': {
+      const [prev, next] = n.models ?? ['', ''];
+      return `${n.site}: ${next} ${percent1(n.rate)}(판정 ${n.n}건) ← ${prev} ${percent1(n.baseline)}(판정 ${n.baseline_n}건)${n.significant ? ' · 차이가 뚜렷하다' : ' · 아직 뚜렷하지 않다'}`;
+    }
+    case 'pending_checks':
+      return `관리자 현장 확인 대기 ${n.n}건(가장 오래된 것 ${day})`;
+  }
+}
+
+export const NOTABLE_LABEL: Record<Notable['kind'], string> = {
+  drop_day: '떨어진 날',
+  fail_streak: '연속 불합격',
+  model_change: '모델 교체',
+  pending_checks: '확인 대기',
+};

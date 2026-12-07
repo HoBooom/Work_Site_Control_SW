@@ -101,6 +101,12 @@ if [ "$LEVEL" -ge 2 ]; then
   else
     note L2 "연구실 서버(pytest)" "lab/.venv가 없다(uv sync --project lab)"
   fi
+  # 가상 팔(시연, ADR 0015): 카메라 기하·경로·실시간 지도·map 계약. 팔 모델은 받아 오는 파일로 만든다
+  if [ -x sim/.venv/bin/python ] && [ -f sim/model/weld_arm.xml ]; then
+    step L2 "가상 팔(pytest)" uv run --project sim --with pytest --with jsonschema pytest sim -q
+  else
+    note L2 "가상 팔(pytest)" "sim/.venv나 sim/model이 없다(sim/docs/README.md)"
+  fi
 fi
 
 # L3 씬 상태, L4 스크린샷

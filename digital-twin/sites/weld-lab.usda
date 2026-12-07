@@ -1,0 +1,161 @@
+#usda 1.0
+(
+    defaultPrim = "WeldLab"
+    metersPerUnit = 1
+    upAxis = "Z"
+    doc = """시연대(ADR 0015). 작업대 위 우리 팔(SO-101 + 레이저·카메라 끝단) 1대. 가상 팔(sim/bridge.py)과 실물 팔이 같은 자리를 쓴다.
+규칙(digital-twin/docs/README.md): prim 경로 = 토픽 = 설정 키. /WeldLab/Arm1 = weld-lab/arm-1.
+셀 원점 = 작업대 윗면 위 팔 받침 자리(MuJoCo 세계 원점과 같다). 작업물은 배경에 넣지 않는다: 손목 카메라로 쌓는 실시간 지도(map)가 보여 준다.
+Plate는 작업대 윗면의 작업 영역(300×300mm, 팔 앞). 경로는 그 위에(이음선 바로 아래로) 그려진다."""
+)
+
+def Xform "WeldLab" (
+    kind = "assembly"
+    customData = {
+        string "innoworks:role" = "site"
+    }
+)
+{
+    string innoworks:name = "용접 시연대"
+
+    def Xform "Env"
+    {
+        def Cube "Floor"
+        {
+            double size = 1
+            token innoworks:material = "concrete_light"
+            double3 xformOp:translate = (0, 0, -0.05)
+            float3 xformOp:scale = (14, 14, 0.1)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "BenchTop"
+        {
+            double size = 1
+            token innoworks:material = "timber"
+            double3 xformOp:translate = (0.25, 0, 0.73)
+            float3 xformOp:scale = (1.2, 0.8, 0.04)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "BenchFrame"
+        {
+            double size = 1
+            token innoworks:material = "painted_steel_dark"
+            double3 xformOp:translate = (0.25, 0, 0.69)
+            float3 xformOp:scale = (1.16, 0.76, 0.04)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "LegFrontLeft"
+        {
+            double size = 1
+            token innoworks:material = "painted_steel_dark"
+            double3 xformOp:translate = (-0.31, -0.36, 0.335)
+            float3 xformOp:scale = (0.04, 0.04, 0.67)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "LegFrontRight"
+        {
+            double size = 1
+            token innoworks:material = "painted_steel_dark"
+            double3 xformOp:translate = (-0.31, 0.36, 0.335)
+            float3 xformOp:scale = (0.04, 0.04, 0.67)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "LegBackLeft"
+        {
+            double size = 1
+            token innoworks:material = "painted_steel_dark"
+            double3 xformOp:translate = (0.81, -0.36, 0.335)
+            float3 xformOp:scale = (0.04, 0.04, 0.67)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "LegBackRight"
+        {
+            double size = 1
+            token innoworks:material = "painted_steel_dark"
+            double3 xformOp:translate = (0.81, 0.36, 0.335)
+            float3 xformOp:scale = (0.04, 0.04, 0.67)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "Shelf"
+        {
+            double size = 1
+            token innoworks:material = "painted_steel_gray"
+            double3 xformOp:translate = (0.25, 0, 0.12)
+            float3 xformOp:scale = (1.1, 0.7, 0.02)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "SafetyScreen"
+        {
+            double size = 1
+            token innoworks:material = "safety_yellow"
+            double3 xformOp:translate = (0.9, 0, 1.15)
+            float3 xformOp:scale = (0.02, 0.9, 0.8)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "ControlBox"
+        {
+            double size = 1
+            token innoworks:material = "machine_blue"
+            double3 xformOp:translate = (-0.1, 0.3, 0.8)
+            float3 xformOp:scale = (0.16, 0.12, 0.1)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+    }
+
+    def Xform "Arm1" (
+        customData = {
+            string "innoworks:role" = "cell"
+        }
+    )
+    {
+        string innoworks:name = "우리 팔 1"
+        double3 xformOp:translate = (0, 0, 0.75)
+        float xformOp:rotateZ = 0
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+
+        def Xform "Robot" (
+            customData = {
+                string "innoworks:role" = "robot"
+            }
+        )
+        {
+            string innoworks:urdf = "/robots/so101-weld/robot.urdf"
+            double3 xformOp:translate = (0, 0, 0)
+            float xformOp:rotateZ = 0
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+        }
+
+        def Xform "Lamp" (
+            customData = {
+                string "innoworks:role" = "lamp"
+            }
+        )
+        {
+            double innoworks:heightM = 0.45
+            double3 xformOp:translate = (0.55, 0.3, 0)
+            float xformOp:rotateZ = 0
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+        }
+
+        def Xform "Plate" (
+            customData = {
+                string "innoworks:role" = "plate"
+            }
+        )
+        {
+            float2 innoworks:sizeMm = (300, 300)
+            double3 xformOp:translate = (0.09, -0.15, 0.001)
+            float xformOp:rotateZ = 0
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+        }
+    }
+}

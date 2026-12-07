@@ -52,6 +52,7 @@ class ArmLink:
         self.status_ms = 0
         self.closed_plans: set[str] = set()  # 거부했거나 실행한 경로(다시 제안하지 않는다)
         self.task_plan: dict[str, str] = {}  # task_id → plan_id
+        self.h: list[float] | None = None  # 팔이 보낸 픽셀 → 작업판 mm 호모그래피(arm/plan h_px_to_mm, ADR 0015)
 
     def on_message(self, name: str, payload) -> None:
         t = now_ms()
@@ -59,6 +60,8 @@ class ArmLink:
             self.frame, self.frame_ms = payload, t
         elif name == "arm/plan":
             self.plan, self.plan_ms = payload, t
+            if payload.get("h_px_to_mm"):
+                self.h = [float(v) for v in payload["h_px_to_mm"]]
         elif name == "arm/status":
             prev = (self.status or {}).get("phase")
             self.status, self.status_ms = payload, t
@@ -281,6 +284,8 @@ class ArmCamera:
         cal = self.fallback.calibration(cell)
         if cell != self.cell:
             return cal
+        if self.link.h:  # 팔이 자기 자세·깊이로 계산해 보낸 것(가상 팔). 실물 팔은 아직 안 보낸다
+            return {"surface": cal.get("surface"), "H": list(self.link.h)}
         # 종이 픽셀 → 사이트 면 mm는 재지 않았다. Mock 호모그래피를 팔 프레임 크기에 맞춰 늘린다: H' = H · S
         mw, mh = self.fallback.latest(cell).size
         w, h = self.link.size()
@@ -334,7 +339,8 @@ class ArmVision:
         plan = frame.meta.get("plan")
         if not plan:
             return VisionResult([], 0.0, None, 0.0)  # 팔이 경로를 보내지 않았다: 제안하지 않는다
-        return VisionResult([[float(x), float(y)] for x, y in plan["path_px"]], float(plan.get("confidence", 0.5)), None, 0.0, plan.get("model_version"))
+        return VisionResult([[float(x), float(y)] for x, y in plan["path_px"]], float(plan.get("confidence", 0.5)), None,
+                            float(plan.get("latency_ms", 0.0)), plan.get("model_version"))
 
     def proposed(self, cell: str, task_id: str, frame: Frame) -> None:
         plan = frame.meta.get("plan") if cell == self.cell else None

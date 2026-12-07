@@ -2,7 +2,7 @@
 
 노트북과 태블릿에서 같이 쓰는 관제 웹앱이다. 배치와 겉모습은 디자인 시안 Welding Control v3와 `frontend/DESIGN.md`를 따른다(ADR 0006: 파랑은 주 동작, 빨강은 멈춤에만). 3D 트윈에서 로봇과 알람을 고르고, 사이드 패널에서 경로를 승인·수정한다. React + Vite + TypeScript, R3F + drei, Zustand, mqtt.js.
 
-화면은 넷이다: 관제 `/`(아래), 트윈 랩 `/lab`, 로봇 랩 `/lab/robot`, 연구자 대시보드 `/admin`(`src/admin/`, 모니터 기준, MQTT 없이 연구실 서버 HTTP만 읽는다. 설명은 `lab/docs/README.md`, ADR 0014). 넷 다 같은 디자인 토큰을 쓴다(`app/app.css`의 `.app, .admin`).
+화면은 넷이다: 관제 `/`(아래), 트윈 랩 `/lab`, 로봇 랩 `/lab/robot`, 연구자 대시보드 `/admin`(`src/admin/`, 모니터 기준, MQTT 없이 연구실 서버 HTTP만 읽는다. 분석은 `/admin?view=analysis`. 설명은 `lab/docs/README.md`, ADR 0014·0016). 넷 다 같은 디자인 토큰을 쓴다(`app/app.css`의 `.app, .admin`).
 
 ## 화면 구성
 

@@ -93,18 +93,18 @@ platform/
 ├─ contracts/       공통 규약: topics.json, schemas/*.schema.json, examples/(valid·invalid), gen-types.mjs
 ├─ digital-twin/    3D 원본과 검사 장치
 │  ├─ assets/       재사용 에셋: gen/(절차적 생성기), props/(USD), robot/(URDF+STL), materials/
-│  ├─ sites/        사이트 조립 USD(ship-block, factory)
+│  ├─ sites/        사이트 조립 USD(ship-block, factory, weld-lab)
 │  ├─ pipeline/     USD 검증·GLB 빌드(Python, uv)
 │  ├─ site-config/  웹이 읽는 사이트 설정(JSON)
 │  ├─ fixtures/     시나리오 녹화본(JSONL)과 생성기
 │  └─ harness/      check.sh, shot.sh, Playwright 검사(e2e/), 기준 이미지(golden/)
 ├─ server/          관제 서버(Python): app, bus, task, camera, snap, safety, storage, metrics, adapters, mock
 ├─ frontend/        관제 웹앱(React): app, bus, store, scene, panel, alarms, metrics, lab, admin(연구자 대시보드)
-├─ lab/             연구실 서버(Python, Spark): 작업 기록 색인·HTTP, 가짜 기록 생성기, 가져오기 스크립트(ADR 0014)
-├─ sim/             가상 학습 환경(Python, MuJoCo): 우리 팔 모델, 용접 장면, 닿는 범위(ADR 0012)
+├─ lab/             연구실 서버(Python, Spark): 작업 기록 색인·HTTP, 일일 분석, 가짜 기록 생성기, 가져오기 스크립트(ADR 0014·0016)
+├─ sim/             가상 학습 환경(Python, MuJoCo): 우리 팔 모델, 용접 장면, 닿는 범위(ADR 0012). 시연용 가상 팔 브리지·실시간 지도·이음선 인식 학습·MIC 측정(ADR 0015)
 ├─ infra/           dev.sh(실행), broker.mjs(개발 브로커), mosquitto.conf(엣지 브로커)
 ├─ tools/           Node Mock 서버, 녹화본 재생기, 검사용 서버 실행기
-├─ tests/           server/ 서버 단위 검사, lab/ 연구실 서버 단위 검사(pytest)
+├─ tests/           server/ 서버 단위 검사, lab/ 연구실 서버 단위 검사(pytest). 가상 팔 검사는 sim/test_*.py
 ├─ data/            작업 기록(git 제외)
 └─ docs/            overview · usage · architecture(이 문서), adr/
 ```
@@ -130,6 +130,7 @@ platform/
 | `{site}/{cell}/cmd/{이름}` | 웹→서버 | 1 | | `edit_start`, `edit_cancel`, `drag`, `approve`, `confirm`, `estop`, `resume` |
 | `{site}/cmd/{estop\|resume}` | 웹→서버 | 1 | | 사이트 전체 정지·재개 |
 | `operator/{client_id}/heartbeat` | 웹→서버 | 0 | | 1초마다 |
+| `{site}/{cell}/map` | 팔→웹 | 0 | ✓ | 실시간 3D 지도(사이트 mm 점·색·이음선 점수, base64)와 지도 위 이음선. 센서 자료라 서버를 거치지 않는다(ADR 0015) |
 | `{site}/env/{source}` | 센서→서버 | 0 | ✓ | 날씨·현장 센서 값(이름 → 값). 서버가 작업 기록에 남긴다. 웹은 구독하지 않는다(ADR 0013) |
 
 규칙: "지금 값"이 중요한 것(상태·제안·연결)은 retained, 명령·이벤트는 retained 금지. 명령은 요청일 뿐이고 결과는 항상 `task/state`나 `alarm`으로 돌아온다. 모든 명령에는 웹이 만든 `cmd_id`가 있어 거부 알람과 짝을 맞춘다.
@@ -390,7 +391,10 @@ flowchart LR
     MIC[("MIC<br/>data/episodes/")] -->|"lab/pull-episodes.sh<br/>(Spark가 가져감, 한 방향)"| EP[("Spark<br/>episodes/")]
     EP --> IDX["lab/app/index<br/>색인(메모리) · 계약 검사"]
     IDX --> API["lab/app/http 8091<br/>목록 · 한 건 · 프레임 (읽기만)"]
-    API --> ADM["대시보드 /admin<br/>frontend/src/admin"]
+    IDX --> ANA["lab/app/analysis<br/>일일 분석(숫자는 코드, 문장은 그 숫자만)"]
+    ANA --> API
+    ANA --> REP[("data/reports/<br/>lab/analyze.py")]
+    API --> ADM["대시보드 /admin<br/>목록 · 한 건 · 분석"]
     ADM -->|"관리자 확인<br/>POST /api/tasks/{task_id}/check"| SRV["현장 서버 8090"]
     SRV --> MIC
 ```
@@ -398,6 +402,25 @@ flowchart LR
 - 원본은 MIC 한쪽이다. 연구실 서버는 폴더를 고치지 않고, 관리자 확인은 현장 서버가 받아 `episode.json`에 적는다. 그 변경은 다음 가져오기 때 Spark로 온다.
 - 맥 개발에서는 MIC·Spark가 같은 기기라 같은 `data/episodes/`를 바로 읽는다. 관제에서 돌린 작업이 `/admin`에 곧 보인다.
 - 화면은 장면(AI 제안 / 수정 / 실행 / 완료)마다 프레임 위에 AI 제안, 사람이 그린 선, 승인한 경로를 겹쳐 보인다. 계산 규칙은 `frontend/src/admin/logic.ts`.
+- 일일 분석(ADR 0016)은 순수 함수 하나를 HTTP(`/lab-api/analysis`, `/admin?view=analysis`)와 CLI(`lab/analyze.py`)가 같이 쓴다. 합격률의 분모는 판정이 난 것만, 요인은 두 비율 z 검정 + 차이 10%p 이상일 때만 "함께 나타났다"고 표시한다. 로컬 모델 문장은 선택이고, 사실에 없는 숫자가 하나라도 있으면 버린다.
+
+### 7.5 가상 팔 시연 (`sim/`, ADR 0015)
+
+```mermaid
+flowchart LR
+    SIM["sim/bridge.py<br/>MuJoCo 우리 팔 + 작업물"] -->|"arm/plan · frame · status"| BRK[("브로커")]
+    BRK -->|"arm/decision · stop · result"| SIM
+    SIM -->|"map (점 지도·이음선)"| BRK
+    BRK <--> SRV["관제 서버<br/>adapters/arm_mqtt"]
+    BRK --> WEB["관제 웹 / 트윈<br/>weld-lab · LiveMap"]
+```
+
+- 가상 팔은 실물 젯슨 팔과 같은 `arm/*`를 쓴다. 서버는 둘을 구분하지 않는다. `./init.sh sim`이 한 번에 띄운다.
+- 한 작업: 훑기(시점 5~7개) → 복셀 지도(깊이 + 이음선 점수) → 지도 이음선 → 가까이 보기 → 인식(학습 U-Net, 없으면 정답 마스크) + 지도 이음선을 사전 경로로 → 제안(`h_px_to_mm`로 작업판 위에 그린다) → 승인 → 깊이로 3D 경로 → 자세 풀이 → 레이저 추종 → 추종 오차.
+- 인식 모델은 Spark에서 가상 영상으로 학습하고(`make_seam_data.py`, `train_seam.py`), MIC에서 TensorRT FP32·FP16·INT8로 잰다(`edge/bench_trt.py`). 맥에서는 onnxruntime 없이 numpy로도 돈다.
+- 한계: 깊이는 렌더러가 준다(실물은 다시점·단안 깊이가 들어가야 한다). 카메라 숫자는 어림값이다.
+
+**상세**: [sim/docs/demo.md](../sim/docs/demo.md)
 
 **상세**: [lab/docs/README.md](../lab/docs/README.md)
 
@@ -481,6 +504,8 @@ flowchart LR
 | [0012](adr/0012-가상-학습-환경과-우리-팔-모델.md) | 가상 학습 환경 `sim/`, 팔은 공식 SO-101 모델 + 우리 끝단 | 출력한 부품이 공식과 같다. 맥 MuJoCo → Spark Isaac Sim → MIC 순서로 간다 |
 | [0013](adr/0013-판정-ok-fail과-작업-기록-묶음.md) | 판정은 ok·fail, 작업마다 기록 묶음(에피소드), 환경 값 토픽, 모델 버전 기록 | 현장은 한 번 누르기만, 분석·학습은 연구실(Spark)에서. 실패를 다시 볼 자료가 남아야 모델을 고친다 |
 | [0014](adr/0014-연구실-서버와-연구자-대시보드.md) | 새 구획 `lab/`(읽기 전용 연구실 서버), 대시보드 `/admin`, 관리자 확인은 현장 서버에, 원인 분류는 정해진 값 | Spark에서 로봇·브로커 코드를 띄우지 않는다. 원본은 MIC 한쪽, 복사는 한 방향 |
+| [0015](adr/0015-가상-팔-시연과-실시간-지도.md) | 가상 팔이 실물과 같은 `arm/*`로 관제에 붙는다. 실시간 3D 지도 토픽 `map`, 시연 사이트 `weld-lab`, `h_px_to_mm`, 가상 영상으로 학습한 인식 모델과 MIC 측정 | 실물이 흔들려도 같은 흐름을 시연한다. 실물로 갈 때 브리지만 바꾼다 |
+| [0016](adr/0016-일일-분석.md) | 일일 분석: 숫자는 연구실 서버의 순수 함수가, 문장은 그 숫자만(로컬 모델은 선택, 숫자 검사) | 연구자가 하루 추이와 함께 나타난 조건을 본다. 지어낸 숫자가 보고서에 들어가지 않게 |
 
 ## 12. 알려진 한계와 열린 문제
 
@@ -489,9 +514,10 @@ flowchart LR
 | 실제 장비 | 젯슨 팔은 MQTT 승인 연동(ADR 0011, 실기 승인→실행 미확인), 비전·카메라(다른 로봇)는 Mock | 서보 보드 응답 문제 해결 뒤 실제 팔로 승인 → 실행 확인 |
 | 카메라 캘리브레이션 | Mock 그림의 대응점 4쌍 | `server/calib/{site}.json` 형식과 절차 문서 |
 | 엣지 실행 | `infra/edge.sh`·`./init.sh edge` 작성, 맥에서 가짜 팔로만 확인 | Jetson(MIC-711D)에서 mosquitto와 함께 실행 확인 |
-| 트윈 로봇 모델 | 실제 팔은 SO-101인데 트윈은 4족 로봇이 대역 | SO-101 모델과 책상 사이트 |
+| 트윈 로봇 모델 | 시연 사이트 `weld-lab`에 우리 팔(`so101-weld`)과 작업대(ADR 0015). 조선소·공장 사이트는 대역 로봇 | 실물 팔의 실측 치수로 끝단·카메라 고치기 |
+| 가상 시연의 깊이 | 렌더러가 깊이를 준다(`depth_source: sim-render`), 카메라 숫자는 어림값 | 실물: 위치를 아는 다시점 삼각측량이나 단안 깊이, 카메라 보정 |
 | 인증·보안 | 현장 LAN 안 익명 접속, 운영자 로그인 없음(브라우저마다 id). 관리자 확인(`POST …/check`)도 권한 확인이 없다 | 사용자·ACL·TLS. 관리자 구분은 모델 배포 단계(4단계)에서 |
-| 연구실 쪽 | 대시보드(2단계)까지. 색인은 메모리, MIC → Spark 가져오기는 손으로 돌린다 | 일일 분석, 모델 버전·롤백, 학습 버튼, 가져오기 자동 실행, MIC 오래된 기록 지우기 |
+| 연구실 쪽 | 일일 분석(3단계)까지. 색인은 메모리, MIC → Spark 가져오기·분석은 손으로 돌린다 | 모델 버전·롤백, 학습 버튼, 가져오기·분석 자동 실행, MIC 오래된 기록 지우기 |
 | 로봇 쪽 안전 | 서버 정지 명령 + 유언 | 서버가 죽었을 때 로봇 제어기의 통신 감시(팀원 확인), 하드웨어 E-stop은 별도 |
 | 곡면 | 면 계약이 평면 | 곡면 외판이 필요하면 면 계약 확장 |
 | 이동 경로 표시 | 로봇 자세만 보인다 | 이동 계획 메시지(계약 없음) |

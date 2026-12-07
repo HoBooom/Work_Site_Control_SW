@@ -54,10 +54,15 @@ innoworks/{site}/{cell}/arm/status       젯슨 팔→서버  단계·진행률�
 innoworks/{site}/{cell}/arm/decision     서버→젯슨 팔  승인(경로)·거부
 innoworks/{site}/{cell}/arm/stop         서버→젯슨 팔  긴급정지·일시정지
 innoworks/{site}/{cell}/arm/result       서버→젯슨 팔  완료 확인(ok·fail)
+innoworks/{site}/{cell}/map              팔→웹  실시간 3D 지도와 그 위의 이음선, QoS 0, retained
 innoworks/{site}/env/{source}            센서→서버  날씨·현장 센서 값, retained, QoS 0
 ```
 
 `arm/*`는 젯슨 팔과 서버 사이 것이다(ADR 0011, `topics.json` `arm_topics`). 웹은 구독하지 않는다. 젯슨 쪽 규칙은 `tools/arm-bridge/README.md`.
+
+`arm/plan`의 `h_px_to_mm`(선택, 9개 수)은 영상 픽셀 → 작업판 mm 호모그래피(행 우선 3×3)다. 팔 쪽이 카메라 자세를 알 때(가상 팔, 보정한 실물) 보낸다. 서버는 이것을 카메라 보정으로 써서 제안 경로를 작업판 위에 그린다. 없으면 예전처럼 서버의 기본 보정을 쓴다. `latency_ms`(선택)는 그 경로를 낸 인식 한 번의 시간이고, 서버가 `vision/metrics`의 추론 지연으로 낸다.
+
+`map`은 팔(지도 만드는 쪽)이 웹으로 바로 보내는 센서 자료다(ADR 0015, `topics.json` `cell_topics`). 카메라 영상처럼 작업 상태를 바꾸지 않아서 서버를 거치지 않는다. 점은 사이트 좌표 mm를 Int16 LE로 묶어 base64(`points`, x·y·z 순), 색은 Uint8 RGB(`colors`), 이음선 점수는 0~255(`seam_score`)다. 지도에서 찾은 이음선은 `seams[]`(사이트 mm 3D 꺾은선과 신뢰도). `phase`는 `scanning`(훑는 중, `views`/`views_total`)·`ready`. `depth_source`는 깊이를 어디서 얻었나(가상은 `sim-render`). 새 지도를 시작하면 `map_id`가 바뀐다.
 
 `env/{source}`는 사이트 토픽이다(ADR 0013, `topics.json` `site_topics`). `{source}`는 보내는 곳 이름(소문자 kebab-case, 예: `weather`, `site-sensor`). `values`에 이름 → 숫자·문자·참거짓을 싣고, 이름에 단위를 적는다(`temp_c`, `wind_mps`). 종류를 정해 두지 않는다. 서버가 작업 기록에 남기기만 하고 웹은 구독하지 않는다. 개발 때는 `tools/mock-env.mjs`가 보낸다.
 

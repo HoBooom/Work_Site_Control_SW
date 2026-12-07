@@ -2,7 +2,7 @@
  * 연구실 서버(lab/, ADR 0014) 읽기와 현장 서버에 관리자 확인 적기.
  * 목록 한 줄(EpisodeRow)과 작업 기록(Episode)의 형식은 계약에서 생성한 타입이다. 여기 있는 것은 HTTP 응답의 겉모양뿐이다(lab/docs/README.md).
  */
-import type { Episode, EpisodeRow } from '../contracts/messages.gen';
+import type { DailyAnalysis, Episode, EpisodeRow } from '../contracts/messages.gen';
 
 export type Tab = 'all' | 'ok' | 'fail' | 'check' | 'other';
 export type Cause = NonNullable<EpisodeRow['cause']>;
@@ -94,6 +94,22 @@ export function listQuery(f: Filters): string {
 }
 
 export const getPage = (f: Filters, signal?: AbortSignal) => get<Page>(`/lab-api/episodes?${listQuery(f)}`, signal);
+/** 분석 요청: 기간·사이트·로봇·모델만 쓴다(탭·찾기·쪽은 목록 전용) */
+export function analysisQuery(f: Filters): string {
+  const q = new URLSearchParams();
+  if (f.from) q.set('day_from', f.from);
+  if (f.to) q.set('day_to', f.to);
+  if (f.site) q.set('site', f.site);
+  if (f.cell) q.set('cell', f.cell);
+  if (f.model) q.set('model', f.model);
+  return q.toString();
+}
+
+/** 일일 분석(3단계, ADR 0016). 형식은 계약(contracts/schemas/analysis.schema.json) */
+export const getAnalysis = (f: Filters, signal?: AbortSignal) => {
+  const q = analysisQuery(f);
+  return get<DailyAnalysis>(`/lab-api/analysis${q ? `?${q}` : ''}`, signal);
+};
 export const getDetail = (dir: string, signal?: AbortSignal) => get<Detail>(`/lab-api/episodes/${dir}`, signal);
 export const frameUrl = (dir: string, file: string) => `${base()}/lab-api/episodes/${dir}/frames/${file.replace(/^frames\//, '')}`;
 

@@ -1,0 +1,11 @@
+{
+  "schema": "analysis",
+  "why": "비율은 0~1(백분율로 적지 않는다)",
+  "payload": {
+    "v": 1, "generated_ts": 1, "filters": {}, "range": { "from": "2026-12-07", "to": "2026-12-07" },
+    "totals": { "n": 4, "ok": 3, "fail": 1, "judged": 4, "rate": 75, "ci": [0.3006, 0.9544], "rejected": 0, "open": 0, "check_pending": 0 },
+    "series": [{ "day": "2026-12-07", "n": 4, "ok": 3, "fail": 1, "judged": 4, "rate": 0.75 }],
+    "models": [], "causes": [], "factors": [], "notable": [],
+    "text": ["작업 4건"], "text_source": "template"
+  }
+}

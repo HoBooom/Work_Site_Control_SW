@@ -10,6 +10,7 @@
     "twin:check": "digital-twin/harness/check.sh",
     "twin:shot": "digital-twin/harness/shot.sh",
     "dev": "infra/dev.sh",
+    "demo": "infra/dev.sh sim",
     "broker": "node infra/broker.mjs",
     "play": "node tools/play.mjs",
     "mock": "node tools/mock-server.mjs",
@@ -18,7 +19,8 @@
     "test:server": "cd server && .venv/bin/python -m pytest -q",
     "lab": "cd lab && .venv/bin/python -m app",
     "lab:fake": "cd lab && (test -d ../data/fake/episodes || .venv/bin/python make_fake.py) && .venv/bin/python -m app --episodes ../data/fake/episodes",
-    "test:lab": "cd lab && .venv/bin/python -m pytest -q"
+    "test:lab": "cd lab && .venv/bin/python -m pytest -q",
+    "test:sim": "uv run --project sim --with pytest --with jsonschema pytest sim -q"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",

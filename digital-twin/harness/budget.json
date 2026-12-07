@@ -41,6 +41,18 @@
       "fixture": "ship-block-weld",
       "preset": "overview",
       "quality": "low"
+    },
+    {
+      "site": "weld-lab",
+      "fixture": "weld-lab-weld",
+      "preset": "overview",
+      "quality": "high"
+    },
+    {
+      "site": "weld-lab",
+      "fixture": "weld-lab-weld",
+      "preset": "overview",
+      "quality": "low"
     }
   ]
 }

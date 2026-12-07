@@ -81,6 +81,20 @@
       "minLength": 1,
       "maxLength": 64,
       "description": "이 경로를 낸 모델(정책)의 버전. 서버가 작업 기록에 남긴다(ADR 0013). 모르면 뺀다"
+    },
+    "h_px_to_mm": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 9,
+      "maxItems": 9,
+      "description": "이 프레임의 픽셀 → 셀 작업판(plate) mm 호모그래피(행 우선 3×3). 팔이 자기 자세와 깊이로 계산해 보낸다(ADR 0015). 없으면 서버가 Mock 보정을 늘려 쓴다"
+    },
+    "latency_ms": {
+      "type": "number",
+      "minimum": 0,
+      "description": "선택. 이 경로를 낸 인식 한 번에 걸린 시간(ms). 서버가 vision/metrics의 추론 지연으로 쓴다"
     }
   }
 }

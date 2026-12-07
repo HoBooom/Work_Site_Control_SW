@@ -14,6 +14,11 @@ remote="${2:-~/welding-hitl/data}"
 here="$(cd "$(dirname "$0")/.." && pwd)"
 dest="${3:-$here/data/episodes}"
 mkdir -p "$dest"
+# MIC에 기록 폴더가 아직 없으면(작업을 한 번도 안 했거나 ADR 0013 전 코드) rsync 오류 대신 그렇다고 알린다
+if ! ssh -o BatchMode=yes -o ConnectTimeout=5 "$src" "test -d $remote/episodes"; then
+  echo "가져올 것 없음: $src 에 $remote/episodes 가 없다(아직 작업 기록이 없거나 현장 서버가 옛 코드다. ./init.sh edge로 새 코드를 보낸 뒤 작업을 한 번 돌린다)"
+  exit 0
+fi
 flags=(-a --partial --exclude 'episode.json.tmp' --itemize-changes)
 [ "${DRY:-0}" = 1 ] && flags+=(--dry-run)
 # 끝의 /: episodes 폴더의 안쪽(날짜 폴더들)을 받을 폴더 안에 둔다

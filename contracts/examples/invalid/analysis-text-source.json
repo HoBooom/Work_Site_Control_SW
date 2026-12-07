@@ -1,0 +1,10 @@
+{
+  "schema": "analysis",
+  "why": "문장 출처는 template 또는 llm만",
+  "payload": {
+    "v": 1, "generated_ts": 1, "filters": {}, "range": {},
+    "totals": { "n": 0, "ok": 0, "fail": 0, "judged": 0, "rate": null, "ci": null, "rejected": 0, "open": 0, "check_pending": 0 },
+    "series": [], "models": [], "causes": [], "factors": [], "notable": [],
+    "text": ["이 조건에 맞는 작업 기록이 없다."], "text_source": "gpt"
+  }
+}

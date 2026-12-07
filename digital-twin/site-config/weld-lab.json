@@ -1,0 +1,60 @@
+{
+  "v": 1,
+  "site": "weld-lab",
+  "name": "용접 시연대",
+  "background": {
+    "glb": "/sites/weld-lab.glb"
+  },
+  "environment": {
+    "hdri": null,
+    "exposure": 1
+  },
+  "cells": [
+    {
+      "id": "arm-1",
+      "name": "우리 팔 1",
+      "pose": {
+        "position_m": [0, 0, 0.75],
+        "yaw_deg": 0
+      },
+      "plate": {
+        "size_mm": [300, 300],
+        "pose": {
+          "position_m": [0.09, -0.15, 0.001],
+          "yaw_deg": 0
+        }
+      },
+      "robot": {
+        "urdf": "/robots/so101-weld/robot.urdf",
+        "pose": {
+          "position_m": [0, 0, 0],
+          "yaw_deg": 0
+        }
+      },
+      "camera": {
+        "stream": "/stream/arm-1"
+      },
+      "lamp": {
+        "pose": {
+          "position_m": [0.55, 0.3, 0],
+          "yaw_deg": 0
+        },
+        "height_m": 0.45
+      }
+    }
+  ],
+  "presets": [
+    {
+      "id": "overview",
+      "name": "전경",
+      "eye_m": [-1.1, -1.35, 1.75],
+      "target_m": [0.25, 0.0, 0.8]
+    },
+    {
+      "id": "arm-1",
+      "name": "우리 팔 1 클로즈업",
+      "eye_m": [-0.12, -0.62, 1.12],
+      "target_m": [0.2, 0.0, 0.79]
+    }
+  ]
+}

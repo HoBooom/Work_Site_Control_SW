@@ -231,3 +231,26 @@ def test_stale_proposal_closes(h, monkeypatch):
     assert h.unit.state == "idle", "낡은 제안은 닫는다(다른 로봇을 살피는 사이에 타이머가 풀리지 않는다)"
     h.run(h.rt.propose("spider-1"))
     assert h.unit.state == "proposed" and h.out("task/proposal")[-1]["path_px"] == [[10.0, 10.0], [500.0, 300.0]], "새 경로로 다시 제안"
+
+
+def test_arm_homography_becomes_calibration(h):
+    """가상 팔은 arm/plan에 픽셀 → 작업판 mm 호모그래피를 함께 보낸다(ADR 0015). 서버는 그것을 보정값으로 쓴다"""
+    before = h.rt.camera.calibration("spider-1")["H"]
+    H = [0.3, 0.0, 10.0, 0.0, 0.3, 20.0, 0.0, 0.0, 1.0]
+    p = {**plan(), "h_px_to_mm": H}
+    assert not C.errors("arm-plan", p)
+    h.arm("arm/plan", p)
+    assert h.rt.camera.calibration("spider-1")["H"] == H
+    assert h.rt.camera.calibration("spider-2")["H"] != H  # 다른 로봇은 그대로
+    assert before != H
+
+
+def test_arm_latency_becomes_metric(h):
+    """팔이 arm/plan에 인식 시간을 실으면 vision/metrics의 추론 지연이 된다(가상 팔은 학습 모델 한 번의 시간)"""
+    h.arm("arm/status", status("waiting"))
+    p = {**plan(), "latency_ms": 6.2}
+    assert not C.errors("arm-plan", p)
+    h.arm("arm/plan", p)
+    h.run(h.rt.propose("spider-1"))
+    assert h.unit.state == "proposed"
+    assert h.rt.metrics.latency["spider-1"] == pytest.approx(6.2)

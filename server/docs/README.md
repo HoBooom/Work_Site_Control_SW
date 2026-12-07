@@ -8,6 +8,8 @@ MIC-711D(Jetson)에서 도는 관제 서버다. 작업 상태의 기준을 들�
 
 2026-11-30: 팔 로봇 한 대는 젯슨이 제어하고, 서버는 MQTT `arm/*`로 경로 승인·거부·진행·완료 확인만 한다(`adapters/arm_mqtt.py`, ADR 0011). 그 로봇의 영상·제안 경로도 팔이 보낸다. 젯슨 쪽 예시는 `tools/arm-bridge`. 실제 팔로 승인 → 실행은 아직 해 보지 않았다.
 
+2026-12-07: 가상 팔(`sim/bridge.py`, ADR 0015)이 같은 `arm/*`로 붙는다. 서버 코드는 실물 팔과 같고 `--mock vision,camera`로 띄운다(`npm run dev -- sim`). 팔이 `arm/plan`에 `h_px_to_mm`(픽셀 → 작업판 mm)를 실으면 `ArmCamera.calibration`이 그것을 돌려줘 제안 경로가 작업판 위 제자리에 그려진다.
+
 ## 실행
 
 ```

@@ -1,4 +1,4 @@
-// L3 연구자 대시보드(/admin, ADR 0014): 목록(탭·거르기·쪽), 한 건 다시 보기, 관리자 현장 확인.
+// L3 연구자 대시보드(/admin, ADR 0014): 목록(탭·거르기·쪽), 한 건 다시 보기, 관리자 현장 확인, 분석(ADR 0016).
 // 가짜 기록(lab/make_fake.py)과 연구실 서버(lab/)를 이 검사가 빈 포트에 띄운다. 확인 적기는 관제 서버(server/)까지 간다.
 // server/.venv와 lab/.venv가 있어야 한다(check.sh가 없으면 이 단계를 "해당 없음"으로 적는다).
 import { expect, test, type Page } from '@playwright/test';
@@ -21,6 +21,16 @@ interface Row {
   run_frames: number;
   check_state?: string;
   cause?: string;
+}
+interface AnalysisOf {
+  totals: { n: number; ok: number; fail: number; judged: number; rate: number | null; check_pending: number };
+  series: { day: string; judged: number; rate: number | null }[];
+  models: { model: string; judged: number }[];
+  causes: { cause: string; n: number }[];
+  factors: { key: string; flag: boolean }[];
+  notable: { kind: string }[];
+  text: string[];
+  text_source: string;
 }
 interface PageOf {
   total: number;
@@ -168,6 +178,62 @@ test.describe('연구자 대시보드: 가짜 기록', () => {
     await page.getByTestId('admin-back').click();
     await loaded(page);
     await expect(page.getByTestId('admin-tab-other')).toHaveAttribute('aria-selected', 'true');
+    w.expectClean();
+  });
+
+  test('분석: 서버가 센 합격률·날짜별·모델·원인·요인·문장을 그대로 보이고, 거르기가 주소에 남는다', async ({ page }) => {
+    const w = watch(page);
+    const analysis = async (query = ''): Promise<AnalysisOf> => (await fetch(`${base}/lab-api/analysis${query}`)).json() as Promise<AnalysisOf>;
+    const ready = () => expect(page.getByTestId('admin-analysis')).toHaveAttribute('data-loading', '0');
+    const attrs = (testid: string, name: string) => page.getByTestId(testid).evaluateAll((els, n) => els.map((e) => e.getAttribute(n) ?? ''), name);
+    const a = await analysis();
+    expect(a.totals.n).toBe(60);
+    await open(page);
+    await loaded(page);
+    await page.getByTestId('admin-view-analysis').click();
+    await ready();
+    expect(new URL(page.url()).searchParams.get('view')).toBe('analysis');
+    await expect(page.getByTestId('admin-view-analysis')).toHaveAttribute('aria-selected', 'true');
+
+    await expect(page.getByTestId('an-rate')).toHaveAttribute('data-rate', String(a.totals.rate));
+    await expect(page.getByTestId('an-rate')).toHaveAttribute('data-judged', String(a.totals.judged));
+    await expect(page.getByTestId('an-fail').locator('b')).toHaveText(String(a.totals.fail));
+    await expect(page.getByTestId('an-pending').locator('b')).toHaveText(String(a.totals.check_pending));
+    await expect(page.getByTestId('an-chart')).toHaveAttribute('data-days', String(a.series.length));
+    expect(await attrs('an-point', 'data-day')).toEqual(a.series.filter((d) => d.judged > 0).map((d) => d.day));
+    expect(await attrs('an-point', 'data-rate')).toEqual(a.series.filter((d) => d.judged > 0).map((d) => String(d.rate)));
+    expect(await attrs('an-model-row', 'data-model')).toEqual(a.models.map((m) => m.model));
+    expect(await attrs('an-cause-row', 'data-cause')).toEqual(a.causes.map((c) => c.cause));
+    expect(await attrs('an-factor', 'data-key')).toEqual(a.factors.map((f) => f.key));
+    expect(await attrs('an-factor', 'data-flag')).toEqual(a.factors.map((f) => (f.flag ? '1' : '0')));
+    await expect(page.getByTestId('an-flag')).toHaveCount(a.factors.filter((f) => f.flag).length);
+    expect(await attrs('an-notable', 'data-kind')).toEqual(a.notable.map((n) => n.kind));
+    await expect(page.getByTestId('an-text')).toHaveAttribute('data-source', 'template');
+    await expect(page.getByTestId('an-text').locator('li')).toHaveText(a.text);
+    await expect(page.getByTestId('an-source')).toContainText('문장 틀');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), '가로로 넘치지 않는다').toBe(true);
+
+    // 거르기: 사이트와 기간
+    const ship = await analysis('?site=ship-block&day_from=2026-12-06');
+    await page.getByTestId('an-site').selectOption('ship-block');
+    await ready();
+    await page.getByTestId('an-from').fill('2026-12-06');
+    await ready();
+    await expect(page.getByTestId('an-rate')).toHaveAttribute('data-rate', String(ship.totals.rate));
+    await expect(page.getByTestId('an-chart')).toHaveAttribute('data-days', String(ship.series.length));
+    expect(await attrs('an-model-row', 'data-model')).toEqual(ship.models.map((m) => m.model));
+    const q = new URL(page.url()).searchParams;
+    expect([q.get('view'), q.get('site'), q.get('from')]).toEqual(['analysis', 'ship-block', '2026-12-06']);
+    await page.reload();
+    await ready();
+    await expect(page.getByTestId('an-rate')).toHaveAttribute('data-rate', String(ship.totals.rate));
+
+    // 목록으로 돌아가면 같은 거르기
+    await page.getByTestId('admin-view-list').click();
+    await loaded(page);
+    await expect(page.getByTestId('admin-site')).toHaveValue('ship-block');
+    await expect(page.getByTestId('admin-from')).toHaveValue('2026-12-06');
+    await expect(page.getByTestId('admin-tab-all').locator('b')).toHaveText(String(ship.totals.n));
     w.expectClean();
   });
 

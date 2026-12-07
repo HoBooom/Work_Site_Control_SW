@@ -1,6 +1,8 @@
 # 가상 학습 환경 (sim)
 
-용접선을 인지하고 따라가는 모델을 가상에서 먼저 만들고 실물로 확인하기 위한 구획이다(ADR 0012). 관제(웹·서버)와는 따로 돈다. 지금은 0단계: **우리 팔을 가상에 올리고, 두 과제의 이음선을 어디까지 겨눌 수 있는지 재는 것**까지 됐다.
+용접선을 인지하고 따라가는 모델을 가상에서 먼저 만들고 실물로 확인하기 위한 구획이다(ADR 0012). 관제(웹·서버)와는 따로 돈다. 0단계: **우리 팔을 가상에 올리고, 두 과제의 이음선을 어디까지 겨눌 수 있는지 재는 것**까지 됐다.
+
+1단계(2026-12-07, 시연): 가상 팔을 관제에 실물과 같은 MQTT `arm/*`로 붙여 훑기 → 실시간 3D 지도 → 이음선 인식 → 승인 → 레이저 추종을 되풀이한다(ADR 0015). 띄우기·학습·MIC 측정·결과는 [demo.md](demo.md).
 
 ## 우리 팔
 
@@ -61,7 +63,16 @@ sim/
 ├─ weldsim.py        장면 읽기, 레이저가 닿는 점, 자세 풀기
 ├─ render.py         전경·옆모습·손목 카메라 그림, 자세(*-pose.json)
 ├─ reach.py          닿는 범위 측정
-├─ test_model.py     검사
+├─ test_model.py     검사(팔 모델)
+├─ demo_scene.py     시연 장면: 작업물 배치·무작위화, 손목 카메라 투영·깊이, 정답 마스크, 외란
+├─ live_map.py       실시간 3D 지도(복셀)와 지도 위 이음선
+├─ perception.py     이음선 인식(ONNX·numpy·정답 마스크)과 경로 뽑기
+├─ bridge.py         가상 팔 ↔ 관제(MQTT arm/*, map)
+├─ export_urdf.py    가상 팔 → 트윈 URDF(digital-twin/assets/robot/so101-weld)
+├─ make_seam_data.py 학습 자료(Spark)
+├─ train_seam.py     인식 모델 학습(Spark)
+├─ test_demo.py      검사(시연: 기하·경로·지도·map 계약)
+├─ edge/             MIC에서: bench_trt.py(TensorRT 측정), export_val.py(측정 자료 떼기, Spark)
 ├─ isaac/            Spark(Isaac Lab 가상환경)에서 도는 것: add_camera.py(변환한 USD에 카메라 달기, MuJoCo와 자세 대조),
 │                    wrist_shot.py(겨눈 자세로 놓고 손목 카메라 영상 한 장), newton_hold.py(Newton에서 팔 세우기),
 │                    weld_tasks/(Isaac Lab 과제), train.py(학습·재생), check_task.py, camera_check.py, record_policy.py(영상)
@@ -77,3 +88,5 @@ sim/
 2. Spark의 Isaac Sim으로 옮긴다. 팔 변환, 카메라 달기·자세 대조, 손목 카메라 영상 한 장까지 됐다. 진행 상태와 명령은 [spark.md](spark.md).
 3. Isaac Lab 과제: 사각 파이프 선생 학습까지 됐다(평균 3.6mm, 더 줄여야 한다). 연결핀, 무작위 영상은 아직. [spark.md](spark.md)
 4. 선생(이음선 위치를 아는 정책) → 학생(손목 카메라만) 학습, MIC용으로 줄이기.
+
+따로 가는 시험: 둘러보며 맵을 만들고 근접 작업 때 그 맵을 길잡이·기억으로 쓰는 인지. 계획은 [scan-map.md](scan-map.md)(아직 돌리지 않았다).

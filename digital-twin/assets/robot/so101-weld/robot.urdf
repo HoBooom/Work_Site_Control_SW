@@ -1,0 +1,140 @@
+<?xml version="1.0"?>
+<!--
+  생성 파일(sim/export_urdf.py). 직접 고치지 않는다.
+  우리 팔: SO-101 + 레이저·카메라 끝단(sim/model/weld_arm.xml, ADR 0012·0015). 관절 이름은 MuJoCo와 같다.
+  좌표: Z-up, m. 받침(root) = 팔 받침 바닥 가운데.
+-->
+<robot name="so101-weld">
+  <material name="c0d0d0d"><color rgba="0.05 0.05 0.05 1"/></material>
+  <material name="c1a1a1a"><color rgba="0.1 0.1 0.1 1"/></material>
+  <material name="c1a38c7"><color rgba="0.1 0.22 0.78 1"/></material>
+  <material name="cbf9e33"><color rgba="0.75 0.62 0.2 1"/></material>
+  <link name="root"/>
+  <link name="base">
+    <visual>
+      <origin xyz="0.00615936 -9.28791e-06 0.0488309" rpy="-3.13346 -1.47411 -7.10618e-05"/>
+      <geometry><mesh filename="meshes/base_motor_holder_so101_v1.stl"/></geometry>
+      <material name="c1a38c7"/>
+    </visual>
+    <visual>
+      <origin xyz="0.0128157 -3.59712e-06 0.0166978" rpy="-1.57143 -0.880259 -0.000274383"/>
+      <geometry><mesh filename="meshes/base_so101_v2.stl"/></geometry>
+      <material name="c1a38c7"/>
+    </visual>
+    <visual>
+      <origin xyz="0.0274072 -3.24805e-09 0.0438176" rpy="1.5454 -0 1.5708"/>
+      <geometry><mesh filename="meshes/sts3215_03a_v1.stl"/></geometry>
+      <material name="c1a1a1a"/>
+    </visual>
+    <visual>
+      <origin xyz="-0.0285877 -0.000199 0.0474203" rpy="-1.5708 -5.4762e-05 1.8445e-16"/>
+      <geometry><mesh filename="meshes/waveshare_mounting_plate_so101_v2.stl"/></geometry>
+      <material name="c1a38c7"/>
+    </visual>
+  </link>
+  <link name="shoulder">
+    <visual>
+      <origin xyz="-0.030399 0.000304357 -0.0427719" rpy="3.11619 -0 0"/>
+      <geometry><mesh filename="meshes/sts3215_03a_v1.stl"/></geometry>
+      <material name="c1a1a1a"/>
+    </visual>
+    <visual>
+      <origin xyz="-0.0328737 -0.000301537 -0.0239117" rpy="2.57347 -1.56091 -1.01019"/>
+      <geometry><mesh filename="meshes/motor_holder_so101_base_v1.stl"/></geometry>
+      <material name="c1a38c7"/>
+    </visual>
+    <visual>
+      <origin xyz="-0.026894 -2.06371e-05 0.00669076" rpy="0.358192 0.00694424 1.56972"/>
+      <geometry><mesh filename="meshes/rotation_pitch_so101_v1.stl"/></geometry>
+      <material name="c1a38c7"/>
+    </visual>
+  </link>
+  <link name="upper_arm">
+    <visual>
+      <origin xyz="-0.11257 -0.0165719 0.0185824" rpy="-1.5962 -4.16447e-17 -3.14159"/>
+      <geometry><mesh filename="meshes/sts3215_03a_v1.stl"/></geometry>
+      <material name="c1a1a1a"/>
+    </visual>
+    <visual>
+      <origin xyz="-0.0609407 0.000649048 0.0183234" rpy="-1.57391 -0.00152344 -1.5861"/>
+      <geometry><mesh filename="meshes/upper_arm_so101_v1.stl"/></geometry>
+      <material name="c1a38c7"/>
+    </visual>
+  </link>
+  <link name="lower_arm">
+    <visual>
+      <origin xyz="-0.0523573 -0.000712716 0.0174129" rpy="-1.61083 -0.000559274 -1.54453"/>
+      <geometry><mesh filename="meshes/under_arm_so101_v1.stl"/></geometry>
+      <material name="c1a38c7"/>
+    </visual>
+    <visual>
+      <origin xyz="-0.104624 0.00274428 0.0180918" rpy="3.13476 0.00647057 -0.00771198"/>
+      <geometry><mesh filename="meshes/motor_holder_so101_wrist_v1.stl"/></geometry>
+      <material name="c1a38c7"/>
+    </visual>
+    <visual>
+      <origin xyz="-0.123472 0.0052 0.0185824" rpy="-1.5962 -0 1.5708"/>
+      <geometry><mesh filename="meshes/sts3215_03a_v1.stl"/></geometry>
+      <material name="c1a1a1a"/>
+    </visual>
+  </link>
+  <link name="wrist">
+    <visual>
+      <origin xyz="-1.58113e-09 -0.0435924 0.0303965" rpy="2.95987 -0 0"/>
+      <geometry><mesh filename="meshes/sts3215_03a_no_horn_v1.stl"/></geometry>
+      <material name="c1a1a1a"/>
+    </visual>
+    <visual>
+      <origin xyz="-0.000159974 -0.0289961 0.0224916" rpy="-2.26281 0.0117513 -0.017031"/>
+      <geometry><mesh filename="meshes/wrist_roll_pitch_so101_v2.stl"/></geometry>
+      <material name="c1a38c7"/>
+    </visual>
+  </link>
+  <link name="torch">
+    <visual>
+      <origin xyz="0.020355 2.27144e-06 -0.0318184" rpy="-0.692186 0.000240824 1.5707"/>
+      <geometry><mesh filename="meshes/tool_head.stl"/></geometry>
+      <material name="c1a38c7"/>
+    </visual>
+  </link>
+  <joint name="base_fixed" type="fixed">
+    <parent link="root"/>
+    <child link="base"/>
+    <origin xyz="0 0 0" rpy="0 -0 0"/>
+  </joint>
+  <joint name="shoulder_pan" type="revolute">
+    <parent link="base"/>
+    <child link="shoulder"/>
+    <origin xyz="0.0388353 0 0.0624" rpy="3.14159 -0 3.14159"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-1.91986" upper="1.91986" effort="3" velocity="4"/>
+  </joint>
+  <joint name="shoulder_lift" type="revolute">
+    <parent link="shoulder"/>
+    <child link="upper_arm"/>
+    <origin xyz="-0.0303992 -0.0182778 -0.0542" rpy="-1.5708 -1.5708 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-1.74533" upper="1.74533" effort="3" velocity="4"/>
+  </joint>
+  <joint name="elbow_flex" type="revolute">
+    <parent link="upper_arm"/>
+    <child link="lower_arm"/>
+    <origin xyz="-0.11257 -0.028 0" rpy="0 -0 1.5708"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-1.69000" upper="1.69000" effort="3" velocity="4"/>
+  </joint>
+  <joint name="wrist_flex" type="revolute">
+    <parent link="lower_arm"/>
+    <child link="wrist"/>
+    <origin xyz="-0.1349 0.0052 0" rpy="0 0 -1.5708"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-1.65806" upper="1.65806" effort="3" velocity="4"/>
+  </joint>
+  <joint name="wrist_roll" type="revolute">
+    <parent link="wrist"/>
+    <child link="torch"/>
+    <origin xyz="5.55112e-17 -0.0611 0.0181" rpy="1.5708 0.0486795 3.14159"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-2.74385" upper="2.84121" effort="3" velocity="4"/>
+  </joint>
+</robot>

@@ -63,5 +63,30 @@
         ]
       ]
     }
+  },
+  "weld-lab": {
+    "motion": {
+      "fixture": "weld-lab-weld",
+      "idle_t": 500,
+      "run": [
+        2000,
+        8000
+      ],
+      "done_t": 9500
+    },
+    "arm-1": {
+      "frame": "plate",
+      "surface": null,
+      "seam_mm": [
+        [
+          60,
+          150
+        ],
+        [
+          240,
+          156
+        ]
+      ]
+    }
   }
 }

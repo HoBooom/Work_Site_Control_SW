@@ -1,0 +1,566 @@
+"""가상 팔 브리지(ADR 0015): MuJoCo 속 우리 팔이 젯슨 팔과 같은 MQTT arm/*로 관제 서버와 이야기한다.
+
+서버·웹은 실제 팔과 가상 팔을 구별하지 않는다(ADR 0011 약속 그대로). 시연용이자, 실물이 안 될 때의 대비다.
+
+  1 훑기(searching, step scan k/n)   작업대 위를 여러 시점으로 보며 깊이·이음선 확률을 지도에 쌓는다 → map(retained)
+  2 제안(waiting)                    지도에서 찾은 이음선 위로 가서 가까이 본 영상으로 경로(픽셀)를 낸다 → arm/plan 2초마다
+  3 실행(running)                    승인받은 경로(사람이 고친 것 포함)를 깊이로 3D로 올려 레이저로 따라간다 → 진행률·관절
+  4 끝(done)                         정답 이음선과의 추종 오차를 알린다. 합격·불합격(arm/result)을 받으면 작업물을 옮겨 1부터
+
+  uv run --project sim python sim/bridge.py                                  # 기본: weld-lab 사이트의 첫 셀, 사각 파이프
+  uv run --project sim python sim/bridge.py --scene pin --smoke 0.3          # 연결핀, 연기
+  uv run --project sim python sim/bridge.py --oracle                         # 학습 모델 대신 정답 마스크(대비용)
+
+토픽·형식: contracts/topics.json(arm_topics, cell_topics map), contracts/schemas/arm-*.schema.json, map.schema.json.
+"""
+
+from __future__ import annotations
+
+import argparse
+import io
+import json
+import math
+import queue
+import signal
+import sys
+import time
+import uuid
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+sys.path.insert(0, str(HERE))
+
+from demo_scene import DemoScene, densify, disturb  # noqa: E402
+from live_map import VoxelMap  # noqa: E402
+from perception import Perceiver, path_from_prob  # noqa: E402
+
+FPS = 10
+FRAME_EVERY = 0.2
+STATUS_EVERY = 0.5
+PLAN_EVERY = 2.0
+SCENES = {"pipe": "scene_pipe", "pin": "scene_pin"}
+JOINTS = ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll")
+REST = np.radians([0.0, -95.0, 85.0, 60.0, 0.0])
+PRIOR_SIGMA_PX = 10.0  # 지도 사전 경로 둘레로 볼 폭(±2.5σ)
+UP_MIN = math.cos(math.radians(63))  # 용접할 면: 법선이 위쪽에서 63° 안(핀 둘레 ±55°는 들어오고 파이프 옆면은 빠진다)
+STOP = False
+
+
+def log(*a):
+    print(time.strftime("%H:%M:%S"), *a, flush=True)
+
+
+def now_ms() -> int:
+    return int(time.time() * 1000)
+
+
+# ── 사이트 좌표 ──
+
+def _yaw_tf(pose: dict):
+    yaw = math.radians(pose["yaw_deg"])
+    c, s = math.cos(yaw), math.sin(yaw)
+    R = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1.0]])
+    return R, np.array(pose["position_m"], float)
+
+
+class SiteFrame:
+    """MuJoCo 세계(팔 받침 = 원점, m) ↔ 사이트(m·mm), 작업판(mm)"""
+
+    def __init__(self, site: str, cell: str | None):
+        cfg = json.loads((ROOT / "digital-twin" / "site-config" / f"{site}.json").read_text("utf-8"))
+        cells = {c["id"]: c for c in cfg["cells"]}
+        self.cell = cell or cfg["cells"][0]["id"]
+        c = cells[self.cell]
+        Rc, tc = _yaw_tf(c["pose"])
+        Rr, tr = _yaw_tf(c["robot"]["pose"])
+        self.R, self.t = Rc @ Rr, Rc @ tr + tc  # 받침 → 사이트
+        self.plate = c.get("plate")
+        if self.plate:
+            Rp, tp = _yaw_tf(self.plate["pose"])  # 작업판 → 셀
+            # 받침 → 셀 → 작업판
+            self.Rbp = Rp.T @ Rr
+            self.tbp = Rp.T @ (tr - tp)
+
+    def to_site_mm(self, P: np.ndarray) -> np.ndarray:
+        return (np.atleast_2d(P) @ self.R.T + self.t) * 1000.0
+
+    def plate_z(self) -> float:
+        """작업판 윗면의 받침 기준 높이(m)"""
+        # 작업판 좌표 z=0 평면 → 받침 좌표: p_b = Rbp^T (p_p - tbp)
+        return float((self.Rbp.T @ (np.zeros(3) - self.tbp))[2])
+
+    def plate_mm(self, xy_world: np.ndarray, z: float) -> np.ndarray:
+        P = np.column_stack([xy_world, np.full(len(xy_world), z)])
+        return ((P @ self.Rbp.T) + self.tbp)[:, :2] * 1000.0
+
+
+# ── MQTT ──
+
+class Mqtt:
+    def __init__(self, host: str, port: int, site: str, cell: str):
+        import paho.mqtt.client as mqtt
+
+        self.base = f"innoworks/{site}/{cell}/"
+        self.inbox: queue.Queue = queue.Queue()
+        self.c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"sim-arm-{cell}-{uuid.uuid4().hex[:4]}")
+        self.c.on_connect = self._on_connect
+        self.c.on_message = lambda _c, _u, m: self.inbox.put((m.topic[len(self.base):], m.payload))
+        self.c.reconnect_delay_set(1, 5)
+        self.c.connect_async(host, port, keepalive=10)
+        self.c.loop_start()
+
+    def _on_connect(self, c, _u, _f, rc, _p=None):
+        log("MQTT 연결" if rc == 0 else f"MQTT 연결 실패 {rc}")
+        for t in ("decision", "stop", "result"):
+            c.subscribe(self.base + "arm/" + t, qos=1)
+
+    def send(self, name: str, body: dict, qos: int = 0, retain: bool = False) -> None:
+        payload = dict(v=1, ts=now_ms(), **body)
+        self.c.publish(self.base + name, json.dumps(payload, ensure_ascii=False), qos=qos, retain=retain)
+
+    def frame(self, rgb: np.ndarray) -> None:
+        buf = io.BytesIO()
+        Image.fromarray(rgb).save(buf, format="JPEG", quality=78)
+        self.c.publish(self.base + "arm/frame", buf.getvalue(), qos=0)
+
+    def messages(self):
+        out = []
+        while True:
+            try:
+                name, raw = self.inbox.get_nowait()
+            except queue.Empty:
+                return out
+            try:
+                out.append((name.removeprefix("arm/"), json.loads(raw)))
+            except ValueError:
+                pass
+
+    def close(self) -> None:
+        self.c.loop_stop()
+        self.c.disconnect()
+
+
+# ── 브리지 ──
+
+class SimArm:
+    def __init__(self, a):
+        self.a = a
+        self.rng = np.random.default_rng(a.seed)
+        self.frame_tf = SiteFrame(a.site, a.cell)
+        self.cell = self.frame_tf.cell
+        self.m = Mqtt(a.broker, a.port, a.site, self.cell)
+        self.perc = Perceiver(None if a.oracle else (a.model or "auto"))
+        log("인식:", self.perc.version, "(학습 모델)" if self.perc.learned else "(정답 마스크: 모델 없음 또는 --oracle)")
+        self.scene_key = a.scene if a.scene != "alternate" else "pipe"
+        self.ds: DemoScene | None = None
+        self.map = VoxelMap(voxel_mm=a.voxel_mm)
+        self.phase, self.msg, self.step = "searching", None, None
+        self.progress: float | None = None
+        self.plan: dict | None = None
+        self.task: str | None = None
+        self.observe = None  # 제안을 낸 자세의 (q, depth, rgb)
+        self.t_status = self.t_frame = self.t_plan = 0.0
+        self.stop_req = None
+        self.pending = None
+        self.overlay = None  # 영상 위에 옅게 칠할 확률 지도
+        self.errors: list[float] = []
+        self.task_count = 0
+        self.new_workpiece()
+
+    # ── 장면 ──
+    def new_workpiece(self) -> None:
+        if self.a.scene == "alternate" and self.ds is not None:
+            self.scene_key = "pin" if self.scene_key == "pipe" else "pipe"
+        name = SCENES[self.scene_key]
+        if self.ds is None or self.ds.name != name:
+            self.ds = DemoScene(name)
+            self.ds.set_pose(REST)
+        q = self.ds.q
+        j = self.a.jitter_mm / 1000
+        self.ds.place(self.rng.uniform(-j, j), self.rng.uniform(-j, j), self.rng.uniform(-self.a.jitter_deg, self.a.jitter_deg))
+        self.ds.set_pose(q)
+        self.map.reset()
+        self._gt_dense = None
+        self.plan, self.observe, self.overlay = None, None, None
+        log("작업물:", name, "옮김(mm)", (self.ds.offset[:2] * 1000).round(1).tolist(), "돌림(도)", round(math.degrees(self.ds.yaw), 1))
+
+    # ── 보내기 ──
+    def joints_deg(self) -> dict:
+        return {n: round(float(math.degrees(v)), 2) for n, v in zip(JOINTS, self.ds.q)}
+
+    def status(self, force: bool = False) -> None:
+        t = time.time()
+        if not force and t - self.t_status < STATUS_EVERY:
+            return
+        self.t_status = t
+        body = {"phase": self.phase, "joints_deg": self.joints_deg()}
+        if self.plan:
+            body["plan_id"] = self.plan["plan_id"]
+        if self.task:
+            body["task_id"] = self.task
+        if self.progress is not None:
+            body["progress"] = round(min(1.0, max(0.0, self.progress)), 3)
+        if self.step:
+            body["step"] = self.step[:64]
+        if self.msg:
+            body["message"] = self.msg[:500]
+        self.m.send("arm/status", body, qos=1 if force else 0)
+
+    def set_phase(self, phase: str, msg: str | None = None, step: str | None = None) -> None:
+        if phase != self.phase:
+            log("단계:", self.phase, "→", phase, msg or "")
+        self.phase, self.msg, self.step = phase, msg, step
+        self.status(force=True)
+
+    def view(self) -> np.ndarray:
+        rgb = self.ds.render()
+        if self.a.smoke or self.a.glare:
+            rgb = disturb(rgb, self.rng, smoke=self.a.smoke, glare=self.a.glare if self.ds.beam else 0.0, noise=0.01)
+        return rgb
+
+    def send_frame(self, rgb: np.ndarray | None = None, force: bool = False) -> None:
+        t = time.time()
+        if not force and t - self.t_frame < FRAME_EVERY:
+            return
+        self.t_frame = t
+        img = rgb if rgb is not None else self.view()
+        if self.overlay is not None and self.phase in ("searching", "waiting"):
+            tint = np.zeros_like(img)
+            tint[..., 1] = 255
+            a = (np.clip(self.overlay, 0, 1) * 0.45)[..., None]
+            img = (img * (1 - a) + tint * a).astype(np.uint8)
+        self.m.frame(self.label(img))
+
+    def label(self, img: np.ndarray) -> np.ndarray:
+        """영상 왼쪽 위에 가상 팔·인식 모델·단계를 적는다(시연 때 무엇을 보고 있는지 알 수 있게)"""
+        im = Image.fromarray(img)
+        d = ImageDraw.Draw(im)
+        txt = f"SIM  {self.perc.version}  {self.phase}{'  ' + self.step if self.step else ''}"
+        if self.perc.learned and self.perc.last_ms:
+            txt += f"  {self.perc.last_ms:.0f} ms"
+        d.rectangle([0, 0, 8 + 7 * len(txt), 20], fill=(0, 0, 0))
+        d.text((5, 4), txt, fill=(255, 255, 255))
+        return np.array(im)
+
+    def publish_map(self, phase: str, total: int | None) -> None:
+        body = self.map.message(self.frame_tf.to_site_mm, phase, total, self.perc.version)
+        self.m.send("map", body, qos=0, retain=True)
+
+    # ── 움직임(제너레이터: 한 번 next마다 한 프레임) ──
+    def move_to(self, q_goal, seconds: float):
+        q0 = self.ds.q
+        n = max(1, int(seconds * FPS))
+        for k in range(1, n + 1):
+            s = k / n
+            s = s * s * (3 - 2 * s)  # 부드럽게 출발·도착
+            self.ds.set_pose(q0 + (np.asarray(q_goal) - q0) * s)
+            yield
+
+    def perceive(self) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        rgb = self.view()
+        depth = self.ds.render_depth()
+        oracle = None if self.perc.learned else self.ds.seam_mask(depth)
+        prob = self.perc.prob(rgb, oracle)
+        return rgb, depth, prob
+
+    def scan_poses(self) -> list[np.ndarray]:
+        """작업대 위 훑기 시점: 작업 영역 가운데를 둘러싼 점들을 비스듬히 내려다본다"""
+        cx, cy = self.a.area_center_mm[0] / 1000, self.a.area_center_mm[1] / 1000
+        out = []
+        for ang in np.linspace(-150, 150, self.a.views):
+            r = math.radians(ang)
+            target = np.array([cx + 0.035 * math.cos(r), cy + 0.05 * math.sin(r), 0.055])
+            tilt = np.array([-0.3 * math.cos(r), -0.3 * math.sin(r), 1.0])
+            aim = self.ds.aim(target, tilt / np.linalg.norm(tilt), self.a.scan_mm / 1000)
+            if aim.miss_mm < 3 and not aim.collision:
+                out.append(aim.q)
+        return out
+
+    def scan(self):
+        self.map.reset()
+        self.publish_map("scanning", self.a.views)
+        poses = self.scan_poses()
+        log(f"훑기: 시점 {len(poses)}개")
+        for k, q in enumerate(poses, 1):
+            self.step = f"scan {k}/{len(poses)}"
+            yield from self.move_to(q, 0.9)
+            rgb, depth, prob = self.perceive()
+            self.overlay = prob
+            self.map.integrate(self.ds, rgb, depth, prob)
+            self.publish_map("scanning", len(poses))
+            self.send_frame(rgb, force=True)
+            yield
+        self.publish_map("ready", len(poses))
+
+    def propose(self):
+        """지도에서 찾은 이음선 위로 가서 가까이 보고 경로를 낸다. 못 찾으면 None"""
+        seam, conf = self.map.seam()
+        if len(seam) < 2:
+            return None
+        top = seam[np.argmax(seam[:, 2])] if self.ds.wp["arc_deg"] else seam.mean(0)
+        target = np.array([seam[:, 0].mean(), seam[:, 1].mean(), top[2] + 0.002])
+        aim = self.ds.look_at(target, self.a.observe_mm / 1000)
+        self.step = "observe"
+        yield from self.move_to(aim.q, 1.0)
+        rgb, depth, prob = self.perceive()
+        self.overlay = prob
+        prior, z = self.ds.project(seam)
+        prior = prior[(z > 0)] if (z > 0).sum() >= 2 else None
+        # 지도 이음선은 정답에서 1~2mm(이 거리에서 몇 픽셀)라 좁게 본다. 핀 밴드 양쪽 이음은 화면에서 60px쯤 떨어져 있다
+        path, pconf = path_from_prob(prob, prior_uv=prior, sigma_px=PRIOR_SIGMA_PX)
+        if len(path) < 2:
+            return None
+        h, w = depth.shape
+        path = [[min(max(x, 0.0), w - 1.0), min(max(y, 0.0), h - 1.0)] for x, y in path]
+        self.observe = (self.ds.q, depth, rgb)
+        plan = {"plan_id": "p-" + uuid.uuid4().hex[:8], "path_px": path, "frame_size": [w, h],
+                "confidence": round(float(pconf * 0.5 + conf * 0.5), 3), "model_version": self.perc.version,
+                "start_px": path[0], "end_px": path[-1]}
+        if self.perc.learned and self.perc.last_ms:
+            plan["latency_ms"] = round(self.perc.last_ms, 1)
+        if self.frame_tf.plate:
+            # 픽셀 → 이음선 높이 평면 위 받침 xy(m). 작업판(작업대 윗면)에는 그 바로 아래(수직 투영)로 그려진다
+            H = self.ds.homography_plane(float(target[2] - 0.002))
+            # 받침 xy → 작업판 mm(2D 강체 + 배율. 회전은 z축뿐이라 높이와 상관없다)
+            A = np.eye(3)
+            A[:2, :2] = self.frame_tf.Rbp[:2, :2] * 1000
+            A[:2, 2] = self.frame_tf.tbp[:2] * 1000
+            Hp = A @ H
+            plan["h_px_to_mm"] = [round(float(v), 8) for v in (Hp / Hp[2, 2]).ravel()]
+        return plan
+
+    def path_3d(self, path_px: list) -> tuple[np.ndarray, np.ndarray]:
+        """승인받은 픽셀 경로 → 세계 점·법선(제안을 낸 자세의 깊이로 올린다)"""
+        q, depth, _ = self.observe
+        cur = self.ds.q
+        self.ds.set_pose(q)  # 투영은 그 자세의 카메라로
+        h, w = depth.shape
+        uv = densify(np.array(path_px, float), 4.0)
+        # 양 끝 4%는 뺀다: 작업물 가장자리에서는 깊이가 바닥으로 떨어진다
+        cut = max(1, int(len(uv) * 0.04))
+        uv = uv[cut:len(uv) - cut] if len(uv) > 2 * cut + 2 else uv
+        uv[:, 0] = np.clip(uv[:, 0], 5, w - 6)
+        uv[:, 1] = np.clip(uv[:, 1], 5, h - 6)
+        iu, iv = uv[:, 0].round().astype(int), uv[:, 1].round().astype(int)
+        # 깊이는 둘레 5×5의 중앙값(경계 픽셀 하나에 끌려가지 않게), 경로를 따라 크게 튀는 점은 버린다
+        d = np.array([np.median(depth[v - 2:v + 3, u - 2:u + 3]) for u, v in zip(iu, iv)])
+        run = np.array([np.median(d[max(0, i - 4):i + 5]) for i in range(len(d))])
+        keep = np.abs(d - run) < 0.005
+        uv, iu, iv, d = uv[keep], iu[keep], iv[keep], d[keep]
+        P = self.ds.unproject(uv, d)
+        # 법선: 깊이 이웃 두 방향의 외적(카메라 쪽을 보게)
+        Px = self.ds.unproject(np.stack([iu + 2, iv], 1), depth[iv, iu + 2])
+        Py = self.ds.unproject(np.stack([iu, iv + 2], 1), depth[iv + 2, iu])
+        N = np.cross(Px - P, Py - P)
+        eye, _ = self.ds.cam_pose()
+        N /= np.linalg.norm(N, axis=1, keepdims=True) + 1e-12
+        N[np.einsum("ij,ij->i", N, eye - P) < 0] *= -1
+        self.ds.set_pose(cur)
+        # 3D에서 일정 간격(1.5mm)으로 다시 고른다
+        P2 = densify(P, 0.0015)
+        idx = np.clip(np.searchsorted(np.cumsum(np.r_[0, np.linalg.norm(np.diff(P, axis=0), axis=1)]),
+                                      np.cumsum(np.r_[0, np.linalg.norm(np.diff(P2, axis=0), axis=1)])), 0, len(N) - 1)
+        Nk = N[idx]
+        # 법선은 이웃끼리 평균해 흔들림을 줄인다
+        k = 5
+        Ns = np.array([Nk[max(0, i - k):i + k + 1].mean(0) for i in range(len(Nk))])
+        Ns /= np.linalg.norm(Ns, axis=1, keepdims=True)
+        # 용접할 구간: 토치가 위에서 들어가므로 면이 위를 보는(법선과 위쪽 사이 63° 이내) 가장 긴 연속 구간만.
+        # 인식은 겉보기가 같은 이음선을 다 찾는다(파이프 틈이 옆면으로 내려가는 부분 등). 그것을 따라 내려가면 안 된다
+        up = Ns[:, 2] >= UP_MIN
+        if up.sum() >= 10:
+            best, start = (0, 0), None
+            for i, u in enumerate(np.r_[up, False]):
+                if u and start is None:
+                    start = i
+                elif not u and start is not None:
+                    if i - start > best[1] - best[0]:
+                        best = (start, i)
+                    start = None
+            P2, Ns = P2[best[0]:best[1]], Ns[best[0]:best[1]]
+        return P2, Ns
+
+    def gt_error_mm(self, hit) -> float:
+        """레이저 점에서 가장 가까운 이음선 정답까지(mm). 겉보기가 같은 이음선(핀 밴드 양쪽)은 어느 것을 해도 맞다"""
+        if self._gt_dense is None:
+            self._gt_dense = np.vstack([densify(C, 0.0002) for C in self.ds.label_curves()])
+        return float(np.min(np.linalg.norm(self._gt_dense - hit, axis=1)) * 1000)
+
+    def run(self, path_px: list):
+        self.progress, self.errors = 0.0, []
+        self.set_phase("running", None, "plan-path")
+        yield
+        P, N = self.path_3d(path_px)
+        traj, warm = [], self.ds.q
+        aim = self.ds.aim(P[0], N[0], self.a.standoff_mm / 1000, warm=warm)
+        warm = aim.q
+        for i, (p, n) in enumerate(zip(P, N)):
+            a = self.ds.aim_fast(p, n, self.a.standoff_mm / 1000, warm) if i else aim
+            traj.append(a.q)
+            warm = a.q
+            if i % 8 == 0:
+                self.status()
+                yield
+        self.step = "approach"
+        yield from self.move_to(traj[0], 1.2)
+        self.ds.beam = True
+        self.step = "weld"
+        length_mm = float(np.sum(np.linalg.norm(np.diff(P, axis=0), axis=1)) * 1000)
+        n = max(len(traj), int(length_mm / self.a.speed_mm_s * FPS))
+        for k in range(n + 1):
+            if self.stop_req:
+                break
+            f = k / n * (len(traj) - 1)
+            i = int(f)
+            q = traj[i] if i >= len(traj) - 1 else traj[i] + (traj[i + 1] - traj[i]) * (f - i)
+            self.ds.set_pose(q)
+            hit, _, _ = self.ds.s.laser_hit()
+            if hit is not None:
+                self.ds.trail.append(hit)
+                self.errors.append(self.gt_error_mm(hit))
+            self.progress = k / n
+            yield
+        self.ds.beam = False
+        self.ds.set_pose(self.ds.q)
+        if self.stop_req:
+            return
+        self.step = "retract"
+        yield from self.move_to(self.observe[0], 1.0)
+
+    # ── 메시지 ──
+    def on_messages(self) -> None:
+        for name, msg in self.m.messages():
+            if name == "decision":
+                pid = msg.get("plan_id")
+                if not self.plan or pid != self.plan["plan_id"]:
+                    if msg.get("approve"):
+                        self.m.send("arm/status", {"phase": "failed", "task_id": msg.get("task_id"), "message": f"모르는 경로(plan_id {pid})"}, qos=1)
+                    continue
+                if self.phase not in ("waiting", "stopped"):
+                    continue
+                if msg.get("approve"):
+                    self.task = msg.get("task_id")
+                    self.pending = ("approve", msg.get("path_px") or self.plan["path_px"], bool(msg.get("edited")))
+                else:
+                    self.pending = ("reject", None, False)
+            elif name == "stop":
+                if self.phase == "running":
+                    self.stop_req = msg.get("reason", "estop")
+            elif name == "result":
+                log("확인 결과:", msg.get("task_id"), msg.get("result"))
+                if self.phase in ("done", "failed"):
+                    self.pending = ("result", msg.get("result"), False)
+
+    # ── 큰 흐름 ──
+    def cycle(self):
+        """작업물 하나: 훑기 → 제안 → (승인) 실행 → 끝 → 판정 기다림"""
+        self.set_phase("searching", "작업대를 훑어 지도를 만든다", "scan")
+        yield from self.move_to(REST, 0.8)
+        yield from self.scan()
+        for tries in range(3):
+            plan = yield from self.propose()
+            if plan:
+                break
+            if tries == 2:  # 세 번 못 찾으면 작업물을 다시 놓고 처음부터
+                self.set_phase("searching", "이음선을 찾지 못했다. 작업물을 다시 놓는다", None)
+                self.new_workpiece()
+                return
+            self.set_phase("searching", "이음선을 찾지 못했다. 다시 훑는다", "scan")
+            yield from self.scan()
+        self.plan = plan
+        self.t_plan = 0.0
+        self.set_phase("waiting", f"경로 {len(plan['path_px'])}점, 승인을 기다린다", None)
+        while True:
+            self.pending = None
+            while self.pending is None:
+                yield
+            kind, path, edited = self.pending
+            if kind == "reject":
+                self.set_phase("searching", "거부됨. 다시 훑는다", None)
+                self.plan = None
+                for _ in range(int(2 * FPS)):
+                    yield
+                return
+            if kind == "approve":
+                log("승인:", self.plan["plan_id"], self.task, "(사람이 고친 경로)" if edited else "")
+                self.stop_req = None
+                yield from self.run(path)
+                if self.stop_req:
+                    self.set_phase("stopped", f"정지 명령({self.stop_req})", None)
+                    self.task = None
+                    continue  # 같은 plan_id로 다시 승인하면 처음부터
+                err = np.array(self.errors) if self.errors else np.array([np.nan])
+                self.task_count += 1
+                msg = f"추종 오차 평균 {np.nanmean(err):.2f} mm, 최대 {np.nanmax(err):.2f} mm"
+                self.progress = 1.0
+                self.set_phase("done", msg, None)
+                log("끝:", msg)
+                break
+        # 판정(arm/result)을 기다린다. 오래 안 오면 그냥 다음으로
+        self.pending, t0 = None, time.time()
+        while self.pending is None and time.time() - t0 < self.a.result_wait_s:
+            yield
+        self.task, self.plan, self.progress = None, None, None
+        self.new_workpiece()
+
+    def loop(self) -> None:
+        log("가상 팔 시작:", self.m.base, "장면", self.scene_key)
+        gen = self.cycle()
+        period = 1.0 / FPS
+        while not STOP:
+            t = time.time()
+            self.on_messages()
+            try:
+                next(gen)
+            except StopIteration:
+                gen = self.cycle()
+            if self.plan and self.phase == "waiting" and t - self.t_plan >= PLAN_EVERY:
+                self.t_plan = t
+                self.m.send("arm/plan", self.plan, qos=1)
+            self.send_frame()
+            self.status()
+            time.sleep(max(0.0, period - (time.time() - t)))
+        self.set_phase("searching", "가상 팔 종료")
+        time.sleep(0.2)
+        self.m.close()
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="가상 팔 ↔ 관제 서버 MQTT 브리지(ADR 0015)")
+    ap.add_argument("--broker", default="localhost")
+    ap.add_argument("--port", type=int, default=1883)
+    ap.add_argument("--site", default="weld-lab")
+    ap.add_argument("--cell", default=None, help="기본: 사이트의 첫 셀")
+    ap.add_argument("--scene", choices=["pipe", "pin", "alternate"], default="alternate")
+    ap.add_argument("--model", default=None, help="이음선 인식 ONNX(기본 sim/model/seam_unet.onnx, 없으면 정답 마스크)")
+    ap.add_argument("--oracle", action="store_true", help="학습 모델 대신 정답 마스크")
+    ap.add_argument("--views", type=int, default=7, help="훑기 시점 수")
+    ap.add_argument("--voxel-mm", type=float, default=2.5)
+    ap.add_argument("--area-center-mm", type=float, nargs=2, default=[240.0, 0.0], help="훑을 작업 영역 가운데(받침 기준 x y mm)")
+    ap.add_argument("--scan-mm", type=float, default=130.0, help="훑을 때 카메라 거리(레이저 거리). 팔이 작아 멀면 닿지 않는다")
+    ap.add_argument("--observe-mm", type=float, default=140.0, help="제안을 낼 때 카메라 높이(레이저 거리)")
+    ap.add_argument("--standoff-mm", type=float, default=60.0)
+    ap.add_argument("--speed-mm-s", type=float, default=6.0, help="용접(따라가기) 속도")
+    ap.add_argument("--jitter-mm", type=float, default=15.0, help="작업물을 놓을 때 흔드는 범위")
+    ap.add_argument("--jitter-deg", type=float, default=8.0)
+    ap.add_argument("--smoke", type=float, default=0.0, help="연기 외란 0~1")
+    ap.add_argument("--glare", type=float, default=0.0, help="용접 중 아크 빛 외란 0~1")
+    ap.add_argument("--result-wait-s", type=float, default=120.0, help="끝난 뒤 판정을 기다리는 시간")
+    ap.add_argument("--seed", type=int, default=None)
+    a = ap.parse_args()
+
+    def bye(*_):
+        global STOP
+        STOP = True
+
+    signal.signal(signal.SIGTERM, bye)
+    signal.signal(signal.SIGINT, bye)
+    SimArm(a).loop()
+
+
+if __name__ == "__main__":
+    main()
