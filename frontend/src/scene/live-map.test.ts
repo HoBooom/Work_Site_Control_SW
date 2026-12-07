@@ -50,3 +50,27 @@ describe('decodeMap', () => {
     expect(decodeMap({ ...base, count: 5 }).count).toBe(2);
   });
 });
+
+describe('decodeMap 작업 중 지도(ADR 0017)', () => {
+  it('오래 못 본 점은 회색 쪽으로 옅어지고, 카메라 자세를 m로 푼다', () => {
+    const d = decodeMap({
+      ...base,
+      phase: 'tracking',
+      colors: b64(new Uint8Array([255, 0, 0, 255, 0, 0])),
+      age_s: b64(new Uint8Array([0, 255])),
+      camera: { position_mm: [240, -20, 900], orientation_xyzw: [0, 0, 0, 1], fov_deg: 50 },
+    });
+    expect(d.colors[0]).toBe(1); // 지금 본 점은 그대로
+    expect(d.colors[3]).toBeLessThan(0.75); // 오래된 점은 옅게
+    expect(d.colors[4]).toBeGreaterThan(0.3);
+    expect(d.freshPoints).toBe(1);
+    expect(d.camera?.position).toEqual([0.24, -0.02, 0.9]);
+    expect(d.camera?.fovDeg).toBe(50);
+  });
+
+  it('age_s·camera가 없으면 예전과 같다', () => {
+    const d = decodeMap(base);
+    expect(d.ages).toBeNull();
+    expect(d.camera).toBeNull();
+  });
+});

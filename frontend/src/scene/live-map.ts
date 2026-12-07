@@ -14,7 +14,19 @@ export interface DecodedMap {
   colors: Float32Array;
   seams: { id: string; points: V3[]; confidence: number | null }[];
   seamPoints: number;
+  /** 마지막으로 합친 시점의 손목 카메라(사이트 m, 쿼터니언 xyzw). 작업 중 지도(ADR 0017)에만 있다 */
+  camera: { position: V3; quaternion: [number, number, number, number]; fovDeg: number } | null;
+  /** age_s가 있으면 점마다 지난 초, 없으면 null */
+  ages: Uint8Array | null;
+  /** 지금 막 본(STALE_FULL_S의 1/10 안) 점 수 */
+  freshPoints: number;
 }
+
+/** 이만큼(초) 지난 점은 가장 옅게 칠한다. 그 사이는 고르게 옅어진다(ADR 0017 Reality View) */
+export const STALE_FULL_S = 60;
+/** 가장 오래된 점을 바탕 회색 쪽으로 섞는 정도(0~1) */
+const STALE_MIX = 0.65;
+const STALE_RGB: V3 = [0.55, 0.58, 0.62];
 
 /** 이음선으로 보는 점수(0~1). 이 위면 주황으로 칠한다 */
 export const SEAM_SCORE_SHOW = 0.5;
@@ -51,6 +63,9 @@ export function decodeMap(m: LiveMap): DecodedMap {
   }
   const rgb = b64(m.colors);
   const score = b64(m.seam_score);
+  const ageRaw = b64(m.age_s);
+  const ages = ageRaw.length >= n && n > 0 ? ageRaw.subarray(0, n) : null;
+  let freshPoints = 0;
   const colors = new Float32Array(n * 3);
   let seamPoints = 0;
   for (let i = 0; i < n; i++) {
@@ -61,6 +76,14 @@ export function decodeMap(m: LiveMap): DecodedMap {
       b = rgb[i * 3 + 2] / 255;
     } else {
       r = g = b = heightGray(positions[i * 3 + 2], z0, z1);
+    }
+    if (ages) {
+      // 오래 못 본 곳은 회색 쪽으로 옅게: 지금 보이는 곳과 기억뿐인 곳을 가른다. 못 본 곳은 그리지 않는다(채워 넣지 않는다)
+      const k = Math.min(1, ages[i] / STALE_FULL_S) * STALE_MIX;
+      if (ages[i] <= STALE_FULL_S / 10) freshPoints++;
+      r = r * (1 - k) + STALE_RGB[0] * k;
+      g = g * (1 - k) + STALE_RGB[1] * k;
+      b = b * (1 - k) + STALE_RGB[2] * k;
     }
     const s = score.length > i ? score[i] / 255 : 0;
     if (s >= SEAM_SCORE_SHOW) {
@@ -79,5 +102,25 @@ export function decodeMap(m: LiveMap): DecodedMap {
     points: s.points_mm.map(([x, y, z]) => [x / 1000, y / 1000, z / 1000] as V3),
     confidence: s.confidence ?? null,
   }));
-  return { mapId: m.map_id, phase: m.phase, views: m.views, viewsTotal: m.views_total ?? null, count: n, positions, colors, seams, seamPoints };
+  const camera = m.camera
+    ? {
+        position: m.camera.position_mm.map((v) => v / 1000) as V3,
+        quaternion: m.camera.orientation_xyzw as [number, number, number, number],
+        fovDeg: m.camera.fov_deg ?? 60,
+      }
+    : null;
+  return {
+    mapId: m.map_id,
+    phase: m.phase,
+    views: m.views,
+    viewsTotal: m.views_total ?? null,
+    count: n,
+    positions,
+    colors,
+    seams,
+    seamPoints,
+    camera,
+    ages,
+    freshPoints,
+  };
 }

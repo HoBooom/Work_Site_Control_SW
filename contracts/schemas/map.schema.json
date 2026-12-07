@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "map",
   "title": "LiveMap",
-  "description": "innoworks/{site}/{cell}/map. 팔(지도 만드는 쪽)→웹, QoS 0, retained. 손목 카메라로 훑으며 쌓는 실시간 3D 지도와 그 위에서 찾은 이음선(ADR 0015). 카메라 영상처럼 센서 자료라 작업 상태를 바꾸지 않는다. 좌표는 사이트 좌표계(Z-up), mm.",
+  "description": "innoworks/{site}/{cell}/map. 팔(지도 만드는 쪽)→웹, QoS 0, retained. 손목 카메라로 훑으며 쌓는 실시간 3D 지도와 그 위에서 찾은 이음선(ADR 0015). 작업 중에도 계속 쌓아 지금 보이는 대로 갱신한다(phase tracking, age_s, camera: ADR 0017). 카메라 영상처럼 센서 자료라 작업 상태를 바꾸지 않는다. 좌표는 사이트 좌표계(Z-up), mm.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -34,9 +34,10 @@
       "type": "string",
       "enum": [
         "scanning",
-        "ready"
+        "ready",
+        "tracking"
       ],
-      "description": "scanning 훑는 중(점이 늘어난다), ready 다 훑었다"
+      "description": "scanning 훑는 중(점이 늘어난다), ready 다 훑었다, tracking 가까이 보기·따라가기 중에도 계속 쌓는 중(ADR 0017)"
     },
     "views": {
       "type": "integer",
@@ -72,6 +73,11 @@
       "type": "string",
       "pattern": "^[A-Za-z0-9+/]*={0,2}$",
       "description": "점마다 이음선일 가능성: Uint8(0~255) × count를 base64로. 없으면 뺀다"
+    },
+    "age_s": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9+/]*={0,2}$",
+      "description": "점마다 마지막으로 본 뒤 지난 시간: Uint8 초(0~255, 넘으면 255) × count를 base64로. 웹은 오래된 점을 옅게 칠한다(ADR 0017). 없으면 뺀다"
     },
     "seams": {
       "type": "array",
@@ -109,6 +115,40 @@
         }
       },
       "description": "지도 위에서 찾은 이음선들"
+    },
+    "camera": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "position_mm",
+        "orientation_xyzw"
+      ],
+      "description": "마지막으로 합친 시점의 손목 카메라 자세(사이트 좌표). 웹이 카메라 위치를 그리고 뒤따라 보기 시점을 만든다(ADR 0017). 카메라는 자기 -z를 보고 +y가 화면 위다",
+      "properties": {
+        "position_mm": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "orientation_xyzw": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4,
+          "description": "단위 쿼터니언 [x, y, z, w]"
+        },
+        "fov_deg": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 180,
+          "description": "세로 화각"
+        }
+      }
     },
     "depth_source": {
       "type": "string",

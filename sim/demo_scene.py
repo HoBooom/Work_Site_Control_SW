@@ -6,6 +6,7 @@ weldsim.Scene(팔·레이저·자세 풀기)을 감싼다. 좌표는 MuJoCo 세�
 from __future__ import annotations
 
 import math
+from contextlib import contextmanager
 
 import mujoco
 import numpy as np
@@ -69,6 +70,10 @@ class DemoScene:
         self.renderer = mujoco.Renderer(m, self.h, self.w)
         self.trail: list[np.ndarray] = []  # 용접한 자리(빛나는 비드로 그린다)
         self.beam = False
+        # 믿는 카메라 자세의 오차(핸드-아이 보정 오차 흉내): (회전 3×3, 카메라 축 기준 이동 m). 렌더링(진짜 카메라)에는 영향이 없고
+        # cam_pose·project·unproject·homography_plane(우리가 계산하는 기하)에만 들어간다. truth() 안에서는 진짜 자세를 준다
+        self.cam_err: tuple[np.ndarray, np.ndarray] | None = None
+        self._true = False
         self.set_pose(np.zeros(5))
 
     def _has_mat(self, name: str) -> bool:
@@ -164,8 +169,22 @@ class DemoScene:
 
     # ── 카메라 ──
     def cam_pose(self) -> tuple[np.ndarray, np.ndarray]:
-        """손목 카메라 위치와 회전(열 = 카메라 x·y·z축, 세계). 카메라는 자기 -z를 본다"""
-        return self.d.cam_xpos[self.cam].copy(), self.d.cam_xmat[self.cam].reshape(3, 3).copy()
+        """손목 카메라 위치와 회전(열 = 카메라 x·y·z축, 세계). 카메라는 자기 -z를 본다.
+        cam_err가 있으면 우리가 믿는(틀린) 자세를 준다. 진짜 자세는 truth() 안에서"""
+        eye, R = self.d.cam_xpos[self.cam].copy(), self.d.cam_xmat[self.cam].reshape(3, 3).copy()
+        if self.cam_err is not None and not self._true:
+            R_off, t_off = self.cam_err
+            eye, R = eye + R @ t_off, R @ R_off
+        return eye, R
+
+    @contextmanager
+    def truth(self):
+        """이 안에서는 cam_pose가 진짜 카메라 자세다(정답 마스크를 화면에 그릴 때)"""
+        old, self._true = self._true, True
+        try:
+            yield
+        finally:
+            self._true = old
 
     def project(self, P: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """세계 점들 → 픽셀(u, v)과 카메라 앞쪽 거리(m). 뒤에 있으면 거리 ≤ 0"""

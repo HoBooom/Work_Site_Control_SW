@@ -4,6 +4,8 @@
 
 1단계(2026-12-07, 시연): 가상 팔을 관제에 실물과 같은 MQTT `arm/*`로 붙여 훑기 → 실시간 3D 지도 → 이음선 인식 → 승인 → 레이저 추종을 되풀이한다(ADR 0015). 띄우기·학습·MIC 측정·결과는 [demo.md](demo.md).
 
+2단계(2026-12-07, 카메라 하나로 지도): 카메라 하나로 지도 위 이음선을 판단선 안에 찾을 수 있는지 재고(실제 깊이 모델은 Spark에서, 결론은 깊이 없이 여러 시점 투표), 팔 자세 오차가 얼마나 버티는지 가상으로 재고, 작업 중에도 지도를 갱신해 화면에서 손목 카메라 뒤를 따라가며 본다(ADR 0017). 위에서 아래로 읽는 실험 기록은 [map-experiments.md](map-experiments.md).
+
 ## 우리 팔
 
 - 몸체는 공식 SO-101과 같다. 출력한 부품 9개 중 8개가 공식 부품과 크기가 같다(파일 크기·삼각형 수 대조). 그래서 관절 축·한계·무게는 공식 MuJoCo 모델(mujoco_menagerie `robotstudio_so101`, Apache-2.0)을 그대로 쓴다.
@@ -65,13 +67,23 @@ sim/
 ├─ reach.py          닿는 범위 측정
 ├─ test_model.py     검사(팔 모델)
 ├─ demo_scene.py     시연 장면: 작업물 배치·무작위화, 손목 카메라 투영·깊이, 정답 마스크, 외란
-├─ live_map.py       실시간 3D 지도(복셀)와 지도 위 이음선
+├─ live_map.py       실시간 3D 지도(복셀, 화면용)와 지도 위 이음선(깊이 없이 투표, SeamVote)
 ├─ perception.py     이음선 인식(ONNX·numpy·정답 마스크)과 경로 뽑기
 ├─ bridge.py         가상 팔 ↔ 관제(MQTT arm/*, map)
 ├─ export_urdf.py    가상 팔 → 트윈 URDF(digital-twin/assets/robot/so101-weld)
 ├─ make_seam_data.py 학습 자료(Spark)
 ├─ train_seam.py     인식 모델 학습(Spark)
-├─ test_demo.py      검사(시연: 기하·경로·지도·map 계약)
+├─ test_demo.py      검사(시연: 기하·경로·지도·map 계약, 작업 중 지도)
+├─ exp_pose_noise.py 실험 1: 팔 자세 오차 → 지도·추종(ADR 0017)
+├─ scan.py           둘러보기 기록 weld-scan/1(영상·자세·레이저 점, 가상은 깊이 정답)
+├─ eval_map.py       기록으로 지도 다시 쌓기·이음선 오차, 깊이 흉내, 레이저 배율·작업판 밀림, 깊이 없이 투표
+├─ exp_map_depth.py  실험 2: 깊이 출처 → 지도 이음선
+├─ depth_models.py   실험 3: 공개 깊이 모델(DA3, MapAnything)로 기록의 깊이 만들기(Spark)
+├─ exp_depth_models.py 실험 3 평가(MuJoCo 없이, Spark)
+├─ spark/            depth.sh(Spark: 설치·기록·모델·평가), pull-results.sh(맥: 결과 JSON만 가져오기)
+├─ real_calib.py     실물 보정 계산(핸드-아이, 레이저 광선, 되돌아오기), test_real_calib.py
+├─ plot_results.py   실험 그림 → docs/img/(시스템 파이썬 matplotlib)
+├─ results/          실험 결과 JSON
 ├─ edge/             MIC에서: bench_trt.py(TensorRT 측정), export_val.py(측정 자료 떼기, Spark)
 ├─ isaac/            Spark(Isaac Lab 가상환경)에서 도는 것: add_camera.py(변환한 USD에 카메라 달기, MuJoCo와 자세 대조),
 │                    wrist_shot.py(겨눈 자세로 놓고 손목 카메라 영상 한 장), newton_hold.py(Newton에서 팔 세우기),
@@ -89,4 +101,4 @@ sim/
 3. Isaac Lab 과제: 사각 파이프 선생 학습까지 됐다(평균 3.6mm, 더 줄여야 한다). 연결핀, 무작위 영상은 아직. [spark.md](spark.md)
 4. 선생(이음선 위치를 아는 정책) → 학생(손목 카메라만) 학습, MIC용으로 줄이기.
 
-따로 가는 시험: 둘러보며 맵을 만들고 근접 작업 때 그 맵을 길잡이·기억으로 쓰는 인지. 계획은 [scan-map.md](scan-map.md)(아직 돌리지 않았다).
+둘러보며 맵을 만들고 근접 작업 때 그 맵을 길잡이·기억으로 쓰는 인지: 계획은 [scan-map.md](scan-map.md), 가상 실험과 결과(팔 자세 오차, 실제 깊이 모델, 깊이 없이 여러 시점 투표, 작업 중 지도)는 [map-experiments.md](map-experiments.md)(ADR 0017). 실물 팔 보정이 남았다.

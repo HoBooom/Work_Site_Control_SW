@@ -1,0 +1,51 @@
+{
+  "schema": "map",
+  "why": "작업 중 계속 쌓는 지도: 점 3개의 마지막으로 본 뒤 지난 초와 손목 카메라 자세(ADR 0017)",
+  "payload": {
+    "v": 1,
+    "ts": 1796040000000,
+    "map_id": "m-0001",
+    "phase": "tracking",
+    "views": 12,
+    "voxel_mm": 3,
+    "count": 3,
+    "points": "8AAAADIA8QACADIA7wD9/zEA",
+    "colors": "eHh9eHh9eHh9",
+    "seam_score": "Cvoo",
+    "seams": [
+      {
+        "id": "seam-1",
+        "points_mm": [
+          [
+            215,
+            0,
+            50
+          ],
+          [
+            265,
+            0,
+            50
+          ]
+        ],
+        "confidence": 0.92
+      }
+    ],
+    "depth_source": "sim-render",
+    "model_version": "seam-unet-0.1.0",
+    "age_s": "AAT/",
+    "camera": {
+      "position_mm": [
+        240,
+        -20,
+        190
+      ],
+      "orientation_xyzw": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "fov_deg": 60
+    }
+  }
+}

@@ -133,3 +133,104 @@ def test_map_message_matches_contract(scanned):
     assert len(base64.b64decode(msg["seam_score"])) == msg["count"]
     assert msg["seams"] and all(len(p) == 3 for p in msg["seams"][0]["points_mm"])
     assert math.isfinite(msg["voxel_mm"])
+
+
+def test_tracking_map_message_matches_contract(scanned):
+    """작업 중 지도(ADR 0017): 점마다 지난 초(age_s)와 카메라 자세가 계약대로 나간다"""
+    jsonschema = pytest.importorskip("jsonschema")
+    from live_map import quat_xyzw
+
+    ds, vm = scanned
+    eye, R = ds.cam_pose()
+    cam = {"position_mm": [float(v) for v in eye * 1000], "orientation_xyzw": quat_xyzw(R), "fov_deg": 60.0}
+    body = vm.message(lambda P: P * 1000, "tracking", None, "oracle-gt", camera=cam, ages=True, now=vm.last.max() + 3)
+    msg = {"v": 1, "ts": 1_765_000_000_000, **body}
+    schema = json.loads((ROOT / "contracts" / "schemas" / "map.schema.json").read_text())
+    jsonschema.validate(msg, schema)
+    import base64
+
+    ages = np.frombuffer(base64.b64decode(msg["age_s"]), np.uint8)
+    assert len(ages) == msg["count"] and ages.min() >= 3
+
+
+def test_quat_roundtrip():
+    from live_map import quat_xyzw
+
+    rng = np.random.default_rng(0)
+    for _ in range(20):
+        Q, _ = np.linalg.qr(rng.normal(size=(3, 3)))
+        Q *= np.sign(np.linalg.det(Q))
+        x, y, z, w = quat_xyzw(Q)
+        R = np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                      [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                      [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+        assert np.allclose(R, Q, atol=1e-5)
+
+
+def test_forget_lets_new_look_win():
+    """forget<1이면 다시 본 복셀의 색이 새 모습 쪽으로 빨리 간다(용접 비드가 지도에 드러난다)"""
+    from types import SimpleNamespace
+
+    cam = SimpleNamespace(unproject=lambda uv, d: np.column_stack([uv[:, 0] * 0.001 + 0.1, uv[:, 1] * 0.001, d * 0 + 0.05]))
+    depth = np.full((8, 8), 0.2)
+    gray, red = np.full((8, 8, 3), 100, np.uint8), np.zeros((8, 8, 3), np.uint8)
+    red[..., 0] = 255
+    avg, fresh = VoxelMap(), VoxelMap()
+    for vm, f in ((avg, 1.0), (fresh, 0.6)):
+        for _ in range(5):
+            vm.integrate(cam, gray, depth, None, forget=f)
+        vm.integrate(cam, red, depth, None, forget=f)
+    assert fresh.arrays()[1][:, 0].mean() > avg.arrays()[1][:, 0].mean() + 20
+
+
+def test_laser_plane_fit_recovers_scale_and_shift():
+    """단안 깊이가 배율과 밀림 둘 다 틀려도 레이저 점 + 작업판 평면이면 되찾는다(실험 3, ADR 0017)"""
+    import numpy as np
+    from eval_map import fit_laser_plane, plane_depth
+    K = [[415.7, 0, 320], [0, 415.7, 240], [0, 0, 1]]
+    T = np.eye(4)
+    T[:3, :3] = np.diag([1.0, -1.0, -1.0])  # 바로 아래를 본다(OpenCV 축)
+    T[2, 3] = 0.2
+    zp = plane_depth(K, T, (480, 640))
+    assert abs(zp[240, 320] - 0.2) < 1e-9
+    gt = zp.copy()
+    gt[200:280, 100:540] = 0.17  # 작업판 위 30mm 높이의 작업물
+    pred = (gt - 0.05) / 2.5  # 배율과 밀림이 틀린 모델 깊이
+    a, b, frac = fit_laser_plane(pred, zp, 320, 240, z_laser=0.17)
+    fixed = a * pred + b
+    assert np.median(np.abs(fixed - gt)) < 0.0005
+    assert frac > 0.5
+
+
+def test_seam_vote_finds_line_without_depth():
+    """여러 방향에서 본 사진의 이음선 확률만으로(깊이 없이) 3D 이음선 자리를 찾는다(SeamVote, ADR 0017)"""
+    import numpy as np
+    from eval_map import Cam
+    from live_map import SeamVote
+    K = np.array([[415.7, 0, 320], [0, 415.7, 240], [0, 0, 1]])
+    line = np.stack([np.linspace(0.18, 0.26, 200), np.zeros(200), np.full(200, 0.03)], 1)  # 작업판 위 30mm의 x 방향 선
+
+    def look_at(eye, target):
+        z = target - eye
+        z /= np.linalg.norm(z)
+        x = np.cross(z, [0, 0, 1.0])
+        x /= np.linalg.norm(x)
+        T = np.eye(4)
+        T[:3, :3] = np.stack([x, np.cross(z, x), z], 1)  # OpenCV 축: x 오른쪽, y 아래, z 앞
+        T[:3, 3] = eye
+        return T
+
+    sv = SeamVote([[0.12, -0.08, 0.002], [0.32, 0.08, 0.1]], voxel_mm=2.5)
+    for ang in np.linspace(-150, 150, 7):
+        r = np.radians(ang)
+        eye = np.array([0.22 + 0.06 * np.cos(r), 0.09 * np.sin(r), 0.16])
+        cam = Cam(K, look_at(eye, np.array([0.22, 0.0, 0.03])))
+        prob = np.zeros((480, 640), np.float32)
+        uv, z = cam.project(line)
+        ok = (z > 0) & (uv[:, 0] >= 0) & (uv[:, 0] < 640) & (uv[:, 1] >= 0) & (uv[:, 1] < 480)
+        prob[uv[ok, 1].astype(int), uv[ok, 0].astype(int)] = 1.0
+        sv.add(cam, prob)
+    seam, conf = sv.seam()
+    assert len(seam) >= 2 and conf > 0.3  # 1픽셀 선이라 칸 점수가 낮다(넓힌 띠의 평균)
+    err = np.array([np.min(np.linalg.norm(line - p, axis=1)) for p in seam]) * 1000
+    assert np.median(err) < 2.0

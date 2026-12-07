@@ -9,6 +9,7 @@ import { overlayDebug } from '../panel/CameraView';
 import { ToastStack, useToasts } from '../alarms/Toasts';
 import { Panel } from '../panel/Panel';
 import { uiState } from '../panel/ui-state';
+import { CHASE_PRESET } from '../scene/CameraControls';
 import { cellVisualState } from '../scene/cell-view';
 import { detectQuality } from '../scene/quality';
 import { useSelection } from '../scene/selection';
@@ -137,6 +138,8 @@ function Shell(props: {
   const selected = useSelection((s) => s.selected);
   const selectedCell = selected?.site === config.site ? selected.cell : null;
   const rows = useAlarmRows(config);
+  // 작업 중 지도(ADR 0017)가 손목 카메라 자세를 보내면 '따라 보기'를 낸다
+  const hasLiveCamera = useTwinStore((s) => config.cells.some((c) => !!s.cells[cellKey(config.site, c.id)]?.map?.camera));
   const { toasts, dismiss } = useToasts(config);
   const [showAlarms, setShowAlarms] = useState(true);
   const [panelW, setPanelW] = useState(PANEL_W);
@@ -224,6 +227,16 @@ function Shell(props: {
                 {config.cells.find((c) => c.id === p.id)?.name ?? p.name}
               </button>
             ))}
+            {hasLiveCamera && (
+              <button
+                className="preset"
+                aria-pressed={preset === CHASE_PRESET}
+                title="손목 카메라 뒤에서 따라 보기(작업 중 지도, ADR 0017)"
+                onClick={() => onPreset(CHASE_PRESET)}
+              >
+                따라 보기
+              </button>
+            )}
           </div>
           {showAlarms && <AlarmCard config={config} rows={rows} onClose={() => setShowAlarms(false)} />}
           <ToastStack config={config} toasts={toasts} onDismiss={dismiss} />

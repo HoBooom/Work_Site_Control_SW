@@ -903,7 +903,7 @@ export interface Heartbeat {
 }
 
 /**
- * innoworks/{site}/{cell}/map. 팔(지도 만드는 쪽)→웹, QoS 0, retained. 손목 카메라로 훑으며 쌓는 실시간 3D 지도와 그 위에서 찾은 이음선(ADR 0015). 카메라 영상처럼 센서 자료라 작업 상태를 바꾸지 않는다. 좌표는 사이트 좌표계(Z-up), mm.
+ * innoworks/{site}/{cell}/map. 팔(지도 만드는 쪽)→웹, QoS 0, retained. 손목 카메라로 훑으며 쌓는 실시간 3D 지도와 그 위에서 찾은 이음선(ADR 0015). 작업 중에도 계속 쌓아 지금 보이는 대로 갱신한다(phase tracking, age_s, camera: ADR 0017). 카메라 영상처럼 센서 자료라 작업 상태를 바꾸지 않는다. 좌표는 사이트 좌표계(Z-up), mm.
  */
 export interface LiveMap {
   v: 1;
@@ -916,9 +916,9 @@ export interface LiveMap {
    */
   map_id: string;
   /**
-   * scanning 훑는 중(점이 늘어난다), ready 다 훑었다
+   * scanning 훑는 중(점이 늘어난다), ready 다 훑었다, tracking 가까이 보기·따라가기 중에도 계속 쌓는 중(ADR 0017)
    */
-  phase: 'scanning' | 'ready';
+  phase: 'scanning' | 'ready' | 'tracking';
   /**
    * 지금까지 합친 카메라 시점 수
    */
@@ -948,6 +948,10 @@ export interface LiveMap {
    */
   seam_score?: string;
   /**
+   * 점마다 마지막으로 본 뒤 지난 시간: Uint8 초(0~255, 넘으면 255) × count를 base64로. 웹은 오래된 점을 옅게 칠한다(ADR 0017). 없으면 뺀다
+   */
+  age_s?: string;
+  /**
    * 지도 위에서 찾은 이음선들
    */
   seams?: {
@@ -960,6 +964,27 @@ export interface LiveMap {
     points_mm: [[number, number, number], [number, number, number], ...[number, number, number][]];
     confidence?: number;
   }[];
+  /**
+   * 마지막으로 합친 시점의 손목 카메라 자세(사이트 좌표). 웹이 카메라 위치를 그리고 뒤따라 보기 시점을 만든다(ADR 0017). 카메라는 자기 -z를 보고 +y가 화면 위다
+   */
+  camera?: {
+    /**
+     * @minItems 3
+     * @maxItems 3
+     */
+    position_mm: [number, number, number];
+    /**
+     * 단위 쿼터니언 [x, y, z, w]
+     *
+     * @minItems 4
+     * @maxItems 4
+     */
+    orientation_xyzw: [number, number, number, number];
+    /**
+     * 세로 화각
+     */
+    fov_deg?: number;
+  };
   /**
    * 깊이를 어디서 얻었나. 예: sim-render(가상 렌더러), stereo, mono-depth
    */

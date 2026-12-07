@@ -265,3 +265,19 @@ python sim/isaac/train.py play --rl_library rsl_rl --task Weld-Pipe-Teacher-v0 -
 과제 코드는 `sim/isaac/` 아래 별도 패키지로 두고 `~/IsaacLab`은 고치지 않는다(gym 등록은 우리 패키지에서 한다).
 
 그 전에 맥에서 끝낼 것: 카메라 간격·화각, 작업물 치수 실측(`sim/docs/README.md`의 가정값).
+
+## 깊이 모델 실험(ADR 0017 실험 3)
+
+모델은 Spark에만 둔다. 맥은 관제 서버로만 쓰고 결과 JSON만 가져간다. Isaac Lab 가상환경은 건드리지 않고 `~/env_depth`를 따로 만든다.
+
+```
+cd ~/welding-hitl            # 저장소(맥의 새 코드를 받은 뒤)
+bash sim/spark/depth.sh setup    # 한 번: PyTorch(CUDA 13), Depth-Anything-3·map-anything 코드
+bash sim/spark/depth.sh scans    # 둘러보기 기록 data/scans/(MUJOCO_GL=egl, ~/env_isaaclab 파이썬)
+bash sim/spark/depth.sh models   # 처음에 가중치를 받는다: DA3METRIC-LARGE 1.34GB, DA3MONO-LARGE 1.34GB, map-anything-apache 약 4.9GB
+bash sim/spark/depth.sh eval     # → sim/results/depth_models.json
+```
+
+맥에서: `bash sim/spark/pull-results.sh 사용자@스파크주소`. DA3는 의존 목록의 xformers·open3d·pycolmap을 빼고 깐다(aarch64에서 빌드가 길거나 휠이 없다). pycolmap은 DA3가 내보내기용으로 import만 하므로 `sim/depth_models.py`가 빈 모듈로 막는다. MapAnything은 처음 돌 때 DINOv2 코드를 torch hub(GitHub)에서 받는다.
+
+2026-12-07에 처음 돌린 기록: 설치 6분(PyTorch 2.14 + CUDA 13, GB10에서 `cuda True`), 기록 16개 1.5분, 모델 4개 × 16기록 70분(가중치 받기 포함), 보정한 팔 기록 8개는 기록·모델·평가까지 11분, 전체 평가 2.5분. 장당 DA3 59ms·1.6GB, MapAnything 184ms·8.4GB. Hugging Face 캐시 5.9GB. 결과와 해석은 `map-experiments.md` 실험 3.

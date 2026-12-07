@@ -35,7 +35,7 @@ ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
 
 from demo_scene import DemoScene, densify, disturb  # noqa: E402
-from live_map import VoxelMap  # noqa: E402
+from live_map import SeamVote, VoxelMap, quat_xyzw  # noqa: E402
 from perception import Perceiver, path_from_prob  # noqa: E402
 
 FPS = 10
@@ -47,6 +47,11 @@ JOINTS = ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_ro
 REST = np.radians([0.0, -95.0, 85.0, 60.0, 0.0])
 PRIOR_SIGMA_PX = 10.0  # 지도 사전 경로 둘레로 볼 폭(±2.5σ)
 UP_MIN = math.cos(math.radians(63))  # 용접할 면: 법선이 위쪽에서 63° 안(핀 둘레 ±55°는 들어오고 파이프 옆면은 빠진다)
+KEY_EVERY = 5  # 작업 중 지도에 합칠 시점: 이 프레임마다 한 장(Reality View, ADR 0017)
+MAP_EVERY = 10  # 작업 중 지도를 보내는 간격(프레임)
+TRACK_FORGET = 0.6  # 작업 중 다시 본 복셀의 옛 값에 곱할 값(지금 모습이 빨리 드러나게)
+VOTE_HALF_M = 0.10  # 이음선 투표 상자: 작업 영역 가운데에서 ±이만큼(작업물 놓는 흔들림 15mm + 작업물 길이 반)
+VOTE_TOP_M = 0.10  # 투표 상자 높이(작업판 위 2mm부터)
 STOP = False
 
 
@@ -56,6 +61,18 @@ def log(*a):
 
 def now_ms() -> int:
     return int(time.time() * 1000)
+
+
+def handeye_error(deg: float, mm: float, rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
+    """핸드-아이 보정 오차 흉내: 무작위 축으로 deg만큼 돌리고 무작위 방향으로 mm만큼 옮긴 (회전, 이동 m)"""
+    ax = rng.normal(size=3)
+    ax /= np.linalg.norm(ax)
+    th = math.radians(deg)
+    K = np.array([[0, -ax[2], ax[1]], [ax[2], 0, -ax[0]], [-ax[1], ax[0], 0]])
+    R = np.eye(3) + math.sin(th) * K + (1 - math.cos(th)) * K @ K
+    t = rng.normal(size=3)
+    t *= (mm / 1000) / np.linalg.norm(t)
+    return R, t
 
 
 # ── 사이트 좌표 ──
@@ -150,6 +167,13 @@ class SimArm:
     def __init__(self, a):
         self.a = a
         self.rng = np.random.default_rng(a.seed)
+        # 자세 오차(실물 팔 흉내, 기본 없음). 서보 오차: 관절마다 정규분포, 자세마다 새로 뽑는다(사진 찍을 때, 따라가기 한 번마다).
+        # 핸드-아이 오차: 우리가 믿는 카메라 자세가 진짜와 늘 같은 만큼 다르다. 영상은 진짜 자세로, 기하는 믿는 자세로 계산한다
+        self.nrng = np.random.default_rng(None if a.seed is None else a.seed + 1000)
+        self.jsig = math.radians(a.joint_noise_deg)
+        self.cam_err = handeye_error(a.handeye_err[0], a.handeye_err[1], self.nrng) if any(a.handeye_err) else None
+        self.exec_off = np.zeros(5)
+        self.err_vec: list[np.ndarray] = []
         self.frame_tf = SiteFrame(a.site, a.cell)
         self.cell = self.frame_tf.cell
         self.m = Mqtt(a.broker, a.port, a.site, self.cell)
@@ -157,7 +181,11 @@ class SimArm:
         log("인식:", self.perc.version, "(학습 모델)" if self.perc.learned else "(정답 마스크: 모델 없음 또는 --oracle)")
         self.scene_key = a.scene if a.scene != "alternate" else "pipe"
         self.ds: DemoScene | None = None
-        self.map = VoxelMap(voxel_mm=a.voxel_mm)
+        self.map = VoxelMap(voxel_mm=a.voxel_mm)  # 점 구름(화면용, 깊이로 쌓는다)
+        # 이음선 자리: 깊이 없이 여러 시점 투표(ADR 0017 결정 1). 작업 영역 가운데 둘레 상자만 칸으로 나눈다
+        cx, cy = a.area_center_mm[0] / 1000, a.area_center_mm[1] / 1000
+        self.vote = SeamVote([[cx - VOTE_HALF_M, cy - VOTE_HALF_M, 0.002], [cx + VOTE_HALF_M, cy + VOTE_HALF_M, VOTE_TOP_M]],
+                             voxel_mm=a.voxel_mm) if a.seam_source == "vote" else None
         self.phase, self.msg, self.step = "searching", None, None
         self.progress: float | None = None
         self.plan: dict | None = None
@@ -179,11 +207,12 @@ class SimArm:
         if self.ds is None or self.ds.name != name:
             self.ds = DemoScene(name)
             self.ds.set_pose(REST)
+        self.ds.cam_err = self.cam_err
         q = self.ds.q
         j = self.a.jitter_mm / 1000
         self.ds.place(self.rng.uniform(-j, j), self.rng.uniform(-j, j), self.rng.uniform(-self.a.jitter_deg, self.a.jitter_deg))
         self.ds.set_pose(q)
-        self.map.reset()
+        self.reset_map()
         self._gt_dense = None
         self.plan, self.observe, self.overlay = None, None, None
         log("작업물:", name, "옮김(mm)", (self.ds.offset[:2] * 1000).round(1).tolist(), "돌림(도)", round(math.degrees(self.ds.yaw), 1))
@@ -246,9 +275,46 @@ class SimArm:
         d.text((5, 4), txt, fill=(255, 255, 255))
         return np.array(im)
 
+    def camera_site(self) -> dict:
+        """믿는 손목 카메라 자세를 사이트 좌표로(map.camera)"""
+        eye, R = self.ds.cam_pose()
+        pos = self.frame_tf.to_site_mm(eye)[0]
+        fov = math.degrees(2 * math.atan((self.ds.h / 2) / self.ds.f))
+        return {"position_mm": [round(float(v), 1) for v in pos], "orientation_xyzw": quat_xyzw(self.frame_tf.R @ R),
+                "fov_deg": round(fov, 2)}
+
+    def reset_map(self) -> None:
+        self.map.reset()
+        if self.vote is not None:
+            self.vote.reset()
+
+    def add_view(self, rgb, depth, prob, forget: float = 1.0) -> None:
+        """한 시점을 점 구름(화면용)과 이음선 투표에 함께 넣는다"""
+        self.map.integrate(self.ds, rgb, depth, prob, forget=forget)
+        if self.vote is not None:
+            self.vote.add(self.ds, prob, forget=forget)
+
+    def map_seams(self) -> list:
+        return self.vote.seams() if self.vote is not None else self.map.seams()
+
+    def map_seam(self) -> tuple[np.ndarray, float]:
+        found = self.map_seams()
+        return found[0] if found else (np.zeros((0, 3)), 0.0)
+
     def publish_map(self, phase: str, total: int | None) -> None:
-        body = self.map.message(self.frame_tf.to_site_mm, phase, total, self.perc.version)
+        body = self.map.message(self.frame_tf.to_site_mm, phase, total, self.perc.version,
+                                camera=self.camera_site(), ages=True, seams=self.map_seams())
         self.m.send("map", body, qos=0, retain=True)
+
+    def keyframe(self, k: int) -> None:
+        """작업 중(가까이 보기·따라가기)에도 지도를 계속 쌓는다. k프레임마다 한 장, 그보다 드물게 보낸다"""
+        if not self.a.live_map:
+            return
+        if k % KEY_EVERY == 0:
+            rgb, depth, prob = self.perceive()
+            self.add_view(rgb, depth, prob, forget=TRACK_FORGET)
+        if k % MAP_EVERY == 0:
+            self.publish_map("tracking", None)
 
     # ── 움직임(제너레이터: 한 번 next마다 한 프레임) ──
     def move_to(self, q_goal, seconds: float):
@@ -261,9 +327,16 @@ class SimArm:
             yield
 
     def perceive(self) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        rgb = self.view()
-        depth = self.ds.render_depth()
-        oracle = None if self.perc.learned else self.ds.seam_mask(depth)
+        """지금 자세에서 찍는다. 서보 오차가 있으면 팔은 명령(믿는 자세)과 조금 다른 자세에서 찍고, 기하는 믿는 자세로 계산된다"""
+        q_bel = self.ds.q
+        if self.jsig:
+            self.ds.set_pose(q_bel + self.nrng.normal(0, self.jsig, 5))
+        with self.ds.truth():
+            rgb = self.view()
+            depth = self.ds.render_depth()
+            oracle = None if self.perc.learned else self.ds.seam_mask(depth)
+        if self.jsig:
+            self.ds.set_pose(q_bel)
         prob = self.perc.prob(rgb, oracle)
         return rgb, depth, prob
 
@@ -281,7 +354,7 @@ class SimArm:
         return out
 
     def scan(self):
-        self.map.reset()
+        self.reset_map()
         self.publish_map("scanning", self.a.views)
         poses = self.scan_poses()
         log(f"훑기: 시점 {len(poses)}개")
@@ -290,7 +363,7 @@ class SimArm:
             yield from self.move_to(q, 0.9)
             rgb, depth, prob = self.perceive()
             self.overlay = prob
-            self.map.integrate(self.ds, rgb, depth, prob)
+            self.add_view(rgb, depth, prob)
             self.publish_map("scanning", len(poses))
             self.send_frame(rgb, force=True)
             yield
@@ -298,7 +371,7 @@ class SimArm:
 
     def propose(self):
         """지도에서 찾은 이음선 위로 가서 가까이 보고 경로를 낸다. 못 찾으면 None"""
-        seam, conf = self.map.seam()
+        seam, conf = self.map_seam()
         if len(seam) < 2:
             return None
         top = seam[np.argmax(seam[:, 2])] if self.ds.wp["arc_deg"] else seam.mean(0)
@@ -308,6 +381,9 @@ class SimArm:
         yield from self.move_to(aim.q, 1.0)
         rgb, depth, prob = self.perceive()
         self.overlay = prob
+        if self.a.live_map:
+            self.add_view(rgb, depth, prob, forget=TRACK_FORGET)
+            self.publish_map("tracking", None)
         prior, z = self.ds.project(seam)
         prior = prior[(z > 0)] if (z > 0).sum() >= 2 else None
         # 지도 이음선은 정답에서 1~2mm(이 거리에서 몇 픽셀)라 좁게 본다. 핀 밴드 양쪽 이음은 화면에서 60px쯤 떨어져 있다
@@ -390,8 +466,15 @@ class SimArm:
             self._gt_dense = np.vstack([densify(C, 0.0002) for C in self.ds.label_curves()])
         return float(np.min(np.linalg.norm(self._gt_dense - hit, axis=1)) * 1000)
 
+    def gt_delta(self, hit) -> np.ndarray:
+        """레이저 점 − 가장 가까운 이음선 정답 점(m, 세계). 축별 오차를 나눠 보려고"""
+        self.gt_error_mm(hit)
+        return hit - self._gt_dense[np.argmin(np.linalg.norm(self._gt_dense - hit, axis=1))]
+
     def run(self, path_px: list):
-        self.progress, self.errors = 0.0, []
+        self.progress, self.errors, self.err_vec = 0.0, [], []
+        # 따라가기 동안의 서보 오차: 한 번 뽑아 그 동안 그대로(유격·처짐처럼 한쪽으로 쏠린다)
+        self.exec_off = self.nrng.normal(0, self.jsig, 5) if self.jsig else np.zeros(5)
         self.set_phase("running", None, "plan-path")
         yield
         P, N = self.path_3d(path_px)
@@ -417,12 +500,14 @@ class SimArm:
             f = k / n * (len(traj) - 1)
             i = int(f)
             q = traj[i] if i >= len(traj) - 1 else traj[i] + (traj[i + 1] - traj[i]) * (f - i)
-            self.ds.set_pose(q)
+            self.ds.set_pose(q + self.exec_off)
             hit, _, _ = self.ds.s.laser_hit()
             if hit is not None:
                 self.ds.trail.append(hit)
                 self.errors.append(self.gt_error_mm(hit))
+                self.err_vec.append(self.gt_delta(hit))
             self.progress = k / n
+            self.keyframe(k)
             yield
         self.ds.beam = False
         self.ds.set_pose(self.ds.q)
@@ -529,7 +614,7 @@ class SimArm:
         self.m.close()
 
 
-def main() -> None:
+def make_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description="가상 팔 ↔ 관제 서버 MQTT 브리지(ADR 0015)")
     ap.add_argument("--broker", default="localhost")
     ap.add_argument("--port", type=int, default=1883)
@@ -551,7 +636,18 @@ def main() -> None:
     ap.add_argument("--glare", type=float, default=0.0, help="용접 중 아크 빛 외란 0~1")
     ap.add_argument("--result-wait-s", type=float, default=120.0, help="끝난 뒤 판정을 기다리는 시간")
     ap.add_argument("--seed", type=int, default=None)
-    a = ap.parse_args()
+    ap.add_argument("--joint-noise-deg", type=float, default=0.0, help="서보 오차(관절마다 표준편차, 도). 실물 팔 흉내")
+    ap.add_argument("--handeye-err", type=float, nargs=2, default=[0.0, 0.0], metavar=("DEG", "MM"),
+                    help="핸드-아이 보정 오차(회전 도, 이동 mm). 믿는 카메라 자세가 늘 이만큼 틀린다")
+    ap.add_argument("--seam-source", choices=["vote", "depth"], default="vote",
+                    help="지도 위 이음선을 찾는 방법: vote(깊이 없이 여러 시점 투표, 기본, ADR 0017) 또는 depth(깊이로 쌓은 점 구름의 점수)")
+    ap.add_argument("--no-live-map", dest="live_map", action="store_false",
+                    help="가까이 보기·따라가기 중에는 지도를 쌓지 않는다(기본: 계속 쌓는다, ADR 0017)")
+    return ap
+
+
+def main() -> None:
+    a = make_parser().parse_args()
 
     def bye(*_):
         global STOP
