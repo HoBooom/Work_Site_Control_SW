@@ -1,0 +1,356 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "episode",
+  "title": "Episode",
+  "description": "작업 하나의 기록 묶음 요약(episode.json, ADR 0013). MQTT 메시지가 아니라 파일이다: 서버가 data/episodes/{날짜}/{task_id}_{created_ts}/ 에 쓰고, 연구실(Spark)의 대시보드·분석·학습이 읽는다. 같은 폴더에 events.jsonl(사건), trace.jsonl(실행 중 진행률·관절), env.jsonl(작업 중 환경 값), frames/(영상)이 있다.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "v",
+    "episode_id",
+    "site",
+    "cell",
+    "task_id",
+    "created_ts",
+    "outcome",
+    "frame_size",
+    "proposal",
+    "edits",
+    "env"
+  ],
+  "definitions": {
+    "path": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "minItems": 2,
+        "maxItems": 2
+      }
+    },
+    "env_snapshot": {
+      "type": "object",
+      "description": "source → 그때 마지막으로 받은 값",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ts",
+          "values"
+        ],
+        "properties": {
+          "ts": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "values": {
+            "type": "object"
+          }
+        }
+      }
+    }
+  },
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "episode_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "{site}_{task_id}_{created_ts}. 폴더 이름은 {task_id}_{created_ts}"
+    },
+    "site": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "cell": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "description": "로봇 id"
+    },
+    "task_id": {
+      "type": "string"
+    },
+    "surface": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "description": "경로가 놓인 면(이동 로봇)"
+    },
+    "created_ts": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "제안한 시각, epoch ms"
+    },
+    "ended_ts": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "닫은 시각. open이면 없다"
+    },
+    "outcome": {
+      "type": "string",
+      "enum": [
+        "open",
+        "ok",
+        "fail",
+        "rejected"
+      ],
+      "description": "open 아직 닫지 않음(또는 서버가 도중에 꺼짐), ok 합격, fail 불합격, rejected 승인 전에 거부"
+    },
+    "model_version": {
+      "type": "string",
+      "description": "제안을 낸 모델(정책) 버전"
+    },
+    "frame_size": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "exclusiveMinimum": 0
+      },
+      "minItems": 2,
+      "maxItems": 2,
+      "description": "원본 프레임 [너비, 높이] 픽셀"
+    },
+    "proposal": {
+      "type": "object",
+      "description": "AI의 원래 제안(사람이 고치기 전)",
+      "additionalProperties": false,
+      "required": [
+        "path_px",
+        "path",
+        "confidence"
+      ],
+      "properties": {
+        "path_px": {
+          "$ref": "#/definitions/path"
+        },
+        "path": {
+          "$ref": "#/definitions/path",
+          "description": "면 좌표 mm"
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "frame": {
+          "type": "string",
+          "description": "제안에 쓴 프레임 파일(이 폴더 기준)"
+        }
+      }
+    },
+    "edits": {
+      "type": "array",
+      "description": "사람이 그린 선과 수렴 결과, 시간순(실패한 것도 남긴다)",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ts",
+          "ok",
+          "drawn_px",
+          "score"
+        ],
+        "properties": {
+          "ts": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "ok": {
+            "type": "boolean",
+            "description": "수렴 성공"
+          },
+          "drawn_px": {
+            "$ref": "#/definitions/path",
+            "description": "사람이 그린 선(원본 프레임 픽셀)"
+          },
+          "path_px": {
+            "$ref": "#/definitions/path",
+            "description": "수렴한 경로. 실패면 가장 가까이 붙인 것"
+          },
+          "score": {
+            "type": "number",
+            "description": "수렴 점수 0~1"
+          },
+          "frame": {
+            "type": "string",
+            "description": "그릴 때 멈춘 프레임 파일"
+          }
+        }
+      }
+    },
+    "final": {
+      "type": "object",
+      "description": "승인해서 로봇에 넘긴 경로",
+      "additionalProperties": false,
+      "required": [
+        "ts",
+        "path_px",
+        "path",
+        "confidence",
+        "edited"
+      ],
+      "properties": {
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "path_px": {
+          "$ref": "#/definitions/path"
+        },
+        "path": {
+          "$ref": "#/definitions/path"
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "edited": {
+          "type": "boolean",
+          "description": "사람이 고친 경로인가"
+        },
+        "operator": {
+          "type": "string"
+        }
+      }
+    },
+    "run": {
+      "type": "object",
+      "description": "실행 기록 요약. 자세한 것은 trace.jsonl",
+      "additionalProperties": false,
+      "required": [
+        "started_ts",
+        "frames",
+        "stops"
+      ],
+      "properties": {
+        "started_ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "ended_ts": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "로봇이 끝났다고 알린 시각"
+        },
+        "frames": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "frames/run-*.jpg 수"
+        },
+        "stops": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "도중에 멈춘 까닭(ESTOP, HEARTBEAT_LOST, ROBOT_FAULT …), 시간순"
+        }
+      }
+    },
+    "confirm": {
+      "type": "object",
+      "description": "작업자의 확인",
+      "additionalProperties": false,
+      "required": [
+        "ts",
+        "result"
+      ],
+      "properties": {
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "result": {
+          "type": "string",
+          "enum": [
+            "ok",
+            "fail"
+          ]
+        },
+        "operator": {
+          "type": "string"
+        }
+      }
+    },
+    "reject": {
+      "type": "object",
+      "description": "승인 전 거부",
+      "additionalProperties": false,
+      "required": [
+        "ts"
+      ],
+      "properties": {
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "reason": {
+          "type": "string"
+        },
+        "operator": {
+          "type": "string"
+        }
+      }
+    },
+    "check": {
+      "type": "object",
+      "description": "fail일 때 관리자의 현장 확인",
+      "additionalProperties": false,
+      "required": [
+        "state"
+      ],
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "done"
+          ]
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "확인을 적은 시각"
+        },
+        "by": {
+          "type": "string",
+          "description": "확인한 사람"
+        },
+        "cause": {
+          "type": "string",
+          "enum": [
+            "vision",
+            "tracking",
+            "calibration",
+            "disturbance",
+            "workpiece",
+            "other"
+          ],
+          "description": "원인 분류: vision 인식(선 위치가 틀림), tracking 로봇이 경로를 못 따라감, calibration 보정 오차, disturbance 외란(연기·아크·조명), workpiece 작업물, other 그 밖"
+        },
+        "note": {
+          "type": "string"
+        }
+      }
+    },
+    "env": {
+      "type": "object",
+      "description": "환경 값(env 토픽). 작업 중 값은 env.jsonl",
+      "additionalProperties": false,
+      "required": [
+        "start"
+      ],
+      "properties": {
+        "start": {
+          "$ref": "#/definitions/env_snapshot"
+        },
+        "end": {
+          "$ref": "#/definitions/env_snapshot"
+        }
+      }
+    }
+  }
+}

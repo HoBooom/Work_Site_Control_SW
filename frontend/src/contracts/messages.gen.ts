@@ -90,10 +90,14 @@ export interface ArmPlan {
    * @maxItems 2
    */
   end_px?: [number, number];
+  /**
+   * 이 경로를 낸 모델(정책)의 버전. 서버가 작업 기록에 남긴다(ADR 0013). 모르면 뺀다
+   */
+  model_version?: string;
 }
 
 /**
- * innoworks/{site}/{cell}/arm/result. 서버→젯슨 팔, QoS 1, retained 금지. 사람이 끝난 용접을 확인했다. ok 합격, rework 재작업(같은 자리를 다시 찾아 경로를 보낸다).
+ * innoworks/{site}/{cell}/arm/result. 서버→젯슨 팔, QoS 1, retained 금지. 사람이 끝난 용접을 확인했다. ok 합격, fail 불합격(관리자가 현장에서 확인한다. 팔은 다시 하지 않는다). 기록용.
  */
 export interface ArmResult {
   v: 1;
@@ -106,7 +110,7 @@ export interface ArmResult {
    * 팔이 만든 경로 id. 같은 경로를 다시 보낼 때는 같은 id
    */
   plan_id?: string;
-  result: 'ok' | 'rework';
+  result: 'ok' | 'fail';
   operator?: string;
 }
 
@@ -210,9 +214,9 @@ export interface CmdConfirm {
    */
   task_id: string;
   /**
-   * ok 합격, rework 재작업(같은 자리를 다시 제안)
+   * ok 합격, fail 불합격(같은 자리를 다시 제안하지 않는다. 관리자의 현장 확인 대기로 쌓인다)
    */
-  result: 'ok' | 'rework';
+  result: 'ok' | 'fail';
 }
 
 /**
@@ -358,6 +362,264 @@ export interface CmdResume {
    * 운영자 id(로그인 전에는 브라우저마다 만든 값)
    */
   operator: string;
+}
+
+/**
+ * innoworks/{site}/env/{source}. 센서·현장 기기→서버, QoS 0, retained. 날씨·현장 상황·그 밖의 센서 값(ADR 0013). {source}는 보내는 곳 이름(소문자 kebab-case, 예: weather, site-sensor). 값의 종류는 정해 두지 않는다. 서버는 작업 기록(에피소드)에 남기기만 하고 웹은 구독하지 않는다.
+ */
+export interface EnvReading {
+  v: 1;
+  /**
+   * 잰 시각, epoch ms
+   */
+  ts: number;
+  /**
+   * 이 로봇에만 해당하는 값이면 그 로봇 id. 없으면 사이트 전체
+   */
+  cell?: string;
+  /**
+   * 이름 → 값. 이름은 소문자 snake_case이고 단위를 이름에 적는다(temp_c, wind_mps, illuminance_lux)
+   */
+  values: {
+    [k: string]: number | string | boolean;
+  };
+}
+
+/**
+ * 연구실 서버(lab/)의 작업 목록 한 줄(GET /api/episodes의 rows, ADR 0014). episode.json에서 목록·거르기에 쓰는 값만 뽑은 것이다. MQTT 메시지가 아니다.
+ */
+export interface EpisodeRow {
+  episode_id: string;
+  /**
+   * 날짜 폴더
+   */
+  day: string;
+  /**
+   * episodes 폴더 기준 경로({날짜}/{폴더}). 상세·파일 주소에 쓴다
+   */
+  dir: string;
+  site: string;
+  cell: string;
+  task_id: string;
+  surface?: string;
+  created_ts: number;
+  ended_ts?: number;
+  outcome: 'open' | 'ok' | 'fail' | 'rejected';
+  model_version?: string;
+  /**
+   * AI 원래 제안의 신뢰도
+   */
+  confidence: number;
+  /**
+   * 사람이 고친 경로로 승인했거나, 승인 전이면 수렴에 성공한 수정이 있다
+   */
+  edited: boolean;
+  /**
+   * 사람이 그린 횟수(실패 포함)
+   */
+  edits: number;
+  /**
+   * 실행 도중 멈춘 까닭
+   */
+  stops: string[];
+  /**
+   * 실행 중 남긴 프레임 수
+   */
+  run_frames: number;
+  /**
+   * fail일 때 관리자의 현장 확인
+   */
+  check_state?: 'pending' | 'done';
+  /**
+   * 원인 분류: vision 인식(선 위치가 틀림), tracking 로봇이 경로를 못 따라감, calibration 보정 오차, disturbance 외란(연기·아크·조명), workpiece 작업물, other 그 밖
+   */
+  cause?: 'vision' | 'tracking' | 'calibration' | 'disturbance' | 'workpiece' | 'other';
+  /**
+   * 확인(없으면 승인)한 작업자
+   */
+  operator?: string;
+}
+
+/**
+ * @minItems 2
+ */
+export type Path = [[number, number], [number, number], ...[number, number][]];
+/**
+ * 면 좌표 mm
+ *
+ * @minItems 2
+ */
+export type Path1 = [[number, number], [number, number], ...[number, number][]];
+/**
+ * 사람이 그린 선(원본 프레임 픽셀)
+ *
+ * @minItems 2
+ */
+export type Path2 = [[number, number], [number, number], ...[number, number][]];
+/**
+ * 수렴한 경로. 실패면 가장 가까이 붙인 것
+ *
+ * @minItems 2
+ */
+export type Path3 = [[number, number], [number, number], ...[number, number][]];
+
+/**
+ * 작업 하나의 기록 묶음 요약(episode.json, ADR 0013). MQTT 메시지가 아니라 파일이다: 서버가 data/episodes/{날짜}/{task_id}_{created_ts}/ 에 쓰고, 연구실(Spark)의 대시보드·분석·학습이 읽는다. 같은 폴더에 events.jsonl(사건), trace.jsonl(실행 중 진행률·관절), env.jsonl(작업 중 환경 값), frames/(영상)이 있다.
+ */
+export interface Episode {
+  v: 1;
+  /**
+   * {site}_{task_id}_{created_ts}. 폴더 이름은 {task_id}_{created_ts}
+   */
+  episode_id: string;
+  site: string;
+  /**
+   * 로봇 id
+   */
+  cell: string;
+  task_id: string;
+  /**
+   * 경로가 놓인 면(이동 로봇)
+   */
+  surface?: string;
+  /**
+   * 제안한 시각, epoch ms
+   */
+  created_ts: number;
+  /**
+   * 닫은 시각. open이면 없다
+   */
+  ended_ts?: number;
+  /**
+   * open 아직 닫지 않음(또는 서버가 도중에 꺼짐), ok 합격, fail 불합격, rejected 승인 전에 거부
+   */
+  outcome: 'open' | 'ok' | 'fail' | 'rejected';
+  /**
+   * 제안을 낸 모델(정책) 버전
+   */
+  model_version?: string;
+  /**
+   * 원본 프레임 [너비, 높이] 픽셀
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  frame_size: [number, number];
+  /**
+   * AI의 원래 제안(사람이 고치기 전)
+   */
+  proposal: {
+    path_px: Path;
+    path: Path1;
+    confidence: number;
+    /**
+     * 제안에 쓴 프레임 파일(이 폴더 기준)
+     */
+    frame?: string;
+  };
+  /**
+   * 사람이 그린 선과 수렴 결과, 시간순(실패한 것도 남긴다)
+   */
+  edits: {
+    ts: number;
+    /**
+     * 수렴 성공
+     */
+    ok: boolean;
+    drawn_px: Path2;
+    path_px?: Path3;
+    /**
+     * 수렴 점수 0~1
+     */
+    score: number;
+    /**
+     * 그릴 때 멈춘 프레임 파일
+     */
+    frame?: string;
+  }[];
+  /**
+   * 승인해서 로봇에 넘긴 경로
+   */
+  final?: {
+    ts: number;
+    path_px: Path;
+    path: Path;
+    confidence: number;
+    /**
+     * 사람이 고친 경로인가
+     */
+    edited: boolean;
+    operator?: string;
+  };
+  /**
+   * 실행 기록 요약. 자세한 것은 trace.jsonl
+   */
+  run?: {
+    started_ts: number;
+    /**
+     * 로봇이 끝났다고 알린 시각
+     */
+    ended_ts?: number;
+    /**
+     * frames/run-*.jpg 수
+     */
+    frames: number;
+    /**
+     * 도중에 멈춘 까닭(ESTOP, HEARTBEAT_LOST, ROBOT_FAULT …), 시간순
+     */
+    stops: string[];
+  };
+  /**
+   * 작업자의 확인
+   */
+  confirm?: {
+    ts: number;
+    result: 'ok' | 'fail';
+    operator?: string;
+  };
+  /**
+   * 승인 전 거부
+   */
+  reject?: {
+    ts: number;
+    reason?: string;
+    operator?: string;
+  };
+  /**
+   * fail일 때 관리자의 현장 확인
+   */
+  check?: {
+    state: 'pending' | 'done';
+    /**
+     * 확인을 적은 시각
+     */
+    ts?: number;
+    /**
+     * 확인한 사람
+     */
+    by?: string;
+    /**
+     * 원인 분류: vision 인식(선 위치가 틀림), tracking 로봇이 경로를 못 따라감, calibration 보정 오차, disturbance 외란(연기·아크·조명), workpiece 작업물, other 그 밖
+     */
+    cause?: 'vision' | 'tracking' | 'calibration' | 'disturbance' | 'workpiece' | 'other';
+    note?: string;
+  };
+  /**
+   * 환경 값(env 토픽). 작업 중 값은 env.jsonl
+   */
+  env: {
+    start: EnvSnapshot;
+    end?: EnvSnapshot;
+  };
+}
+/**
+ * source → 그때 마지막으로 받은 값
+ */
+export interface EnvSnapshot {
+  [k: string]: {
+    ts: number;
+    values: {};
+  };
 }
 
 /**

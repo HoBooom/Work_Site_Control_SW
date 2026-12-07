@@ -1,0 +1,12 @@
+{
+  "schema": "env",
+  "why": "로봇 하나에만 해당하는 센서 값",
+  "payload": {
+    "v": 1,
+    "ts": 1796040000000,
+    "cell": "spider-1",
+    "values": {
+      "illuminance_lux": 420
+    }
+  }
+}

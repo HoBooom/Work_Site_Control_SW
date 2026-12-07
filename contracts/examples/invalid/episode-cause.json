@@ -1,0 +1,141 @@
+{
+  "schema": "episode",
+  "why": "원인 분류는 정해진 값만",
+  "payload": {
+    "v": 1,
+    "episode_id": "ship-block_t-spider-1-0007_1796040000000",
+    "site": "ship-block",
+    "cell": "spider-1",
+    "task_id": "t-spider-1-0007",
+    "surface": "bottom-shell",
+    "created_ts": 1796040000000,
+    "ended_ts": 1796040031000,
+    "outcome": "fail",
+    "model_version": "mock-vision-1",
+    "frame_size": [
+      1000,
+      500
+    ],
+    "proposal": {
+      "path_px": [
+        [
+          100,
+          250
+        ],
+        [
+          500,
+          240
+        ],
+        [
+          900,
+          230
+        ]
+      ],
+      "path": [
+        [
+          1100.0,
+          1750.0
+        ],
+        [
+          1500.0,
+          1760.0
+        ],
+        [
+          1900.0,
+          1770.0
+        ]
+      ],
+      "confidence": 0.88,
+      "frame": "frames/proposal.png"
+    },
+    "edits": [
+      {
+        "ts": 1796040005000,
+        "ok": true,
+        "drawn_px": [
+          [
+            300,
+            252
+          ],
+          [
+            700,
+            240
+          ]
+        ],
+        "path_px": [
+          [
+            300,
+            245
+          ],
+          [
+            700,
+            235
+          ]
+        ],
+        "score": 0.93,
+        "frame": "frames/edit-1.png"
+      }
+    ],
+    "final": {
+      "ts": 1796040008000,
+      "path_px": [
+        [
+          300,
+          245
+        ],
+        [
+          700,
+          235
+        ]
+      ],
+      "path": [
+        [
+          1300.0,
+          1755.0
+        ],
+        [
+          1700.0,
+          1765.0
+        ]
+      ],
+      "confidence": 0.93,
+      "edited": true,
+      "operator": "op-7f3a"
+    },
+    "run": {
+      "started_ts": 1796040008000,
+      "ended_ts": 1796040018000,
+      "frames": 20,
+      "stops": []
+    },
+    "confirm": {
+      "ts": 1796040031000,
+      "result": "fail",
+      "operator": "op-7f3a"
+    },
+    "check": {
+      "state": "done",
+      "cause": "bad-luck"
+    },
+    "env": {
+      "start": {
+        "weather": {
+          "ts": 1796039999000,
+          "values": {
+            "temp_c": 4.5,
+            "wind_mps": 3.2
+          }
+        }
+      },
+      "end": {
+        "weather": {
+          "ts": 1796040029000,
+          "values": {
+            "temp_c": 4.4,
+            "wind_mps": 5.1
+          }
+        }
+      }
+    }
+  }
+}

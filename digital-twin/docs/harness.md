@@ -31,6 +31,7 @@ digital-twin/
 │  ├─ budget.json       L5 성능 예산
 │  ├─ playwright.config.ts
 │  ├─ e2e/              Playwright 테스트(L3 lab·scene·state·interaction·render·sites, L4 shots, L5 perf), shots.json(장면 목록)
+│  │                    admin.spec.ts는 연구자 대시보드(/admin, ADR 0014): 가짜 기록 + 연구실 서버(lab/) + 관제 서버. check.sh의 L3 "연구자 대시보드" 단계가 따로 돌린다(server/.venv, lab/.venv가 없으면 해당 없음)
 │  │                    sites.spec.ts는 site-config에 있는 모든 사이트를 이름을 적지 않고 같은 기준으로 검사한다(M4)
 │  ├─ golden/           승인된 기준 스크린샷
 │  └─ out/              실행 결과물(git 제외): logs/, shots/, test-results/, stats.json

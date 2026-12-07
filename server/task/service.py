@@ -17,11 +17,13 @@ from safety.scene import SceneWatch
 from snap.geometry import snap_to_polyline
 from snap.livewire import SnapParams, snap
 from storage.db import Storage
+from storage.episodes import Episodes
 
 from . import machine as m
 
 log = logging.getLogger("task")
 PROGRESS_EVERY_MS = 500
+EPISODE_FRAME_MS = 500  # 실행 중 기록(진행률·관절·프레임) 간격
 
 
 def now_ms() -> int:
@@ -40,6 +42,8 @@ class Runtime:
         propose_ms: int = 1500,
         heartbeat_timeout_ms: int = 3000,
         snap_params: SnapParams = SnapParams(),
+        fail_stop: int = m.FAIL_STOP,
+        episode_frame_ms: int = EPISODE_FRAME_MS,
     ):
         self.site = site
         self.camera, self.vision, self.robot, self.storage = camera, vision, robot, storage
@@ -50,7 +54,17 @@ class Runtime:
         for cell in camera.cells():
             cal = camera.calibration(cell)
             self.units[cell] = m.Unit(cell=cell, surface=cal.get("surface"), frame_size=camera.latest(cell).size, H=cal["H"])
-            self.units[cell].live_overlay = not self._on_robot(cell)
+            u = self.units[cell]
+            u.live_overlay = not self._on_robot(cell)
+            u.fail_stop = fail_stop
+            # 저장소에서 이어 간다: 작업·프레임 번호(앞 기록을 덮지 않게), 현장 확인을 기다리는 불합격 수
+            u.task_seq, u.frame_seq = storage.last_seqs(cell)
+            u.checks_pending = storage.pending_checks(cell)
+        self.episodes = Episodes(storage.root, site)  # 작업마다의 기록 묶음(ADR 0013)
+        self.episode_frame_ms = episode_frame_ms
+        self.model: dict[str, str | None] = {}  # 로봇 → 지금 작업의 제안을 낸 모델 버전
+        self.env_latest: dict[str, dict] = {}  # source → 마지막으로 받은 환경 값
+        self._last_trace = {c: 0 for c in self.units}
         self.frames = FrameStore()
         self.prob: dict[str, object] = {}  # frame_id → 확률 맵(수렴에 쓴다)
         self.heartbeat = HeartbeatWatch(heartbeat_timeout_ms)
@@ -97,8 +111,6 @@ class Runtime:
                 await self._freeze(cell, eff[1])
             elif kind == "snap":
                 await self._snap(cell, eff[1], eff[2])
-            elif kind == "propose":
-                await self.propose(cell)
             elif kind == "record":
                 self._record(cell, eff[1], eff[2])
             elif kind == "reject":
@@ -117,11 +129,56 @@ class Runtime:
         try:
             self.storage.event(ts, self.site, cell, task_id, kind, detail)
             if task_id:
-                state = u.state if u.task_id == task_id else "idle"
+                mine = u.task_id == task_id
+                state = u.state if mine else "idle"
                 result = detail.get("result") if kind == "confirmed" else None
-                self.storage.upsert_task(ts, self.site, cell, task_id, state, u.surface, u.proposal if u.task_id == task_id else None, result)
+                self.storage.upsert_task(ts, self.site, cell, task_id, state, u.surface, u.proposal if mine else None, result, self.model.get(cell) if mine else None, self.episodes.rel(task_id))
         except Exception:  # noqa: BLE001  저장이 실패해도 작업은 멈추지 않는다
             log.exception("저장 실패")
+        if task_id:
+            self._safe(self._episode, cell, task_id, ts, kind, detail)
+
+    @staticmethod
+    def _safe(f, *a, **kw) -> None:
+        """기록 묶음 쓰기: 실패해도 작업은 멈추지 않는다"""
+        try:
+            f(*a, **kw)
+        except Exception:  # noqa: BLE001
+            log.exception("작업 기록(에피소드) 실패")
+
+    def _episode(self, cell: str, task_id: str, ts: int, kind: str, detail: dict) -> None:
+        ep, u = self.episodes, self.units[cell]
+        ep.event(task_id, ts, kind, detail)
+        if kind == "approved":
+            ep.approved(task_id, ts, u.proposal, detail.get("operator"))
+            self._last_trace[cell] = 0  # 실행 첫 순간부터 남긴다
+        elif kind == "completed":
+            ep.run_done(task_id, ts, self._live_frame(cell))
+        elif kind == "confirmed":
+            ep.close(task_id, ts, detail.get("result") or "ok", operator=detail.get("operator"), env=self._env_for(cell))
+        elif kind == "rejected_plan":
+            ep.close(task_id, ts, "rejected", operator=detail.get("operator"), reason=detail.get("reason"), env=self._env_for(cell))
+
+    def _live_frame(self, cell: str) -> tuple[bytes, str] | None:
+        """지금 영상 한 장(실행 기록용). 바뀌지 않는 영상(Mock)은 제안 프레임과 같으므로 남기지 않는다"""
+        if self.camera_static(cell):
+            return None
+        f = getattr(self.camera, "stream_frame", None)
+        if f:
+            return f(cell)
+        frame = self.camera.latest(cell)
+        return frame.encoded, frame.mime
+
+    def _env_for(self, cell: str) -> dict:
+        return {src: {"ts": e["ts"], "values": e["values"]} for src, e in self.env_latest.items() if e.get("cell") in (None, cell)}
+
+    def _trace(self, cell: str, u: m.Unit, now: int) -> None:
+        row = {"progress": round(u.progress, 4), "robot": self.robot.get_state(cell)}
+        extra = getattr(self.robot, "trace", None)  # 젯슨 팔: 팔이 알린 단계
+        more = extra(cell) if extra else None
+        if more:
+            row["arm"] = more
+        self.episodes.trace(u.task_id, now, row, self._live_frame(cell))
 
     async def _freeze(self, cell: str, frame_id: str) -> None:
         frame = self.camera.latest(cell)
@@ -142,7 +199,11 @@ class Runtime:
             ok, path, mean = snap_to_polyline((u.edit_from or u.proposal).path_px, drawn)
             score = max(0.0, 1 - mean / 40)
         log.info("%s 수렴 %s (점수 %.2f)", cell, "성공" if ok else "실패", score)
-        await self._apply(cell, m.apply_snap(u, frame_id, ok, path, score))
+        task_id = u.task_id
+        r = m.apply_snap(u, frame_id, ok, path, score)
+        if r.accepted and task_id:  # 사람이 그린 선과 수렴 결과를 같이 남긴다(실패한 것도)
+            self._safe(self.episodes.edit, task_id, now_ms(), ok, drawn, path, score, self.frame(frame_id))
+        await self._apply(cell, r)
 
     # 비전 제안
     async def propose(self, cell: str) -> None:
@@ -169,6 +230,11 @@ class Runtime:
                 self.frames.put(u.frame_id, frame)
                 self.prob[u.frame_id] = vr.prob
                 self.storage.save_frame(u.frame_id, frame.encoded, frame.mime)
+                self.model[cell] = vr.model
+                self._safe(
+                    self.episodes.open, cell=cell, task_id=u.task_id, ts=now_ms(), surface=u.surface, model=vr.model, frame_size=u.frame_size,
+                    proposal=u.proposal, frame=(frame.encoded, frame.mime), env=self._env_for(cell),
+                )
                 await self._apply(cell, r)
         finally:
             self._busy.discard(cell)
@@ -214,6 +280,39 @@ class Runtime:
         if f and cell in self.units:
             f(cell, name, payload)
 
+    def env_message(self, source: str, payload: dict) -> None:
+        """환경 값(env/{source}): 마지막 값을 들고, 열려 있는 작업 기록에 남긴다. 계약 검사는 앞에서 했다"""
+        entry = {"ts": payload["ts"], "values": payload["values"]}
+        if payload.get("cell"):
+            entry["cell"] = payload["cell"]
+        self.env_latest[source] = entry
+        self._safe(self.episodes.env, now_ms(), source, payload)
+
+    def episode_id(self, row: dict) -> str | None:
+        """작업 행의 기록 묶음 id(episode.json의 episode_id와 같다). 기록을 남기지 않았으면 None"""
+        rel = row.get("episode")
+        return f"{self.site}_{rel.rsplit('/', 1)[-1]}" if rel else None
+
+    def check_done(self, task_id: str, by: str, cause: str | None = None, note: str | None = None) -> dict | None:
+        """관리자가 불합격 작업의 현장 확인을 적었다. 그 작업 행을 돌려준다(없으면 None). 이미 적었으면 바꾸지 않는다"""
+        rows = self.storage.tasks(limit=1, task_id=task_id)
+        if not rows:
+            return None
+        row = rows[0]
+        if row["check_state"] != "pending":
+            return row
+        ts = now_ms()
+        detail = {"state": "done", "ts": ts, "by": by, **({"cause": cause} if cause else {}), **({"note": note} if note else {})}
+        if not self.storage.set_check(task_id, detail):
+            return self.storage.tasks(limit=1, task_id=task_id)[0]
+        self.storage.event(ts, self.site, row["cell"], task_id, "checked", detail)
+        self._safe(self.episodes.checked, row["episode"], detail)
+        u = self.units.get(row["cell"])
+        if u:
+            self._send(row["cell"], m.check_done(u).out)
+        log.info("%s 현장 확인 끝: %s (%s)", row["cell"], task_id, by)
+        return self.storage.tasks(limit=1, task_id=task_id)[0]
+
     def operator_heartbeat(self, client: str, payload: dict) -> None:
         if payload.get("site") == self.site:
             self.heartbeat.beat(client, now_ms())
@@ -238,6 +337,9 @@ class Runtime:
                     await self._apply(cell, m.pause(u, "ROBOT_FAULT", f"로봇이 멈췄다: {why}"))
                     continue
                 sub, finished = self.robot.progress(cell)
+                if now - self._last_trace[cell] >= self.episode_frame_ms:
+                    self._last_trace[cell] = now
+                    self._safe(self._trace, cell, u, now)
                 if finished or now - self._last_progress[cell] >= PROGRESS_EVERY_MS:
                     self._last_progress[cell] = now
                     await self._apply(cell, m.progress(u, sub, finished))

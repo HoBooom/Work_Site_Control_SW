@@ -2,6 +2,7 @@
 
   python -m app [--site ship-block] [--broker mqtt://localhost:1883] [--http 8090] [--mock vision,robot,camera]
                 [--propose-ms 1500] [--run-ms 8000] [--heartbeat-timeout-ms 3000] [--data ../data] [--fixed-metrics]
+                [--fail-stop 3] [--episode-frame-ms 500]
 
 준비가 끝나면 표준 출력에 `READY http=<포트>` 한 줄을 쓴다(검사·실행 스크립트가 기다린다).
 SIGTERM·SIGINT: 정상 종료(status=offline을 보내고 끊는다). 강제 종료되면 브로커가 유언(offline)을 보낸다.
@@ -40,6 +41,8 @@ def parse(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--run-ms", type=int, default=8000, help="Mock 로봇 용접 시간")
     p.add_argument("--heartbeat-timeout-ms", type=int, default=3000)
     p.add_argument("--data", default=str(DATA), help="저장 위치. 'none'이면 메모리만")
+    p.add_argument("--fail-stop", type=int, default=3, help="불합격이 이만큼 이어지면 그 로봇을 멈춘다. 0이면 멈추지 않는다")
+    p.add_argument("--episode-frame-ms", type=int, default=500, help="실행 중 작업 기록(진행률·관절·프레임) 간격")
     p.add_argument("--fixed-metrics", action="store_true", help="Mock 비전 메트릭을 고정값으로(기준 화면)")
     p.add_argument("--log", default="info")
     return p.parse_args(argv)
@@ -77,7 +80,10 @@ def build(args: argparse.Namespace) -> Runtime:
         camera = ArmCamera(camera, robot.link)
         vision = ArmVision(vision, robot.link)
     storage = Storage(None if args.data == "none" else Path(args.data))
-    return Runtime(args.site, camera, vision, robot, storage, propose_ms=args.propose_ms, heartbeat_timeout_ms=args.heartbeat_timeout_ms)
+    return Runtime(
+        args.site, camera, vision, robot, storage,
+        propose_ms=args.propose_ms, heartbeat_timeout_ms=args.heartbeat_timeout_ms, fail_stop=args.fail_stop, episode_frame_ms=args.episode_frame_ms,
+    )
 
 
 async def main(argv: list[str]) -> None:
@@ -111,6 +117,12 @@ async def main(argv: list[str]) -> None:
                 rt.arm_message(what["cell"], what["name"], payload)
             else:
                 log.warning("젯슨 팔 메시지가 계약에 맞지 않다: %s %s", what["name"], contracts.errors(spec.schema, payload)[:3])
+            return
+        if what["kind"] == "env":
+            if contracts.valid(spec.schema, payload):
+                rt.env_message(what["source"], payload)
+            else:
+                log.warning("환경 값이 계약에 맞지 않다: %s %s", what["source"], contracts.errors(spec.schema, payload)[:3])
             return
         if what["kind"] == "heartbeat":
             if contracts.valid(spec.schema, payload):

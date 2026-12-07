@@ -99,11 +99,12 @@ platform/
 │  ├─ fixtures/     시나리오 녹화본(JSONL)과 생성기
 │  └─ harness/      check.sh, shot.sh, Playwright 검사(e2e/), 기준 이미지(golden/)
 ├─ server/          관제 서버(Python): app, bus, task, camera, snap, safety, storage, metrics, adapters, mock
-├─ frontend/        관제 웹앱(React): app, bus, store, scene, panel, alarms, metrics, lab
+├─ frontend/        관제 웹앱(React): app, bus, store, scene, panel, alarms, metrics, lab, admin(연구자 대시보드)
+├─ lab/             연구실 서버(Python, Spark): 작업 기록 색인·HTTP, 가짜 기록 생성기, 가져오기 스크립트(ADR 0014)
 ├─ sim/             가상 학습 환경(Python, MuJoCo): 우리 팔 모델, 용접 장면, 닿는 범위(ADR 0012)
 ├─ infra/           dev.sh(실행), broker.mjs(개발 브로커), mosquitto.conf(엣지 브로커)
 ├─ tools/           Node Mock 서버, 녹화본 재생기, 검사용 서버 실행기
-├─ tests/server/    서버 단위 검사(pytest)
+├─ tests/           server/ 서버 단위 검사, lab/ 연구실 서버 단위 검사(pytest)
 ├─ data/            작업 기록(git 제외)
 └─ docs/            overview · usage · architecture(이 문서), adr/
 ```
@@ -129,6 +130,7 @@ platform/
 | `{site}/{cell}/cmd/{이름}` | 웹→서버 | 1 | | `edit_start`, `edit_cancel`, `drag`, `approve`, `confirm`, `estop`, `resume` |
 | `{site}/cmd/{estop\|resume}` | 웹→서버 | 1 | | 사이트 전체 정지·재개 |
 | `operator/{client_id}/heartbeat` | 웹→서버 | 0 | | 1초마다 |
+| `{site}/env/{source}` | 센서→서버 | 0 | ✓ | 날씨·현장 센서 값(이름 → 값). 서버가 작업 기록에 남긴다. 웹은 구독하지 않는다(ADR 0013) |
 
 규칙: "지금 값"이 중요한 것(상태·제안·연결)은 retained, 명령·이벤트는 retained 금지. 명령은 요청일 뿐이고 결과는 항상 `task/state`나 `alarm`으로 돌아온다. 모든 명령에는 웹이 만든 `cmd_id`가 있어 거부 알람과 짝을 맞춘다.
 
@@ -169,7 +171,9 @@ stateDiagram-v2
     proposed --> running: approve
     running --> completed: 로봇 완료
     completed --> idle: confirm ok
-    completed --> proposed: confirm rework (같은 자리 새 작업)
+    completed --> idle: confirm fail (현장 확인 대기 WELD_FAILED)
+    completed --> paused: confirm fail 연속 3건 (FAIL_STREAK)
+    paused --> idle: resume (FAIL_STREAK)
     running --> paused: heartbeat 끊김 / 장면 변화
     paused --> proposed: resume (남은 경로)
     estopped --> proposed: resume (하던 작업 있음)
@@ -217,9 +221,9 @@ sequenceDiagram
       S->>B: task/progress, robot/state
     end
     S->>B: task/state=completed
-    W->>B: cmd/confirm {result: ok | rework}
-    S->>S: 저장(tasks, events)
-    S->>B: task/state=idle (rework면 같은 자리 다시 제안)
+    W->>B: cmd/confirm {result: ok | fail}
+    S->>S: 저장(tasks, events, 작업 기록 묶음 data/episodes/)
+    S->>B: task/state=idle (fail이면 확인 대기 알람, 연속 3건이면 paused)
 ```
 
 ### 6.2 수정: 그리기 → 수렴
@@ -377,6 +381,26 @@ flowchart LR
 
 **상세**: [digital-twin/docs/README.md](../digital-twin/docs/README.md) · [spec.md](../digital-twin/docs/spec.md) · [harness.md](../digital-twin/docs/harness.md)
 
+### 7.4 연구실 서버 (`lab/`)
+
+Python · FastAPI. 연구실(DGX Spark)에서 돈다. MQTT도 로봇도 모르고, 현장에서 가져온 작업 기록 폴더만 읽는다(ADR 0014).
+
+```mermaid
+flowchart LR
+    MIC[("MIC<br/>data/episodes/")] -->|"lab/pull-episodes.sh<br/>(Spark가 가져감, 한 방향)"| EP[("Spark<br/>episodes/")]
+    EP --> IDX["lab/app/index<br/>색인(메모리) · 계약 검사"]
+    IDX --> API["lab/app/http 8091<br/>목록 · 한 건 · 프레임 (읽기만)"]
+    API --> ADM["대시보드 /admin<br/>frontend/src/admin"]
+    ADM -->|"관리자 확인<br/>POST /api/tasks/{task_id}/check"| SRV["현장 서버 8090"]
+    SRV --> MIC
+```
+
+- 원본은 MIC 한쪽이다. 연구실 서버는 폴더를 고치지 않고, 관리자 확인은 현장 서버가 받아 `episode.json`에 적는다. 그 변경은 다음 가져오기 때 Spark로 온다.
+- 맥 개발에서는 MIC·Spark가 같은 기기라 같은 `data/episodes/`를 바로 읽는다. 관제에서 돌린 작업이 `/admin`에 곧 보인다.
+- 화면은 장면(AI 제안 / 수정 / 실행 / 완료)마다 프레임 위에 AI 제안, 사람이 그린 선, 승인한 경로를 겹쳐 보인다. 계산 규칙은 `frontend/src/admin/logic.ts`.
+
+**상세**: [lab/docs/README.md](../lab/docs/README.md)
+
 ## 8. 검증 하네스
 
 `digital-twin/harness/check.sh` 하나로 돈다. 서버·브로커·로봇 없이 돈다(검사가 빈 포트에 브로커와 서버를 스스로 띄운다).
@@ -385,8 +409,8 @@ flowchart LR
 | --- | --- | --- |
 | L0 정적 | 타입, lint, 생성 타입·녹화본이 최신인지, 예시·site-config·녹화본이 계약을 지키는지 | tsc, eslint, ajv |
 | L1 에셋 | USD 규칙, GLB 예산, 빌드 결과가 USD와 같은지 | usd-core |
-| L2 단위 | 좌표·보간·버튼 표, Node Mock 상태 머신, 서버 상태 머신·수렴·저장 | Vitest, node --test, pytest |
-| L3 시나리오 | 트윈 장면 상태, 관제 흐름 UI-01~10. 관제 흐름은 **Node Mock과 파이썬 서버 둘 다**로 돈다 | Playwright + `window.__twin`·`__app` |
+| L2 단위 | 좌표·보간·버튼 표, Node Mock 상태 머신, 서버 상태 머신·수렴·저장, 연구실 서버 색인·거르기 | Vitest, node --test, pytest |
+| L3 시나리오 | 트윈 장면 상태, 관제 흐름 UI-01~10. 관제 흐름은 **Node Mock과 파이썬 서버 둘 다**로 돈다. 연구자 대시보드(목록·한 건·관리자 확인, 가짜 기록 + 연구실 서버 + 관제 서버) | Playwright + `window.__twin`·`__app` |
 | L4 스크린샷 | 승인된 기준 이미지와 비교(픽셀 0.5% 허용) | Playwright |
 | L5 성능 | fps, 드로우 콜, 삼각형, 로딩 시간 예산(`budget.json`) | Playwright |
 | H 사람 | 태블릿 터치, 3D 품질 | 사람 |
@@ -437,6 +461,7 @@ flowchart LR
 | 1883 | 브로커 TCP | 서버, 도구 |
 | 9001 | 브로커 WebSocket | 브라우저 |
 | 8090 | 서버 HTTP | 영상, 프레임, API |
+| 8091 | 연구실 서버 HTTP(`lab/`) | 연구자 대시보드 `/admin`(개발은 Vite가 `/lab-api`를 넘김) |
 | 5173 | Vite 개발 서버 | 브라우저(개발) |
 
 ## 11. 설계 결정 기록(ADR)
@@ -454,6 +479,8 @@ flowchart LR
 | [0011](adr/0011-젯슨-팔-제어와-MQTT-승인-연동.md) | 팔 제어는 젯슨, 서버는 MQTT `arm/*`로 승인·확인만. `cmd/reject` | 같은 팔·카메라를 둘이 잡으면 부딪힌다. 0009·0010의 서버 쪽 팔 제어를 대체 |
 | [0010](adr/0010-팔-카메라-영상과-선-인식-제안.md) | 팔 카메라 영상과 팀원 선 인식을 그 로봇의 영상·제안 경로로 | 카메라 하나를 미리보기와 `follow5.py`가 번갈아 잡는다. `task/proposal.live_overlay` |
 | [0012](adr/0012-가상-학습-환경과-우리-팔-모델.md) | 가상 학습 환경 `sim/`, 팔은 공식 SO-101 모델 + 우리 끝단 | 출력한 부품이 공식과 같다. 맥 MuJoCo → Spark Isaac Sim → MIC 순서로 간다 |
+| [0013](adr/0013-판정-ok-fail과-작업-기록-묶음.md) | 판정은 ok·fail, 작업마다 기록 묶음(에피소드), 환경 값 토픽, 모델 버전 기록 | 현장은 한 번 누르기만, 분석·학습은 연구실(Spark)에서. 실패를 다시 볼 자료가 남아야 모델을 고친다 |
+| [0014](adr/0014-연구실-서버와-연구자-대시보드.md) | 새 구획 `lab/`(읽기 전용 연구실 서버), 대시보드 `/admin`, 관리자 확인은 현장 서버에, 원인 분류는 정해진 값 | Spark에서 로봇·브로커 코드를 띄우지 않는다. 원본은 MIC 한쪽, 복사는 한 방향 |
 
 ## 12. 알려진 한계와 열린 문제
 
@@ -463,7 +490,8 @@ flowchart LR
 | 카메라 캘리브레이션 | Mock 그림의 대응점 4쌍 | `server/calib/{site}.json` 형식과 절차 문서 |
 | 엣지 실행 | `infra/edge.sh`·`./init.sh edge` 작성, 맥에서 가짜 팔로만 확인 | Jetson(MIC-711D)에서 mosquitto와 함께 실행 확인 |
 | 트윈 로봇 모델 | 실제 팔은 SO-101인데 트윈은 4족 로봇이 대역 | SO-101 모델과 책상 사이트 |
-| 인증·보안 | 현장 LAN 안 익명 접속, 운영자 로그인 없음(브라우저마다 id) | 사용자·ACL·TLS |
+| 인증·보안 | 현장 LAN 안 익명 접속, 운영자 로그인 없음(브라우저마다 id). 관리자 확인(`POST …/check`)도 권한 확인이 없다 | 사용자·ACL·TLS. 관리자 구분은 모델 배포 단계(4단계)에서 |
+| 연구실 쪽 | 대시보드(2단계)까지. 색인은 메모리, MIC → Spark 가져오기는 손으로 돌린다 | 일일 분석, 모델 버전·롤백, 학습 버튼, 가져오기 자동 실행, MIC 오래된 기록 지우기 |
 | 로봇 쪽 안전 | 서버 정지 명령 + 유언 | 서버가 죽었을 때 로봇 제어기의 통신 감시(팀원 확인), 하드웨어 E-stop은 별도 |
 | 곡면 | 면 계약이 평면 | 곡면 외판이 필요하면 면 계약 확장 |
 | 이동 경로 표시 | 로봇 자세만 보인다 | 이동 계획 메시지(계약 없음) |

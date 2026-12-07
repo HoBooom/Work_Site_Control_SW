@@ -18,6 +18,7 @@
 | 서버 | `server/` | `server/docs/README.md` | 작업 상태 머신, 카메라, 경로 수렴, 안전, 저장, 어댑터, Mock |
 | 프론트 | `frontend/` | `frontend/docs/README.md` | 3D 씬, 사이드 패널, 알람, 수정 모드, 메트릭 |
 | 가상 학습 환경 | `sim/` | `sim/docs/README.md` | 우리 팔(SO-101 + 레이저·카메라 끝단) MuJoCo 모델, 용접 장면과 이음선 정답, 닿는 범위. 관제와 따로 돈다(ADR 0012) |
+| 연구실 서버 | `lab/` | `lab/docs/README.md` | 현장에서 가져온 작업 기록(에피소드)을 읽어 연구자 대시보드 `/admin`에 낸다. 읽기 전용, Spark에서 돈다(ADR 0014) |
 | 인프라·도구 | `infra/`, `tools/` | (각 폴더 README) | 브로커 설정, 실행 스크립트, 시나리오 재생기 |
 | 결정 기록 | `docs/adr/` | `NNNN-제목.md` | 왜 그렇게 설계했는지 한 장씩 |
 
@@ -27,12 +28,13 @@
 contracts/      docs/ topics.md, schemas/*.json  → frontend 타입과 server 모델을 여기서 생성
 digital-twin/   docs/ assets/ sites/ pipeline/ site-config/ fixtures/ harness/
 server/         docs/ app/ bus/ task/ camera/ snap/ safety/ storage/ metrics/ adapters/ mock/
-frontend/       docs/ src/(app/ bus/ store/ scene/ lab/ panel/ alarms/ metrics/ shared/)
+frontend/       docs/ src/(app/ bus/ store/ scene/ lab/ panel/ alarms/ metrics/ admin/)
+lab/            docs/ app/(색인·HTTP) make_fake.py pull-episodes.sh
 sim/            docs/ arm/ model/(생성물) vendor/(받아 오는 공식 모델, git 제외)
 infra/          mosquitto.conf, 실행 스크립트
 tools/          시나리오 재생기, 토픽 모니터
 data/           task별 저장물 (git 제외)
-tests/          상태 머신, 경로 수렴, 스키마 검증
+tests/          server/(상태 머신, 경로 수렴, 작업 기록) lab/(색인·거르기·HTTP)
 docs/           adr/ (구획을 넘는 설계 결정만)
 ```
 
@@ -62,7 +64,13 @@ LAN=1 npm run dev                             # 같은 네트워크의 태블릿
 npm run play -- <픽스처> [--speed 2]           # 픽스처 한 번 재생(브로커가 떠 있어야 한다)
 npm run dev -w frontend                       # 프론트만(픽스처 트윈 랩)
 npm run server -- --site ship-block           # 서버만(옵션 server/docs/mock.md)
+npm run mock:env                              # 환경 값 Mock(날씨·현장 센서 → env/{source}). npm run dev가 함께 띄운다
 npm run test:server                           # 서버 단위 검사(pytest)
+uv sync --project lab                         # 연구실 서버 가상환경(lab/.venv) 한 번. ./init.sh가 함께 한다
+LAB=fake npm run dev                          # 연구자 대시보드(/admin)를 가짜 기록(data/fake/episodes)으로. LAB=0이면 연구실 서버를 띄우지 않는다
+npm run lab -- --episodes ../data/episodes    # 연구실 서버만(8091, 옵션 lab/docs/README.md). npm run lab:fake는 가짜 기록으로
+npm run test:lab                              # 연구실 서버 단위 검사(pytest)
+lab/pull-episodes.sh 사용자@MIC주소            # Spark에서: MIC의 작업 기록을 가져온다(지우지 않는다)
 uv run --project sim python sim/make_model.py # 가상 팔·용접 장면 생성(먼저 sim/fetch_so101.py 한 번. 명령은 sim/docs/README.md)
 digital-twin/harness/check.sh                 # 트윈·관제·서버 검사 L0~L4 (/twin-check)
 digital-twin/harness/shot.sh "<랩 주소 인자>"   # 장면 한 장 (/twin-shot)
@@ -70,6 +78,8 @@ digital-twin/harness/shot.sh "<랩 주소 인자>"   # 장면 한 장 (/twin-sho
 
 프론트(서버 전): 기능명세 `frontend/docs/spec.md`, F0~F3 완료(ADR 0005, 화면 디자인 ADR 0006). F4는 메트릭·태블릿 기준 화면까지, 태블릿 사람 확인이 남았다.
 
-화면: 관제 `http://localhost:5173/`(기본 사이트 ship-block, 브로커·Mock 서버. 디자인 시안 Welding Control v3 + `frontend/DESIGN.md`, ADR 0006), 트윈 랩 `/lab`(픽스처) 또는 `/lab?site=ship-block&source=mqtt`(브로커), 로봇 랩 `/lab/robot`.
+화면: 연구자 대시보드 `http://localhost:5173/admin`(연구실 서버 `lab/`, ADR 0014), 관제 `http://localhost:5173/`(기본 사이트 ship-block, 브로커·Mock 서버. 디자인 시안 Welding Control v3 + `frontend/DESIGN.md`, ADR 0006), 트윈 랩 `/lab`(픽스처) 또는 `/lab?site=ship-block&source=mqtt`(브로커), 로봇 랩 `/lab/robot`.
 
 서버(ADR 0007): Python FastAPI, Mock 어댑터(vision·robot·camera)로 끝까지 동작하고 관제 L3를 Node Mock 서버와 같이 통과한다. 팔 로봇(팀원 5축 팔, github.com/nth0709/Adventech-Aiot `follow5.py`)은 젯슨이 제어하고, 서버는 MQTT `arm/*`로 경로 승인·거부·진행·완료 확인만 한다(ADR 0011, 젯슨 쪽 예시 `tools/arm-bridge`). 실제 팔로 승인 → 실행 확인이 남았다.
+
+현장 데이터 → 모델 개선(ADR 0013): 판정은 `ok`·`fail`(재작업 없음, 불합격은 관리자 현장 확인 대기, 연속 3건이면 그 로봇 일시정지). 작업마다 기록 묶음을 `data/episodes/`에 남긴다(형식 `contracts/schemas/episode.schema.json`, 구성 `server/docs/storage.md`). 분석·대시보드·학습은 연구실(DGX Spark)에서 한다. 2단계 연구자 대시보드 완료(ADR 0014): 연구실 서버 `lab/`가 기록 폴더를 읽고, `/admin`에서 성공·false·확인 대기·그 밖의 신호로 나눠 보고, 한 건을 다시 보고, 불합격 건의 관리자 확인(원인 6종 + 메모)을 현장 서버에 적는다. 남은 단계: 일일 분석, 모델 버전·롤백, 학습 버튼. 대시보드 화면의 L4 기준 이미지는 아직 없다(사람 승인 뒤 추가).

@@ -69,12 +69,12 @@ done / failed → searching
 
 | 토픽(`innoworks/{site}/{cell}/…`) | 방향 | 꼭 지킬 것 |
 | --- | --- | --- |
-| `arm/plan` | 팔→서버 | 결정 전까지 **같은 plan_id**로 2초마다. 경로는 원본 프레임 픽셀, 시작 → 끝 |
+| `arm/plan` | 팔→서버 | 결정 전까지 **같은 plan_id**로 2초마다. 경로는 원본 프레임 픽셀, 시작 → 끝. `model_version`(선택)에 경로를 낸 모델 버전을 적으면 서버가 작업 기록에 남긴다(브리지는 `--model-version`, 기본 `rule-line-1`) |
 | `arm/frame` | 팔→서버 | JPEG 바이트. 5초 넘게 없으면 화면에 경고 |
 | `arm/status` | 팔→서버 | 0.5초마다. 승인받으면 8초 안에 `running` + 받은 `task_id`. 끝나면 `done`·`failed`(message에 까닭) |
 | `arm/decision` | 서버→팔 | `approve`가 true면 받은 `path_px`로 용접(사람이 고쳤을 수 있다), false면 움직이지 않는다 |
 | `arm/stop` | 서버→팔 | 바로 멈추고 `stopped` |
-| `arm/result` | 서버→팔 | 사람의 확인(`ok`·`rework`). 기록용 |
+| `arm/result` | 서버→팔 | 사람의 확인(`ok`·`fail`). 기록용. `fail`이어도 다시 하지 않는다(관리자가 현장에서 확인한다, ADR 0013) |
 
 ## 파일
 

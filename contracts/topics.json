@@ -196,5 +196,15 @@
       "qos": 1,
       "retained": false
     }
+  ],
+  "site_note": "사이트 토픽 {prefix}/{site}/{suffix}(ADR 0013). {source}는 값을 보내는 곳 이름(소문자 kebab-case). 웹은 구독하지 않는다",
+  "site_topics": [
+    {
+      "suffix": "env/{source}",
+      "schema": "env",
+      "dir": "sensor->server",
+      "qos": 0,
+      "retained": true
+    }
   ]
 }

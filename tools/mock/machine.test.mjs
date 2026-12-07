@@ -70,16 +70,42 @@ describe('작업 상태 머신 @L2', () => {
     assert.deepEqual([u.state, u.taskId], ['idle', null]);
   });
 
-  it('확인(재작업)은 같은 자리를 새 작업으로 다시 제안한다', () => {
-    const u = proposed();
-    const first = u.taskId;
-    command(u, 'approve', { ...op, task_id: u.taskId }, 0);
-    tick(u, RUN_MS);
-    const r = command(u, 'confirm', { ...op, task_id: u.taskId, result: 'rework' }, RUN_MS);
+  const weld = (u, result, now = 0) => {
+    if (u.state === 'idle') propose(u, now);
+    command(u, 'approve', { ...op, task_id: u.taskId }, now);
+    tick(u, now + RUN_MS);
+    const r = command(u, 'confirm', { ...op, task_id: u.taskId, result }, now + RUN_MS);
     assertContract(r.out);
-    assert.equal(u.state, 'proposed');
-    assert.notEqual(u.taskId, first);
-    assert.deepEqual(u.proposal.path_px, frame.seam_px);
+    return r;
+  };
+  const alarms = (out, code) => out.filter((m) => m.suffix === 'alarm' && m.payload.code === code).map((m) => m.payload);
+
+  it('확인(불합격)은 같은 자리를 다시 제안하지 않고 현장 확인 대기 알람을 띄운다', () => {
+    const u = proposed();
+    const r = weld(u, 'fail');
+    assert.deepEqual([u.state, u.taskId], ['idle', null]);
+    assert.equal(r.out.some((m) => m.suffix === 'task/proposal'), false);
+    const a = alarms(r.out, 'WELD_FAILED');
+    assert.equal(a.length, 1);
+    assert.deepEqual([a[0].alarm_id, a[0].active], ['spider-1-check', true]);
+    assert.match(a[0].message, /1건/);
+    weld(u, 'ok', 100000);
+    assert.equal(u.failStreak, 0, '합격하면 연속 수는 0');
+  });
+
+  it('불합격이 3건 이어지면 로봇을 멈추고, 재개하면 풀린다', () => {
+    const u = proposed();
+    let r;
+    for (let i = 0; i < 3; i++) r = weld(u, 'fail', i * 100000);
+    assert.deepEqual([u.state, u.taskId], ['paused', null]);
+    assert.deepEqual(states(r.out), ['paused']);
+    assert.equal(alarms(r.out, 'FAIL_STREAK')[0].active, true);
+    assert.deepEqual(propose(u, 0), [], '멈춘 동안에는 제안하지 않는다');
+    r = command(u, 'resume', { ...op }, 0);
+    assertContract(r.out);
+    assert.equal(u.state, 'idle');
+    assert.equal(u.failStreak, 0);
+    assert.deepEqual(alarms(r.out, 'FAIL_STREAK').map((x) => [x.alarm_id, x.active]), [['spider-1-fail-streak', false]]);
   });
 
   it('수정: 프레임을 멈추고, 그린 선을 수렴시켜 다시 제안한다. 실패하면 수정 중 그대로', () => {

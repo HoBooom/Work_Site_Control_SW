@@ -11,9 +11,10 @@ const python = fileURLToPath(new URL('../server/.venv/bin/python', import.meta.u
 
 /** @param {import('./mock-server.mjs').MockServerOptions} [opts] */
 export async function startServer(opts = {}) {
-  const { site = 'ship-block', url = 'mqtt://localhost:1883', httpPort = 8090, proposeMs = 1500, runMs, heartbeatTimeoutMs = 3000, fixedMetrics = false, log = false } = opts;
+  // data: 저장 위치. 기본은 남기지 않는다('none'). 작업 기록(에피소드)까지 보는 검사만 폴더를 준다
+  const { site = 'ship-block', url = 'mqtt://localhost:1883', httpPort = 8090, proposeMs = 1500, runMs, heartbeatTimeoutMs = 3000, fixedMetrics = false, log = false, data = 'none' } = opts;
   if (!existsSync(python)) throw new Error('server/.venv가 없다. 저장소 루트에서 `uv sync --project server`를 먼저 한다');
-  const args = ['-m', 'app', '--site', site, '--broker', url, '--http', String(httpPort), '--propose-ms', String(proposeMs), '--heartbeat-timeout-ms', String(heartbeatTimeoutMs), '--data', 'none', '--host', '127.0.0.1'];
+  const args = ['-m', 'app', '--site', site, '--broker', url, '--http', String(httpPort), '--propose-ms', String(proposeMs), '--heartbeat-timeout-ms', String(heartbeatTimeoutMs), '--data', data, '--host', '127.0.0.1'];
   if (runMs) args.push('--run-ms', String(runMs));
   if (fixedMetrics) args.push('--fixed-metrics');
   if (!log && !process.env.WELD_SERVER_LOG) args.push('--log', 'warning');

@@ -357,6 +357,8 @@ class Bridge:
         h, w = shape[:2]
         clip = lambda p: [min(max(p[0], 0.0), w - 1.0), min(max(p[1], 0.0), h - 1.0)]  # noqa: E731
         self.plan = {"plan_id": "p-" + uuid.uuid4().hex[:8], "path_px": [clip(p) for p in path], "frame_size": [w, h], "confidence": det["conf"]}
+        if self.a.model_version:
+            self.plan["model_version"] = self.a.model_version  # 서버가 작업 기록에 남긴다(ADR 0013)
         if det["blue"]:
             self.plan["start_px"] = clip(det["blue"])
         if det["red"]:
@@ -579,6 +581,7 @@ def main():
     ap.add_argument("--line-only", action="store_true", help="시작점·끝점이 안 보여도 선만으로 경로를 제안한다(기본: 둘 다 보여야 제안)")
     ap.add_argument("--video", help="카메라 대신 녹화 영상(팔 없이 시험)")
     ap.add_argument("--fake-follow5", action="store_true", help="follow5 대신 가짜(팔 없이 시험)")
+    ap.add_argument("--model-version", default=os.environ.get("WELD_MODEL_VERSION", "rule-line-1"), help="경로를 낸 모델(정책) 버전. arm/plan에 실어 서버가 작업 기록에 남긴다. 지금은 팀원 규칙 기반 선 인식")
     args = ap.parse_args()
 
     def bye(*_):

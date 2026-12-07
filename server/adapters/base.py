@@ -32,12 +32,13 @@ class Frame:
 
 @dataclass
 class VisionResult:
-    """비전 추론 결과. path_px는 원본 프레임 픽셀의 용접선(시작 → 끝), prob는 용접선 확률 맵(h', w', 0~1, 프레임과 같은 비율)"""
+    """비전 추론 결과. path_px는 원본 프레임 픽셀의 용접선(시작 → 끝), prob는 용접선 확률 맵(h', w', 0~1, 프레임과 같은 비율), model은 모델 버전"""
 
     path_px: list[Pt]
     confidence: float
     prob: np.ndarray | None = None
     latency_ms: float = 0.0
+    model: str | None = None  # 이 결과를 낸 모델(정책) 버전. 작업 기록에 남는다(ADR 0013)
 
 
 class Camera(Protocol):

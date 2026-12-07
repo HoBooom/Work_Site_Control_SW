@@ -1,6 +1,6 @@
 import type { CellVisualState } from '../scene/cell-view';
 
-export type ControlId = 'edit' | 'edit-cancel' | 'reject' | 'approve' | 'confirm-ok' | 'confirm-rework' | 'resume' | 'estop';
+export type ControlId = 'edit' | 'edit-cancel' | 'reject' | 'approve' | 'confirm-ok' | 'confirm-fail' | 'resume' | 'estop';
 
 export interface Control {
   id: ControlId;
@@ -27,7 +27,7 @@ export function controlsFor(state: CellVisualState, pending: boolean, connected:
       out.push({ id: 'edit-cancel', label: '수정 취소', enabled: can(true) }, { id: 'reject', label: '거부', enabled: can(true) });
       break;
     case 'completed':
-      out.push({ id: 'confirm-rework', label: '재작업', enabled: can(true) }, { id: 'confirm-ok', label: '합격', enabled: can(true) });
+      out.push({ id: 'confirm-fail', label: '불합격', enabled: can(true) }, { id: 'confirm-ok', label: '합격', enabled: can(true) });
       break;
     case 'estopped':
     case 'paused':
@@ -46,7 +46,7 @@ export const HINT: Partial<Record<CellVisualState, string>> = {
   proposed: '제안 경로를 확인하고 승인·수정·거부한다',
   editing: '영상 위에 용접선을 따라 다시 그린다. 손을 떼면 서버가 용접선에 맞춘다',
   running: '용접 중',
-  completed: '용접이 끝났다. 결과를 확인한다',
+  completed: '용접이 끝났다. 결과를 확인한다. 불합격이면 관리자가 현장에서 확인한다',
   paused: '일시정지됨. 확인 뒤 재개한다',
   estopped: '긴급정지됨. 안전을 확인한 뒤 재개한다',
   offline: '서버와 연결이 끊겼다',

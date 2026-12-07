@@ -2,7 +2,9 @@
    흰 바탕, 회색 면(#F4F4F4)으로 묶고 테두리·그림자는 쓰지 않는다. 모서리는 버튼 4px, 큰 면 12px.
    파랑은 주 동작(승인·합격)에만, 빨강은 멈춤(긴급정지·치명 알람)에만 쓴다.
    3D 트윈의 상태 색(scene/cell-view.ts)은 트윈 기준 화면과 묶여 있어 여기서 바꾸지 않는다. */
-.app {
+/* 색·모서리·글꼴 토큰. 연구자 대시보드(.admin, src/admin/admin.css)도 같은 값을 쓴다 */
+.app,
+.admin {
   --white: #ffffff;
   --ash: #f4f4f4;
   --carbon: #171a20;
@@ -19,7 +21,8 @@
   --r-face: 12px;
   --ease: 0.33s;
   --font: Pretendard, 'Pretendard Variable', -apple-system, system-ui, 'Apple SD Gothic Neo', sans-serif;
-
+}
+.app {
   position: fixed;
   inset: 0;
   box-sizing: border-box;

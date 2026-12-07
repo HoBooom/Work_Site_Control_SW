@@ -17,6 +17,7 @@ Msg = dict[str, Any]
 STATES = ("idle", "proposed", "editing", "running", "completed", "estopped", "paused")
 NEED_TASK = ("edit_start", "edit_cancel", "drag", "approve", "reject", "confirm")
 EDITED_CONFIDENCE_CAP = 0.97  # 사람이 고친 경로의 신뢰도 상한(수렴 점수가 1이어도 100%로 보이지 않게)
+FAIL_STOP = 3  # 불합격이 이만큼 이어지면 그 로봇을 멈춘다(0이면 멈추지 않는다, ADR 0013)
 
 
 @dataclass
@@ -46,6 +47,9 @@ class Unit:
     edit_from: Proposal | None = None
     pause_code: str | None = None  # 일시정지 까닭(재개할 때 그 알람을 푼다)
     live_overlay: bool = True  # False: 카메라가 팔에 달려 함께 움직인다(실행 중 영상 위에 경로를 그리지 않는다)
+    fail_stop: int = FAIL_STOP
+    fail_streak: int = 0  # 이어진 불합격 수(합격하거나 멈춘 뒤 재개하면 0)
+    checks_pending: int = 0  # 관리자의 현장 확인을 기다리는 불합격 작업 수
 
 
 @dataclass
@@ -98,6 +102,17 @@ def snap_id(u: Unit) -> str:
 
 def scene_id(u: Unit) -> str:
     return f"{u.cell}-scene"
+
+
+def check_id(u: Unit) -> str:
+    return f"{u.cell}-check"
+
+
+def check_msg(u: Unit) -> Msg:
+    """불합격 작업의 현장 확인 대기(늘 같은 id: 건수가 바뀌면 글만 바뀌고, 0이 되면 푼다)"""
+    if u.checks_pending > 0:
+        return alarm(u, "warning", "WELD_FAILED", f"불합격 {u.checks_pending}건: 관리자 현장 확인 대기", True, check_id(u))
+    return alarm(u, "info", "WELD_FAILED", "현장 확인 끝", False, check_id(u))
 
 
 def pause_id(u: Unit, code: str) -> str:
@@ -164,24 +179,32 @@ def command(u: Unit, name: str, payload: dict) -> Result:
             return _reject(u, name, payload, f"{u.state} 상태")
         u.state = "running"
         u.progress = u.done
-        return Result(True, [state_msg(u), progress_msg(u)], [("execute", u.proposal.path), ("record", "approved", {"edited": u.proposal.edited})])
+        return Result(True, [state_msg(u), progress_msg(u)], [("execute", u.proposal.path), ("record", "approved", {"edited": u.proposal.edited, "operator": payload.get("operator")})])
     if name == "reject":
         if u.state not in ("proposed", "editing"):
             return _reject(u, name, payload, f"{u.state} 상태")
         task, editing = u.task_id, u.state == "editing"
         u.state, u.task_id, u.proposal, u.edit_from, u.progress, u.done = "idle", None, None, None, 0.0, 0.0
         out = [state_msg(u)] + ([snap_cleared(u)] if editing else [])
-        return Result(True, out, [("record", "rejected_plan", {"task_id": task, "reason": payload.get("reason")}), ("reject", task)])
+        return Result(True, out, [("record", "rejected_plan", {"task_id": task, "reason": payload.get("reason"), "operator": payload.get("operator")}), ("reject", task)])
     if name == "confirm":
         if u.state != "completed":
             return _reject(u, name, payload, f"{u.state} 상태")
         result = payload.get("result")
         task = u.task_id
         u.state, u.task_id, u.proposal, u.progress, u.done = "idle", None, None, 0.0, 0.0
-        effects = [("record", "confirmed", {"task_id": task, "result": result}), ("reset",)]
-        if result == "rework":
-            effects.append(("propose", "rework"))  # 같은 자리를 다시 제안(비전을 다시 부른다)
-        return Result(True, [state_msg(u)], effects)
+        effects = [("record", "confirmed", {"task_id": task, "result": result, "operator": payload.get("operator")}), ("reset",)]
+        if result != "fail":
+            u.fail_streak = 0
+            return Result(True, [state_msg(u)], effects)
+        # 불합격: 같은 자리를 다시 제안하지 않는다. 관리자의 현장 확인 대기로 쌓고 다음 작업으로 간다
+        u.fail_streak += 1
+        u.checks_pending += 1
+        if u.fail_stop and u.fail_streak >= u.fail_stop:  # 이어서 불합격이면 그 로봇을 멈춘다(재개로 푼다)
+            u.state, u.pause_code, u.resume_to = "paused", "FAIL_STREAK", "idle"
+            stop = alarm(u, "warning", "FAIL_STREAK", f"불합격 연속 {u.fail_streak}건: 로봇을 멈췄다. 관리자 확인 뒤 재개한다", True, pause_id(u, "FAIL_STREAK"))
+            return Result(True, [state_msg(u), check_msg(u), stop], effects + [("record", "paused", {"task_id": task, "code": "FAIL_STREAK", "streak": u.fail_streak})])
+        return Result(True, [state_msg(u), check_msg(u)], effects)
     if name == "estop":
         if u.state == "estopped":
             return Result(True)
@@ -206,9 +229,11 @@ def command(u: Unit, name: str, payload: dict) -> Result:
             out.append(proposal_msg(u))
         if was_estop:
             out.append(alarm(u, "critical", "ESTOP", "긴급정지 해제", False, estop_id(u)))
-        else:
-            code = u.pause_code or "HEARTBEAT_LOST"
+        code = u.pause_code or (None if was_estop else "HEARTBEAT_LOST")  # 일시정지 중에 긴급정지했다가 풀어도 그 알람을 같이 푼다
+        if code:
             out.append(alarm(u, "warning", code, "일시정지 해제", False, pause_id(u, code)))
+            if code == "FAIL_STREAK":
+                u.fail_streak = 0
         u.pause_code = None
         return Result(True, out, [("record", "resume", {})])
     return _reject(u, name, payload, "모르는 명령")
@@ -239,6 +264,14 @@ def apply_snap(u: Unit, frame_id: str, ok: bool, path_px: list[Pt], score: float
     u.done = 0.0  # 새로 그린 경로는 처음부터
     u.state = "proposed"
     return Result(True, [snap, state_msg(u), proposal_msg(u), snap_cleared(u)], [("record", "snapped", {"score": score})])
+
+
+def check_done(u: Unit) -> Result:
+    """관리자가 불합격 작업 하나의 현장 확인을 적었다. 대기 건수를 줄이고 알람을 고친다(0이면 푼다)"""
+    if u.checks_pending <= 0:
+        return Result(False)
+    u.checks_pending -= 1
+    return Result(True, [check_msg(u)])
 
 
 def pause(u: Unit, code: str, message: str) -> Result:

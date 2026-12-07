@@ -5,8 +5,9 @@ import './index.css';
 
 const Lab = lazy(() => import('./lab/Lab'));
 const RobotLab = lazy(() => import('./lab/RobotLab'));
+const Admin = lazy(() => import('./admin/Admin')); // 연구자 대시보드(ADR 0014). 관제 화면과 따로 불러온다
 const path = window.location.pathname.replace(/\/$/, '');
-const LabPage = path === '/lab' ? Lab : path === '/lab/robot' ? RobotLab : null;
+const LabPage = path === '/lab' ? Lab : path === '/lab/robot' ? RobotLab : path === '/admin' ? Admin : null;
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

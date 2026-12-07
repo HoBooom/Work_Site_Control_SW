@@ -1,0 +1,52 @@
+{
+  "schema": "episode",
+  "why": "결과는 open, ok, fail, rejected 중 하나",
+  "payload": {
+    "v": 1,
+    "episode_id": "ship-block_t-spider-1-0007_1796040000000",
+    "site": "ship-block",
+    "cell": "spider-1",
+    "task_id": "t-spider-1-0007",
+    "created_ts": 1796040000000,
+    "outcome": "rework",
+    "frame_size": [
+      1000,
+      500
+    ],
+    "proposal": {
+      "path_px": [
+        [
+          100,
+          250
+        ],
+        [
+          500,
+          240
+        ],
+        [
+          900,
+          230
+        ]
+      ],
+      "path": [
+        [
+          1100.0,
+          1750.0
+        ],
+        [
+          1500.0,
+          1760.0
+        ],
+        [
+          1900.0,
+          1770.0
+        ]
+      ],
+      "confidence": 0.88
+    },
+    "edits": [],
+    "env": {
+      "start": {}
+    }
+  }
+}

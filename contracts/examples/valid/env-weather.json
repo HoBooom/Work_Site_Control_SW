@@ -1,0 +1,15 @@
+{
+  "schema": "env",
+  "why": "날씨 값(사이트 전체)",
+  "payload": {
+    "v": 1,
+    "ts": 1796040000000,
+    "values": {
+      "temp_c": 4.5,
+      "humidity_pct": 61,
+      "wind_mps": 3.2,
+      "condition": "cloudy",
+      "raining": false
+    }
+  }
+}

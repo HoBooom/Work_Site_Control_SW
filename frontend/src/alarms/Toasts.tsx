@@ -22,7 +22,7 @@ export interface Toast {
 const STATE_TOAST: Partial<Record<TaskState['state'], Pick<Toast, 'title' | 'body' | 'tone' | 'sticky'>>> = {
   proposed: { title: '용접 승인 대기', body: 'AI가 경로를 제안했다. 확인하고 승인한다.', tone: 'attention', sticky: true },
   running: { title: '용접 시작', body: '승인한 경로로 용접 중이다.', tone: 'running', sticky: false },
-  completed: { title: '용접 완료', body: '결과를 확인하고 합격·재작업을 고른다.', tone: 'success', sticky: true },
+  completed: { title: '용접 완료', body: '결과를 확인하고 합격·불합격을 고른다.', tone: 'success', sticky: true },
   paused: { title: '일시정지', body: '로봇이 멈췄다. 확인 후 재개한다.', tone: 'stop', sticky: true },
   estopped: { title: '긴급정지', body: '로봇이 긴급정지했다.', tone: 'stop', sticky: true },
 };

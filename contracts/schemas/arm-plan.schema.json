@@ -75,6 +75,12 @@
       "minItems": 2,
       "maxItems": 2,
       "description": "끝점(빨간 점) 픽셀. 못 찾았으면 뺀다"
+    },
+    "model_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "이 경로를 낸 모델(정책)의 버전. 서버가 작업 기록에 남긴다(ADR 0013). 모르면 뺀다"
     }
   }
 }

@@ -34,7 +34,7 @@ describe('UI-04 버튼 활성화 표', () => {
     expect(ids('editing')).toEqual(['edit-cancel', 'reject', 'estop']);
     expect(ids('editing', true)).toEqual(['estop']);
     expect(ids('running')).toEqual(['estop']);
-    expect(ids('completed')).toEqual(['confirm-rework', 'confirm-ok', 'estop']);
+    expect(ids('completed')).toEqual(['confirm-fail', 'confirm-ok', 'estop']);
     expect(ids('paused')).toEqual(['resume', 'estop']);
     expect(ids('estopped')).toEqual(['resume']);
     expect(ids('offline')).toEqual([]);

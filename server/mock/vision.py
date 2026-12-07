@@ -11,6 +11,7 @@ from snap.livewire import _dist_to_polyline
 
 PROB_SCALE = 0.5  # 확률 맵은 프레임의 절반 크기(실제 모델의 출력 해상도를 흉내)
 PROB_SIGMA_PX = 4.0
+MODEL = "mock-vision-1"  # 작업 기록에 남는 모델 버전(Mock)
 
 
 class MockVision:
@@ -32,7 +33,7 @@ class MockVision:
         t0 = time.perf_counter()
         prob = self._prob_map(frame)
         path = [list(p) for p in frame.meta["seam_px"]]
-        return VisionResult(path, self.confidence, prob, (time.perf_counter() - t0) * 1000)
+        return VisionResult(path, self.confidence, prob, (time.perf_counter() - t0) * 1000, MODEL)
 
     def metrics(self, cell: str, now_ms: int) -> dict:
         # 모델 추론 지연·외란이 시간에 따라 흔들리는 모양(tools/mock-server.mjs와 같은 식). fixed_metrics면 t=0(70ms, 12%)

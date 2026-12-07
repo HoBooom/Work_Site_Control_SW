@@ -6,7 +6,7 @@
     arm/decision ←── 승인(경로)·거부 ────  cmd/approve·cmd/reject
     arm/status  단계·진행률·관절 ───────→  task/progress·state, robot/state
     arm/stop    ←── 긴급정지·일시정지 ───  cmd/estop, 안전 정지
-    arm/result  ←── 합격·재작업 ─────────  cmd/confirm
+    arm/result  ←── 합격·불합격 ─────────  cmd/confirm
 
 팔 로봇 한 대(WELD_ROBOT_CELL, 기본 사이트의 첫 로봇)만 이 어댑터가 맡고, 나머지 로봇은 Mock(fallback)으로 돈다.
 젯슨 쪽 예시 구현: tools/arm-bridge/arm_bridge.py(팀원 follow5.py를 감싸 위 메시지를 주고받는다).
@@ -193,6 +193,11 @@ class ArmRobot:
                 self.p = max(self.p, 0.05 + 0.9 * min(1.0, (now_ms() - self.run_ms) / self.travel_ms))
         return self.p, False
 
+    def trace(self, cell) -> dict | None:
+        """실행 기록(에피소드)에 남길 팔 쪽 상태: 팔이 알린 단계. 관절은 get_state에 있다"""
+        s = self._mine() if cell == self.cell else None
+        return {k: s[k] for k in ("phase", "step", "progress", "message") if k in s} if s else None
+
     def fault(self, cell) -> str | None:
         """실행이 실패했으면 한 번만 까닭을 준다(서버가 일시정지 + ROBOT_FAULT)"""
         if cell != self.cell or not self.task:
@@ -329,7 +334,7 @@ class ArmVision:
         plan = frame.meta.get("plan")
         if not plan:
             return VisionResult([], 0.0, None, 0.0)  # 팔이 경로를 보내지 않았다: 제안하지 않는다
-        return VisionResult([[float(x), float(y)] for x, y in plan["path_px"]], float(plan.get("confidence", 0.5)), None, 0.0)
+        return VisionResult([[float(x), float(y)] for x, y in plan["path_px"]], float(plan.get("confidence", 0.5)), None, 0.0, plan.get("model_version"))
 
     def proposed(self, cell: str, task_id: str, frame: Frame) -> None:
         plan = frame.meta.get("plan") if cell == self.cell else None

@@ -6,6 +6,7 @@
    - path_px: 원본 프레임 픽셀 [[x, y], ...] 시작 → 끝(모델이 축소 영상을 보면 여기서 원본 크기로 되돌린다)
    - prob: 용접선 확률 맵(0~1). 수렴(snap/livewire)이 쓴다. 없으면 서버는 제안 경로에 붙이는 단순 수렴으로 물러선다
    - confidence: 0~1
+   - model: 모델 버전(작업 기록에 남는다, ADR 0013). 모델이 알려 주지 않으면 모델 파일 이름을 쓴다
 3. `python -m app --mock robot,camera`처럼 vision을 Mock 목록에서 빼면 이것을 쓴다.
 """
 from __future__ import annotations
@@ -36,6 +37,7 @@ class RealVision:
             confidence=float(out["confidence"]),
             prob=out.get("prob"),
             latency_ms=(time.perf_counter() - t0) * 1000,
+            model=out.get("model_version") or (os.path.basename(self.model_path) if self.model_path else None),
         )
 
     def metrics(self, cell: str, now_ms: int) -> dict | None:

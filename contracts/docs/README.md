@@ -53,15 +53,26 @@ innoworks/{site}/{cell}/arm/frame        젯슨 팔→서버  카메라 JPEG 바
 innoworks/{site}/{cell}/arm/status       젯슨 팔→서버  단계·진행률·관절, 0.5초마다
 innoworks/{site}/{cell}/arm/decision     서버→젯슨 팔  승인(경로)·거부
 innoworks/{site}/{cell}/arm/stop         서버→젯슨 팔  긴급정지·일시정지
-innoworks/{site}/{cell}/arm/result       서버→젯슨 팔  완료 확인(ok·rework)
+innoworks/{site}/{cell}/arm/result       서버→젯슨 팔  완료 확인(ok·fail)
+innoworks/{site}/env/{source}            센서→서버  날씨·현장 센서 값, retained, QoS 0
 ```
 
 `arm/*`는 젯슨 팔과 서버 사이 것이다(ADR 0011, `topics.json` `arm_topics`). 웹은 구독하지 않는다. 젯슨 쪽 규칙은 `tools/arm-bridge/README.md`.
+
+`env/{source}`는 사이트 토픽이다(ADR 0013, `topics.json` `site_topics`). `{source}`는 보내는 곳 이름(소문자 kebab-case, 예: `weather`, `site-sensor`). `values`에 이름 → 숫자·문자·참거짓을 싣고, 이름에 단위를 적는다(`temp_c`, `wind_mps`). 종류를 정해 두지 않는다. 서버가 작업 기록에 남기기만 하고 웹은 구독하지 않는다. 개발 때는 `tools/mock-env.mjs`가 보낸다.
 
 - 브로커: 엣지는 mosquitto(`infra/mosquitto.conf`), 맥 개발·검사는 aedes(`infra/broker.mjs`). 서버·도구는 TCP 1883, 브라우저는 WebSocket 9001(ADR 0004).
 - 웹(bus)은 받은 payload를 이 폴더의 스키마로 검사하고, 틀린 메시지는 경고하고 버린다.
 - 상태처럼 "지금 값"이 중요한 것은 retained, 명령과 이벤트는 retained 금지.
 - 명령은 요청일 뿐이다. 결과는 항상 `task/state`나 `alarm`으로 돌아온다.
+
+## 파일 형식: 작업 기록 묶음(에피소드)
+
+`schemas/episode.schema.json`은 MQTT 메시지가 아니라 파일(`episode.json`)의 형식이다. 서버(MIC)가 작업마다 `data/episodes/{날짜}/{task_id}_{만든 시각}/`에 쓰고, 연구실(Spark)의 대시보드·분석·학습이 읽는다(ADR 0013). 둘 사이의 약속이므로 여기서만 고친다. 폴더 구성은 `server/docs/storage.md`.
+
+불합격의 원인 분류는 `episode.check.cause`의 열거값이다(ADR 0014): `vision` 인식, `tracking` 로봇 추종, `calibration` 보정, `disturbance` 외란, `workpiece` 작업물, `other` 기타. 현장 서버(확인 받기)와 연구실 서버·대시보드(고르기·묶기)가 이 값을 읽는다. 값을 더하려면 여기에 더하고 대시보드의 이름표(`frontend/src/admin/logic.ts`)를 맞춘다.
+
+`schemas/episode-row.schema.json`은 연구실 서버(`lab/`)가 내는 목록 한 줄이다(`GET /lab-api/episodes`의 `rows`). `episode.json`에서 목록·거르기에 쓰는 값만 뽑은 것이고, 프론트의 타입(`EpisodeRow`)이 여기서 나온다.
 
 ## 스키마를 바꿀 때
 

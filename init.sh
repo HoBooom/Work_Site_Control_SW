@@ -173,15 +173,26 @@ if [ "$need_python" = 1 ]; then
     echo "  uv sync --project server …"; uv sync --project server --locked; ok "server/.venv 준비 ($(server/.venv/bin/python -V))"
   fi
 fi
+# 연구실 서버(lab/, 연구자 대시보드 /admin, ADR 0014). uv가 있으면 함께 준비한다. 없어도 관제는 돈다
+if [ "$mode" != play ] && command -v uv >/dev/null 2>&1; then
+  if [ -x lab/.venv/bin/python ] && uv sync --project lab --locked --check >/dev/null 2>&1; then
+    ok "lab/.venv 최신"
+  elif [ "$action" = check ]; then
+    warn "lab/.venv 설치·갱신 필요(uv sync --project lab). 없으면 /admin만 비어 있다"
+  else
+    echo "  uv sync --project lab …"; uv sync --project lab --locked; ok "lab/.venv 준비"
+  fi
+fi
 
 # ── 3. 포트 ────────────────────────────────────────────────
 step "3. 포트"
 # 1883 브로커(TCP) · 9001 브로커(브라우저 WebSocket) · 8090 서버 영상·API · 5173 프론트
 busy() { lsof -nP -iTCP:"$1" -sTCP:LISTEN -t 2>/dev/null | head -1; }
-port_names=("1883:브로커 TCP" "9001:브로커 WebSocket" "8090:서버 영상·API" "5173:프론트")
+port_names=("1883:브로커 TCP" "9001:브로커 WebSocket" "8090:서버 영상·API" "8091:연구실 서버(/admin)" "5173:프론트")
 for entry in "${port_names[@]}"; do
   port="${entry%%:*}"; name="${entry#*:}"
   [ "$mode" = play ] && [ "$port" = 8090 ] && continue
+  [ "$mode" = play ] && [ "$port" = 8091 ] && continue
   pid="$(busy "$port" || true)"
   if [ -z "$pid" ]; then ok "$port $name 비어 있음"; continue; fi
   cmd="$(LC_ALL=en_US.UTF-8 ps -o command= -p "$pid" 2>/dev/null | sed "s#^$HOME#~#; s# $HOME/# ~/#g")"
@@ -227,6 +238,7 @@ cat <<EOF
   ${bold}관제 화면${reset}   http://$host:5173/?site=$lab_site
   트윈 랩     http://$host:5173/lab?site=$lab_site&source=mqtt
   로봇 랩     http://$host:5173/lab/robot
+  작업 기록   http://$host:5173/admin   ${dim}(연구자 대시보드. 가짜 기록으로 보려면 LAB=fake ./init.sh)${reset}
 EOF
 if [ "$mode" = server ]; then echo "  서버 API    http://localhost:8090/api/docs  ·  /health  ·  /api/tasks"; fi
 if [ "${front_busy:-0}" = 1 ]; then echo "  ${yellow}5173이 사용 중이다. 위 주소의 5173 대신 아래 Vite가 찍는 Local 주소의 포트를 쓴다${reset}"; fi

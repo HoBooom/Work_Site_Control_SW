@@ -4,6 +4,8 @@ MIC-711D(Jetson)에서 도는 관제 서버다. 작업 상태의 기준을 들�
 
 현재(2026-11-20): Mock 어댑터(vision·robot·camera)로 끝까지 동작한다. 관제 화면 L3 검사(`app.spec.ts`)를 Node Mock 서버와 같이 통과한다(ADR 0007). 실제 비전·로봇·카메라는 팀원 코드가 오면 `adapters/*_real.py`, `camera/device.py`에 붙인다.
 
+2026-12-07: 판정이 `ok`·`fail`로 바뀌었고(재작업 없음), 불합격은 관리자의 현장 확인 대기로 쌓이며 연속 3건이면 그 로봇을 멈춘다. 작업마다 기록 묶음(에피소드)을 `data/episodes/`에 자동으로 남기고, 환경 값(`env/{source}`)과 모델 버전을 같이 적는다(ADR 0013). 분석·대시보드·학습은 연구실(Spark)에서 이 폴더를 읽어서 한다.
+
 2026-11-30: 팔 로봇 한 대는 젯슨이 제어하고, 서버는 MQTT `arm/*`로 경로 승인·거부·진행·완료 확인만 한다(`adapters/arm_mqtt.py`, ADR 0011). 그 로봇의 영상·제안 경로도 팔이 보낸다. 젯슨 쪽 예시는 `tools/arm-bridge`. 실제 팔로 승인 → 실행은 아직 해 보지 않았다.
 
 ## 실행
@@ -23,14 +25,15 @@ WELD_SERVER=python npx playwright test -c digital-twin/harness/playwright.config
 - 웹의 명령을 검증해서 받아들이거나 거부한다
 - 드래그 경로를 용접선으로 수렴시킨다
 - 연결이 끊기거나 이상이 생기면 로봇을 멈춘다
-- 작업 데이터를 저장한다
+- 작업 데이터를 저장한다. 작업마다 기록 묶음(제안·수정·승인 경로, 실행 영상·관절, 환경 값, 모델 버전, 판정)을 남긴다
+- 불합격을 관리자의 현장 확인 대기로 쌓고, 이어지면 로봇을 멈춘다
 
 ## 외부와의 연결
 
 | 채널 | 용도 |
 | --- | --- |
-| MQTT | 상태·명령·알람·메트릭 전부. 브로커는 개발 때 맥의 Mosquitto, 데모 때 Jetson |
-| HTTP | 영상(`/stream/{cell}`: 실제 카메라는 MJPEG, Mock은 PNG 한 장), 멈춘 프레임(`/frames/{frame_id}`), `/health`, 작업 기록(`/api/tasks`), API 문서(`/api/docs`), 웹 빌드 정적 서빙(`frontend/dist`가 있으면 `/`) |
+| MQTT | 상태·명령·알람·메트릭 전부. 브로커는 개발 때 맥의 Mosquitto, 데모 때 Jetson. 환경 값 `env/{source}`도 여기로 받는다 |
+| HTTP | 영상(`/stream/{cell}`: 실제 카메라는 MJPEG, Mock은 PNG 한 장), 멈춘 프레임(`/frames/{frame_id}`), `/health`, 작업 기록(`/api/tasks`), 불합격의 현장 확인(`/api/checks`, `POST /api/tasks/{task_id}/check`), API 문서(`/api/docs`), 웹 빌드 정적 서빙(`frontend/dist`가 있으면 `/`) |
 | 어댑터 | 팀원의 비전 모델은 같은 프로세스에서 import. 젯슨 팔은 MQTT `arm/plan·frame·status`를 받고 `arm/decision·stop·result`를 보낸다(서버는 장치를 열지 않는다) |
 
 기획서 초안의 WebSocket 채널은 MQTT로 바꾼다. 메시지 종류는 그대로이고 토픽으로 나뉠 뿐이다.
@@ -45,7 +48,7 @@ server/
 ├─ camera/     frames(멈춘 프레임 보관), mjpeg, device(실제 카메라, OpenCV)
 ├─ snap/       livewire(확률 맵 수렴), geometry(호모그래피, 꺾은선)
 ├─ safety/     heartbeat 감시, scene(장면 변화)
-├─ storage/    db(SQLite + PNG·NPY)
+├─ storage/    db(SQLite + PNG·NPY), episodes(작업 기록 묶음)
 ├─ metrics/    collector(추론 지연·신뢰도·외란)
 ├─ adapters/   base(인터페이스), vision_real, arm_mqtt(젯슨 팔: 로봇·카메라·비전을 MQTT arm/*로)
 └─ mock/       camera, frames, vision, robot
@@ -81,6 +84,7 @@ adapters.robot.get_joints ─ bus ─→ robot/state (10~20Hz)
 5. `snap/` 경로 수렴 + 수정 흐름 — 완료
 6. `safety/` (estop, heartbeat, 장면 변화) — 완료(장면 변화는 실제 카메라에서 확인 필요)
 7. `storage/`, `metrics/` — 완료
+9. 판정 ok·fail, 작업 기록 묶음, 환경 값(ADR 0013) — 완료(Mock). 실제 팔·센서로는 아직
 8. `adapters/` 실제 구현 연결 — 자리만(팀원 코드 대기)
 
 ## 세부 문서
