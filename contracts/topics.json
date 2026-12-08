@@ -64,6 +64,13 @@
       "dir": "arm->web",
       "qos": 0,
       "retained": true
+    },
+    {
+      "suffix": "world",
+      "schema": "map",
+      "dir": "arm->web",
+      "qos": 1,
+      "retained": true
     }
   ],
   "command_topics": [
@@ -120,6 +127,16 @@
     {
       "suffix": "cmd/confirm",
       "schema": "cmd-confirm",
+      "dir": "web->server",
+      "qos": 1,
+      "retained": false,
+      "scopes": [
+        "cell"
+      ]
+    },
+    {
+      "suffix": "cmd/scan",
+      "schema": "cmd-scan",
       "dir": "web->server",
       "qos": 1,
       "retained": false,
@@ -200,6 +217,20 @@
       "suffix": "arm/result",
       "schema": "arm-result",
       "dir": "server->arm",
+      "qos": 1,
+      "retained": false
+    },
+    {
+      "suffix": "arm/scan",
+      "schema": "arm-scan",
+      "dir": "server->arm",
+      "qos": 1,
+      "retained": false
+    },
+    {
+      "suffix": "arm/view",
+      "schema": "arm-view",
+      "dir": "arm->map",
       "qos": 1,
       "retained": false
     }

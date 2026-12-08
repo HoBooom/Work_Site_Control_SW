@@ -209,7 +209,11 @@ test.describe('연구자 대시보드: 가짜 기록', () => {
     await expect(page.getByTestId('an-flag')).toHaveCount(a.factors.filter((f) => f.flag).length);
     expect(await attrs('an-notable', 'data-kind')).toEqual(a.notable.map((n) => n.kind));
     await expect(page.getByTestId('an-text')).toHaveAttribute('data-source', 'template');
-    await expect(page.getByTestId('an-text').locator('li')).toHaveText(a.text);
+    // 서버 문장의 '[주의] … **굵게** …'를 화면은 꼬리표 + 굵은 글씨로 그린다. 글자는 그대로다
+    await expect(page.getByTestId('an-text').locator('li')).toHaveText(
+      a.text.map((t: string) => t.replace(/^\[([^\]]+)\]\s*/, '$1').replaceAll('**', '')),
+    );
+    await expect(page.getByTestId('an-text').locator('strong')).toHaveCount(a.text.join('').split('**').length >> 1);
     await expect(page.getByTestId('an-source')).toContainText('문장 틀');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), '가로로 넘치지 않는다').toBe(true);
 

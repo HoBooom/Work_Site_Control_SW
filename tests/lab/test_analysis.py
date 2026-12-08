@@ -96,7 +96,7 @@ def test_finds_planted_factors(fakes):
     assert by["weather.wind_mps"]["flag"] and by["weather.wind_mps"]["direction"] == "high", "바람이 셀수록 불합격"
     assert by["site-sensor.illuminance_lux"]["flag"] and by["site-sensor.illuminance_lux"]["direction"] == "low", "어두울수록 불합격"
     assert by["weather.wind_mps"]["mean_fail"] > by["weather.wind_mps"]["mean_ok"]
-    assert any("바람" in s and "이상에서 불합격률" in s for s in a["text"])
+    assert any("바람" in s and "이상에서 불합격률" in s and s.startswith("[주의]") for s in a["text"])
     # 여러 seed에서: 심어 둔 요인만 표시하고(기온·습도·먼지·소음은 표시하지 않는다), 한 가지는 찾는다
     for seed, root in fakes.items():
         got = {f["key"] for f in analyze(items_of(root))["factors"] if f["flag"]}
@@ -133,6 +133,7 @@ def test_notable_and_text():
     assert not any(f["key"] == "weather.raining" for f in a["factors"]), "값이 한 가지뿐인 요인은 뺀다"
     text = "\n".join(a["text"])
     assert "합격률은 88.0%" in text and "12월 5일" in text and "불합격이 6건 이어졌다" in text and "3건은 아직 원인이 적히지 않았다" in text
+    assert all(s[:4] in ("[문제]", "[주의]", "[좋음]", "[정보]") for s in a["text"]), "개조식: 줄마다 꼬리표"
     assert a["text"] == template_text(a)
 
 
@@ -140,7 +141,7 @@ def test_empty():
     a = analyze([])
     valid(a)
     assert a["totals"]["n"] == 0 and a["totals"]["rate"] is None and a["series"] == [] and a["range"] == {}
-    assert a["text"] == ["이 조건에 맞는 작업 기록이 없다."] and a["text_source"] == "template"
+    assert a["text"] == ["[정보] 이 조건에 맞는 작업 기록이 없다"] and a["text_source"] == "template"
     assert "# 일일 분석" in to_markdown(a)
 
 

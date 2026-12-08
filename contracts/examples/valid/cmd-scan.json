@@ -1,0 +1,10 @@
+{
+  "schema": "cmd-scan",
+  "why": "주변 둘러보기 명령",
+  "payload": {
+    "v": 1,
+    "ts": 1796040000000,
+    "cmd_id": "c0ffee00-0009",
+    "operator": "op-a"
+  }
+}

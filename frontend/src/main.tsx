@@ -1,15 +1,25 @@
-import { StrictMode, Suspense, lazy } from 'react';
-import { createRoot } from 'react-dom/client';
-import { App } from './app/App';
-import './index.css';
+import { StrictMode, Suspense, lazy } from "react";
+import { createRoot } from "react-dom/client";
+import { App } from "./app/App";
+import "./index.css";
 
-const Lab = lazy(() => import('./lab/Lab'));
-const RobotLab = lazy(() => import('./lab/RobotLab'));
-const Admin = lazy(() => import('./admin/Admin')); // 연구자 대시보드(ADR 0014). 관제 화면과 따로 불러온다
-const path = window.location.pathname.replace(/\/$/, '');
-const LabPage = path === '/lab' ? Lab : path === '/lab/robot' ? RobotLab : path === '/admin' ? Admin : null;
+const Lab = lazy(() => import("./lab/Lab"));
+const RobotLab = lazy(() => import("./lab/RobotLab"));
+const Admin = lazy(() => import("./admin/Admin")); // 연구자 대시보드(ADR 0014). 관제 화면과 따로 불러온다
+const Live = lazy(() => import("./live/LivePage")); // 실시간 인식 화면(ADR 0018). 실제 카메라가 본 세계
+const path = window.location.pathname.replace(/\/$/, "");
+const LabPage =
+  path === "/lab"
+    ? Lab
+    : path === "/lab/robot"
+      ? RobotLab
+      : path === "/admin"
+        ? Admin
+        : path === "/live"
+          ? Live
+          : null;
 
-createRoot(document.getElementById('root')!).render(
+createRoot(document.getElementById("root")!).render(
   <StrictMode>
     {LabPage ? (
       <Suspense fallback={null}>

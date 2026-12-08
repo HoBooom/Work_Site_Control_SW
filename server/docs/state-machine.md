@@ -17,6 +17,7 @@ Mock 서버(`tools/mock/machine.mjs`)와 같은 표를 따르고, 같은 관제 
 | 로봇 진행률 | running | `task/progress`(0.5초마다). 끝나면 completed |
 | `confirm` | completed | 기록하고 idle. `fail`이면 다시 제안하지 않는다: 확인 대기 수를 올리고 `WELD_FAILED`(warning, id `{cell}-check`, "불합격 n건")를 띄운다. `fail`이 `--fail-stop`(기본 3)건 이어지면 idle 대신 paused + `FAIL_STREAK`(id `{cell}-fail-streak`). `ok`면 연속 수를 0으로 |
 | 현장 확인(`POST /api/tasks/{task_id}/check`) | 아무 상태 | 그 로봇의 확인 대기 수를 줄이고 `WELD_FAILED`를 고친다(0이면 해제). 상태는 그대로 |
+| `scan` | idle, completed(팔 신호가 살아 있을 때) | 상태는 그대로. 팔 어댑터가 `arm/scan`을 보낸다(작업 전 둘러보기, ADR 0019). 그 밖의 상태나 팔이 없는 로봇(Mock 로봇 포함)이면 `CMD_REJECTED`에 까닭을 적는다 |
 | `estop` | 아무 상태 | estopped + `ESTOP`(critical, id `{cell}-estop`). 로봇 `stop`. 사이트 토픽이면 모든 로봇. 줄을 서지 않고 바로 처리 |
 | heartbeat 끊김 | running | paused + `HEARTBEAT_LOST`(id `{cell}-heartbeat`). 한 번도 받지 못했으면 판정하지 않는다 |
 | 장면 변화 | running | paused + `SCENE_CHANGED`(id `{cell}-scene`). 영상이 바뀌는 실제 카메라에서만 |

@@ -1,0 +1,209 @@
+/* 실시간 인식 화면(/live, ADR 0018). 테슬라 화면처럼 밝은 회색 세계 위에 글자는 적게, 파랑 하나만 */
+.live {
+  position: fixed;
+  inset: 0;
+  background: #e9ebee;
+  color: #171a20;
+  font-size: 14px;
+  overflow: hidden;
+}
+.live-canvas {
+  position: absolute;
+  inset: 0;
+}
+.live-empty {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.live-empty-title {
+  font-size: 22px;
+  font-weight: 500;
+}
+.live-empty-sub {
+  color: #5c5e62;
+  max-width: 520px;
+  text-align: center;
+  line-height: 1.43;
+}
+.live-top {
+  position: absolute;
+  top: 20px;
+  left: 24px;
+  right: 380px;
+  display: flex;
+  align-items: flex-start;
+  gap: 20px;
+  pointer-events: none;
+}
+.live-title {
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+.live-sub {
+  color: #5c5e62;
+  margin-top: 4px;
+}
+.live-pills {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+.live-pill {
+  background: rgba(255, 255, 255, 0.75);
+  backdrop-filter: blur(8px);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-weight: 500;
+  color: #393c41;
+  font-variant-numeric: tabular-nums;
+}
+.live-pill.ok::before,
+.live-pill.warn::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 6px;
+  background: #3e6ae1;
+}
+.live-pill.warn::before {
+  background: #8e8e8e;
+}
+.live-stale {
+  position: absolute;
+  top: 96px;
+  left: 24px;
+  background: #171a20;
+  color: #fff;
+  border-radius: 8px;
+  padding: 8px 14px;
+  font-weight: 500;
+}
+.live-inset {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  width: 340px;
+  background: rgba(255, 255, 255, 0.8);
+  backdrop-filter: blur(8px);
+  border-radius: 12px;
+  padding: 8px;
+}
+.live-inset img,
+.live-inset-empty {
+  display: block;
+  width: 100%;
+  aspect-ratio: 8 / 5;
+  object-fit: cover;
+  border-radius: 6px;
+  background: #d0d1d2;
+}
+.live-inset-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #5c5e62;
+}
+.live-inset-label {
+  margin-top: 6px;
+  color: #5c5e62;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.live-bottom {
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  bottom: 20px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.live-legend,
+.live-facts {
+  display: flex;
+  gap: 14px;
+  background: rgba(255, 255, 255, 0.75);
+  backdrop-filter: blur(8px);
+  border-radius: 999px;
+  padding: 7px 16px;
+  color: #393c41;
+}
+.live-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  margin-right: 6px;
+  vertical-align: -1px;
+}
+.live-facts {
+  color: #5c5e62;
+  font-variant-numeric: tabular-nums;
+}
+.live-facts:empty {
+  display: none;
+}
+.live-modes {
+  margin-left: auto;
+  display: flex;
+  background: rgba(255, 255, 255, 0.75);
+  backdrop-filter: blur(8px);
+  border-radius: 999px;
+  padding: 3px;
+}
+.live-modes button {
+  border: 0;
+  background: transparent;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font: inherit;
+  font-weight: 500;
+  color: #393c41;
+  cursor: pointer;
+  min-height: 32px;
+  transition: background 0.33s cubic-bezier(0.5, 0, 0, 0.75);
+}
+.live-modes button.on {
+  background: #3e6ae1;
+  color: #fff;
+}
+
+/* 둘러보기(ADR 0019): 단추 하나와 짧은 알림 */
+.live-scan {
+  pointer-events: auto;
+  border: none;
+  border-radius: 999px;
+  padding: 9px 18px;
+  font: inherit;
+  font-weight: 500;
+  color: #fff;
+  background: #3e6ae1;
+  cursor: pointer;
+}
+.live-scan:disabled {
+  background: #a2a3a5;
+  cursor: default;
+}
+.live-notice {
+  position: absolute;
+  top: 92px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(23, 26, 32, 0.82);
+  color: #fff;
+  border-radius: 999px;
+  padding: 8px 16px;
+  pointer-events: none;
+}
+
+/* 둘러보기 지도 2판: 인식 모델이 붙인 물체 이름표(ADR 0020) */
+

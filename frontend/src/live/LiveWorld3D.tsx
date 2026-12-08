@@ -1,0 +1,878 @@
+import { Edges, Line, OrbitControls } from "@react-three/drei";
+import { useFrame, useThree } from "@react-three/fiber";
+import { useEffect, useMemo, useRef } from "react";
+import {
+  AdditiveBlending,
+  BufferAttribute,
+  BufferGeometry,
+  CanvasTexture,
+  type DirectionalLight,
+  ExtrudeGeometry,
+  Quaternion,
+  Shape,
+  ShapeGeometry,
+  SRGBColorSpace,
+  Vector2,
+  Vector3,
+} from "three";
+import type { LiveWorld } from "./live-world";
+import {
+  buildFogGround,
+  buildShapeMesh,
+  FOG_HEX,
+  type ShapeGrid,
+} from "./live-shape";
+
+/** 테슬라 화면 색: 밝은 회색 세계, 흰 덩어리(주변 물체), 하나뿐인 파랑(경로·대상), 이음선 주황, 레이저 빨강 */
+export const COLORS = {
+  background: FOG_HEX,
+  ground: "#dfe2e6",
+  grid: "#cfd3d9",
+  object: "#c3c8cf",
+  objectEdge: "#9097a1",
+  /** 실제 모양으로 그리는 주변 물체: 광택 없는 흰색(DESIGN.md Light Ash) */
+  solid: "#f4f4f4",
+  target: "#3e6ae1",
+  seam: "#ff7a1a",
+  laser: "#ff2a2a",
+  ego: "#f7f8fa",
+  egoDark: "#393c41",
+};
+
+export type ViewMode = "chase" | "top" | "free";
+
+const UP = new Vector3(0, 0, 1);
+const ORIGIN: [number, number, number] = [0, 0, 0];
+/** 광축의 수평 성분이 이보다 작으면 거의 바로 아래를 본다고 친다 */
+const FLAT_MIN = 0.35;
+
+/** 다른 물체: 바닥 윤곽을 높이만큼 세운 회색 덩어리(테슬라 화면의 다른 차처럼 모양만) */
+function Blob({
+  footprint,
+  height,
+  target,
+  label,
+  ghost,
+  fade = 1,
+}: {
+  footprint: [number, number][];
+  height: number;
+  target: boolean;
+  /** 안개: 보이는 정도(1 또렷 ~ 0). 불투명도에 곱한다 */
+  fade?: number;
+  /** 점 구름이 믿을 만할 때(둘러보기 지도 2판): 덩어리를 비치게 그려 점을 가리지 않는다 */
+  ghost?: boolean;
+  /** 인식 모델이 붙인 이름. 있으면 덩어리 위에 이름표를 띄운다(ADR 0020) */
+  label?: string | null;
+}) {
+  const center = useMemo(() => {
+    const n = Math.max(1, footprint.length);
+    return [
+      footprint.reduce((a, p) => a + p[0], 0) / n,
+      footprint.reduce((a, p) => a + p[1], 0) / n,
+    ] as [number, number];
+  }, [footprint]);
+  const geom = useMemo(() => {
+    const s = new Shape(footprint.map(([x, y]) => new Vector2(x, y)));
+    const bevel = Math.min(0.004, height * 0.2);
+    const g = new ExtrudeGeometry(s, {
+      depth: Math.max(0.001, height - bevel),
+      bevelEnabled: true,
+      bevelSize: bevel,
+      bevelThickness: bevel,
+      bevelSegments: 3,
+    });
+    return g;
+  }, [footprint, height]);
+  useEffect(() => () => geom.dispose(), [geom]);
+  return (
+    <mesh geometry={geom} castShadow receiveShadow>
+      <meshStandardMaterial
+        color={target ? COLORS.target : COLORS.object}
+        roughness={0.85}
+        transparent
+        opacity={(target ? 0.18 : ghost ? 0.28 : 0.92) * fade}
+        depthWrite={!target && !ghost}
+      />
+      <Edges
+        threshold={30}
+        color={target ? COLORS.target : COLORS.objectEdge}
+        transparent={fade < 1}
+        opacity={fade}
+      />
+      {label && (
+        <Tag
+          at={[center[0], center[1], height + TAG_GAP]}
+          target={target}
+          fade={fade}
+          text={`${label} ${Math.round(height * 1000)}mm`}
+        />
+      )}
+    </mesh>
+  );
+}
+
+/** 이름표는 물체 꼭대기에서 이만큼(m) 위에 띄운다 */
+const TAG_GAP = 0.012;
+/** 이름표의 기준점: 아래쪽 가운데(물체 위에 얹힌다) */
+const TAG_CENTER = new Vector2(0.5, 0);
+/** 실제 모양으로 그린 대상의 불투명도. 제 색 점이 비쳐 보이게 파란 껍질로 */
+const TARGET_SHELL = 0.3;
+
+/** 이름표 그림(알약 모양 바탕 + 글자)을 2D 캔버스에 그려 텍스처로. 화면 픽셀 크기(w, h)도 돌려준다 */
+function tagTexture(text: string, target: boolean) {
+  const dpr = 2;
+  const font = `500 11px system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif`;
+  const c = document.createElement("canvas");
+  const ctx = c.getContext("2d")!;
+  ctx.font = font;
+  const w = Math.ceil(ctx.measureText(text).width) + 14;
+  const h = 19;
+  c.width = w * dpr;
+  c.height = h * dpr;
+  ctx.scale(dpr, dpr);
+  ctx.font = font;
+  ctx.fillStyle = target ? COLORS.target : "rgba(255, 255, 255, 0.9)";
+  ctx.beginPath();
+  ctx.roundRect(0.5, 0.5, w - 1, h - 1, h / 2);
+  ctx.fill();
+  if (!target) {
+    ctx.strokeStyle = "rgba(0, 0, 0, 0.1)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+  ctx.fillStyle = target ? "#ffffff" : COLORS.egoDark;
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, 7, h / 2 + 0.5);
+  const texture = new CanvasTexture(c);
+  texture.colorSpace = SRGBColorSpace;
+  return { texture, w, h };
+}
+
+/**
+ * 이름표: 장면 안의 스프라이트(화면에서 늘 같은 픽셀 크기). HTML을 겹쳐 띄우던 방식은 둘러보는 동안 물체가 생겼다 사라질 때
+ * React 오류(removeChild)를 냈다(ADR 0021)
+ */
+function Tag({
+  at,
+  target,
+  fade,
+  text,
+}: {
+  at: [number, number, number];
+  target: boolean;
+  fade: number;
+  text: string;
+}) {
+  const { size, camera } = useThree();
+  const tag = useMemo(() => tagTexture(text, target), [text, target]);
+  useEffect(() => () => tag.texture.dispose(), [tag]);
+  // 크기가 거리와 무관한 스프라이트: 배율 1 = 거리 1에서의 길이 1 → 화면 높이의 1 ÷ (2·tan(fov/2))
+  const fov = "fov" in camera ? (camera.fov as number) : 45;
+  const px = (2 * Math.tan((fov * Math.PI) / 360)) / size.height;
+  return (
+    <sprite
+      position={at}
+      scale={[tag.w * px, tag.h * px, 1]}
+      center={TAG_CENTER}
+      renderOrder={10}
+    >
+      <spriteMaterial
+        map={tag.texture}
+        sizeAttenuation={false}
+        transparent
+        opacity={fade}
+        depthTest={false}
+        depthWrite={false}
+        toneMapped={false}
+      />
+    </sprite>
+  );
+}
+
+/**
+ * 실제 모양 그대로 그린 물체(높이 격자 → 매끈한 덩어리, ADR 0021). 테슬라 화면의 다른 차처럼 광택 없는 흰 덩어리.
+ * 대상은 파란 껍질(제 색 점이 비친다). 그림자는 드리우기만 한다(흰 면에 제 그림자 얼룩이 지지 않게)
+ */
+function Solid({
+  shape,
+  height,
+  target,
+  label,
+  fade = 1,
+}: {
+  shape: ShapeGrid;
+  height: number;
+  target: boolean;
+  label?: string | null;
+  fade?: number;
+}) {
+  const geom = useMemo(() => {
+    const m = buildShapeMesh(shape);
+    const g = new BufferGeometry();
+    g.setAttribute("position", new BufferAttribute(m.positions, 3));
+    g.setAttribute("normal", new BufferAttribute(m.normals, 3));
+    g.setIndex(new BufferAttribute(m.indices, 1));
+    g.computeBoundingSphere();
+    return g;
+  }, [shape]);
+  useEffect(() => () => geom.dispose(), [geom]);
+  return (
+    <mesh geometry={geom} castShadow={!target}>
+      {target ? (
+        <meshStandardMaterial
+          color={COLORS.target}
+          roughness={0.85}
+          transparent
+          opacity={TARGET_SHELL * fade}
+          depthWrite={false}
+        />
+      ) : (
+        <meshStandardMaterial
+          color={COLORS.solid}
+          roughness={0.92}
+          metalness={0}
+          transparent={fade < 1}
+          opacity={fade}
+        />
+      )}
+      {label && (
+        <Tag
+          at={[shape.top[0], shape.top[1], shape.top[2] + TAG_GAP]}
+          target={target}
+          fade={fade}
+          text={`${label} ${Math.round(height * 1000)}mm`}
+        />
+      )}
+    </mesh>
+  );
+}
+
+/** 물체 하나: 모양(shape)이 있으면 그 모양 그대로, 없으면 예전처럼 윤곽을 세운 기둥. 안개에 다 묻힌 것은 그리지 않는다 */
+function Thing({
+  o,
+  ghost,
+  label,
+}: {
+  o: LiveWorld["objects"][number];
+  ghost?: boolean;
+  label?: string | null;
+}) {
+  if (o.visibility <= 0.01) return null;
+  return o.shape ? (
+    <Solid
+      shape={o.shape}
+      height={o.height}
+      target={o.kind === "target"}
+      label={label}
+      fade={o.visibility}
+    />
+  ) : (
+    <Blob
+      footprint={o.footprint}
+      height={o.height}
+      target={o.kind === "target"}
+      label={label}
+      ghost={ghost}
+      fade={o.visibility}
+    />
+  );
+}
+
+/** 안개 낀 바닥(둘러보기 지도): 밑동 둘레만 보이고 먼 곳은 바탕색으로 사라지는 원판과 눈금 */
+function FogGround({ at }: { at: [number, number, number] }) {
+  const { disc, grid } = useMemo(() => {
+    const f = buildFogGround();
+    const rgba = (alpha: Float32Array) => {
+      const c = new Float32Array(alpha.length * 4).fill(1);
+      alpha.forEach((a, i) => (c[i * 4 + 3] = a));
+      return new BufferAttribute(c, 4);
+    };
+    const xyz = (xy: Float32Array) => {
+      const p = new Float32Array((xy.length / 2) * 3);
+      for (let i = 0; i < xy.length / 2; i++)
+        p.set([xy[i * 2], xy[i * 2 + 1]], i * 3);
+      return new BufferAttribute(p, 3);
+    };
+    const d = new BufferGeometry();
+    d.setAttribute("position", xyz(f.disc.xy));
+    d.setAttribute("color", rgba(f.disc.alpha));
+    d.setIndex(new BufferAttribute(f.disc.indices, 1));
+    d.computeVertexNormals();
+    const g = new BufferGeometry();
+    g.setAttribute("position", xyz(f.grid.xy));
+    g.setAttribute("color", rgba(f.grid.alpha));
+    return { disc: d, grid: g };
+  }, []);
+  useEffect(
+    () => () => {
+      disc.dispose();
+      grid.dispose();
+    },
+    [disc, grid],
+  );
+  return (
+    <group position={[at[0], at[1], 0]}>
+      {/* 비치는 다른 것들(대상 껍질·보는 범위)보다 먼저 그린다 */}
+      <mesh
+        geometry={disc}
+        position={[0, 0, -0.0006]}
+        receiveShadow
+        renderOrder={-1}
+      >
+        <meshStandardMaterial
+          color={COLORS.ground}
+          roughness={1}
+          vertexColors
+          transparent
+          depthWrite={false}
+        />
+      </mesh>
+      <lineSegments geometry={grid} position={[0, 0, -0.0003]}>
+        <lineBasicMaterial
+          color={COLORS.grid}
+          vertexColors
+          transparent
+          depthWrite={false}
+        />
+      </lineSegments>
+    </group>
+  );
+}
+
+function Points({
+  positions,
+  colors,
+  size,
+}: {
+  positions: Float32Array;
+  colors: Float32Array;
+  size: number;
+}) {
+  const geom = useMemo(() => {
+    const g = new BufferGeometry();
+    g.setAttribute("position", new BufferAttribute(positions, 3));
+    g.setAttribute("color", new BufferAttribute(colors, 3));
+    g.computeBoundingSphere();
+    return g;
+  }, [positions, colors]);
+  useEffect(() => () => geom.dispose(), [geom]);
+  if (!positions.length) return null;
+  return (
+    <points geometry={geom} frustumCulled={false}>
+      <pointsMaterial
+        size={size}
+        vertexColors
+        sizeAttenuation
+        toneMapped={false}
+      />
+    </points>
+  );
+}
+
+/** 우리 도구(테슬라 화면의 내 차): 손목 카메라 함 + 보는 범위 사각뿔. 팔 자세는 모르니(쉬는 동안 관절 값이 없다) 팔은 그리지 않는다 */
+function Ego({ camera }: { camera: NonNullable<LiveWorld["camera"]> }) {
+  const d = 0.03;
+  const h = d * Math.tan(((camera.fovDeg / 2) * Math.PI) / 180);
+  const w = h * 1.6;
+  const c: [number, number, number][] = [
+    [-w, -h, -d],
+    [w, -h, -d],
+    [w, h, -d],
+    [-w, h, -d],
+  ];
+  const segs: [number, number, number][] = [];
+  for (let i = 0; i < 4; i++) segs.push([0, 0, 0], c[i], c[i], c[(i + 1) % 4]);
+  return (
+    <group>
+      <group position={camera.position} quaternion={camera.quaternion}>
+        <mesh position={[0, 0, 0.008]}>
+          <boxGeometry args={[0.03, 0.02, 0.016]} />
+          <meshStandardMaterial
+            color={COLORS.ego}
+            roughness={0.35}
+            transparent
+            opacity={0.85}
+          />
+        </mesh>
+        <mesh position={[0, 0, -0.0025]} rotation={[Math.PI / 2, 0, 0]}>
+          <cylinderGeometry args={[0.006, 0.006, 0.003, 20]} />
+          <meshStandardMaterial color={COLORS.egoDark} roughness={0.2} />
+        </mesh>
+        <Line
+          points={segs}
+          segments
+          color={COLORS.target}
+          lineWidth={1.2}
+          transparent
+          opacity={0.7}
+        />
+      </group>
+    </group>
+  );
+}
+
+/** 카메라가 지금 보는 작업판 범위(사각뿔과 작업판이 만나는 사각형). 테슬라 화면의 '보이는 도로'처럼 밝게 */
+export function viewFootprint(
+  camera: NonNullable<LiveWorld["camera"]>,
+  aspect = 1.6,
+  far = 0.5,
+): [number, number][] {
+  const tv = Math.tan(((camera.fovDeg / 2) * Math.PI) / 180);
+  const th = tv * aspect;
+  const q = new Quaternion(...camera.quaternion);
+  const p = new Vector3(...camera.position);
+  return [
+    [-th, -tv],
+    [th, -tv],
+    [th, tv],
+    [-th, tv],
+  ].map(([x, y]) => {
+    const d = new Vector3(x, y, -1).applyQuaternion(q);
+    const t =
+      d.z < -1e-3 ? Math.min(-p.z / d.z, far / d.length()) : far / d.length();
+    return [p.x + d.x * t, p.y + d.y * t] as [number, number];
+  });
+}
+
+function ViewArea({ camera }: { camera: NonNullable<LiveWorld["camera"]> }) {
+  const fp = useMemo(() => viewFootprint(camera), [camera]);
+  const geom = useMemo(
+    () => new ShapeGeometry(new Shape(fp.map(([x, y]) => new Vector2(x, y)))),
+    [fp],
+  );
+  useEffect(() => () => geom.dispose(), [geom]);
+  const ring: [number, number, number][] = [...fp, fp[0]].map(([x, y]) => [
+    x,
+    y,
+    0.0002,
+  ]);
+  return (
+    <group>
+      <mesh geometry={geom} position={[0, 0, -0.0001]}>
+        <meshBasicMaterial
+          color="#ffffff"
+          transparent
+          opacity={0.55}
+          depthWrite={false}
+        />
+      </mesh>
+      <Line
+        points={ring}
+        color={COLORS.target}
+        lineWidth={1}
+        transparent
+        opacity={0.35}
+      />
+    </group>
+  );
+}
+
+function Laser({
+  from,
+  to,
+}: {
+  from: [number, number, number];
+  to: [number, number, number];
+}) {
+  return (
+    <group>
+      <Line
+        points={[from, to]}
+        color={COLORS.laser}
+        lineWidth={2}
+        transparent
+        opacity={0.55}
+        toneMapped={false}
+      />
+      <mesh position={[to[0], to[1], to[2] + 0.0004]}>
+        <circleGeometry args={[0.0025, 24]} />
+        <meshBasicMaterial color={COLORS.laser} toneMapped={false} />
+      </mesh>
+      <mesh position={[to[0], to[1], to[2] + 0.0003]}>
+        <circleGeometry args={[0.009, 32]} />
+        <meshBasicMaterial
+          color={COLORS.laser}
+          transparent
+          opacity={0.25}
+          blending={AdditiveBlending}
+          depthWrite={false}
+          toneMapped={false}
+        />
+      </mesh>
+    </group>
+  );
+}
+
+/** 둘러보기 시점: 어디서 봤는지 작은 사각뿔(테슬라 화면에는 없는 것: 지도를 어떻게 쌓았는지 보여 준다) */
+function ViewPoses({ poses }: { poses: LiveWorld["viewPoses"] }) {
+  const segs = useMemo(() => {
+    const out: [number, number, number][] = [];
+    for (const v of poses) {
+      const d = 0.018;
+      const h = d * Math.tan(((v.fovDeg / 2) * Math.PI) / 180);
+      const w = h * 1.6;
+      const q = new Quaternion(...v.quaternion);
+      const o = new Vector3(...v.position);
+      const c = [
+        [-w, -h, -d],
+        [w, -h, -d],
+        [w, h, -d],
+        [-w, h, -d],
+      ].map(
+        ([x, y, z]) =>
+          new Vector3(x, y, z).applyQuaternion(q).add(o).toArray() as [
+            number,
+            number,
+            number,
+          ],
+      );
+      for (let i = 0; i < 4; i++)
+        out.push(
+          o.toArray() as [number, number, number],
+          c[i],
+          c[i],
+          c[(i + 1) % 4],
+        );
+    }
+    return out;
+  }, [poses]);
+  if (!segs.length) return null;
+  return (
+    <Line
+      points={segs}
+      segments
+      color={COLORS.target}
+      lineWidth={1}
+      transparent
+      opacity={0.14}
+    />
+  );
+}
+
+/** 팔 밑동(둘러보기 지도의 가운데). 팔 자세는 그리지 않고 밑동 원판만 */
+function Base({ at }: { at: [number, number, number] }) {
+  return (
+    <group position={at}>
+      <mesh position={[0, 0, 0.012]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+        <cylinderGeometry args={[0.045, 0.05, 0.024, 40]} />
+        <meshStandardMaterial color={COLORS.ego} roughness={0.4} />
+      </mesh>
+      <mesh position={[0, 0, 0.0002]} rotation={[0, 0, 0]}>
+        <ringGeometry args={[0.055, 0.06, 48]} />
+        <meshBasicMaterial color={COLORS.target} transparent opacity={0.5} />
+      </mesh>
+    </group>
+  );
+}
+
+/** 밑동에서 본 지도 쪽(수평 단위 벡터): 지도 점들의 가운데 방향. 점이 없으면 +x */
+export function mapSide(around: LiveWorld): Vector3 {
+  const b = around.base ?? [0, 0, 0];
+  const p = around.ground.positions;
+  const step = Math.max(3, Math.floor(p.length / 3 / 4000) * 3);
+  let x = 0;
+  let y = 0;
+  for (let i = 0; i + 2 < p.length; i += step) {
+    x += p[i] - b[0];
+    y += p[i + 1] - b[1];
+  }
+  const v = new Vector3(x, y, 0);
+  return v.lengthSq() > 1e-9 ? v.normalize() : new Vector3(1, 0, 0);
+}
+
+/** 해: 밑동(없으면 원점) 둘레 ±0.7m에 그림자를 촘촘히(2048칸) 드리운다. 흰 덩어리가 흰 바닥에서 읽히는 것은 그림자 덕이다 */
+function Sun({ at }: { at: [number, number, number] }) {
+  const ref = useRef<DirectionalLight>(null);
+  useEffect(() => {
+    const l = ref.current;
+    if (!l) return;
+    l.target.position.set(at[0], at[1], 0);
+    l.target.updateMatrixWorld();
+    // 그림자 카메라의 범위를 바꾼 뒤에는 투영 행렬을 직접 새로 만들어야 한다
+    l.shadow.camera.updateProjectionMatrix();
+    l.shadow.needsUpdate = true;
+  }, [at]);
+  return (
+    <directionalLight
+      ref={ref}
+      position={[at[0] + 0.32, at[1] - 0.24, 0.6]}
+      intensity={1.3}
+      castShadow
+      shadow-mapSize={[2048, 2048]}
+      shadow-camera-left={-0.7}
+      shadow-camera-right={0.7}
+      shadow-camera-top={0.7}
+      shadow-camera-bottom={-0.7}
+      shadow-camera-near={0.05}
+      shadow-camera-far={2}
+      shadow-bias={-0.0004}
+      shadow-normalBias={0.0015}
+    />
+  );
+}
+
+/** 뒤따라 보기: 도구 뒤 위에서 보는 쪽(카메라 광축이 작업판과 만나는 곳, 없으면 레이저 점)을 본다. 위에서 보기: 그 자리 바로 위.
+ * 둘러보기 지도가 있으면 위에서 보기·돌려 보기는 팔 밑동을 가운데로 주변 전체를 본다 */
+function Rig({
+  world,
+  mode,
+  around,
+}: {
+  world: LiveWorld;
+  mode: ViewMode;
+  around: LiveWorld | null;
+}) {
+  const { camera } = useThree();
+  const goal = useRef({
+    eye: new Vector3(0.25, -0.25, 0.2),
+    at: new Vector3(),
+  });
+  useEffect(() => {
+    camera.up.copy(UP);
+  }, [camera]);
+  useEffect(() => {
+    const cam = world.camera;
+    const at = new Vector3();
+    let back = new Vector3(-1, 0, 0);
+    if (cam) {
+      const p = new Vector3(...cam.position);
+      const fwd = new Vector3(0, 0, -1).applyQuaternion(
+        new Quaternion(...cam.quaternion),
+      );
+      if (fwd.z < -0.05) at.copy(p).addScaledVector(fwd, -p.z / fwd.z);
+      else at.copy(p).addScaledVector(fwd, 0.1);
+      // 거의 바로 아래를 보면 영상 위쪽을 앞으로(화면 좌우가 원본 영상과 같게, reality/perceive.py ground_frame과 같은 규칙)
+      let flat = new Vector3(fwd.x, fwd.y, 0);
+      if (flat.length() < FLAT_MIN) {
+        const up = new Vector3(0, 1, 0).applyQuaternion(
+          new Quaternion(...cam.quaternion),
+        );
+        flat = new Vector3(up.x, up.y, 0);
+      }
+      if (flat.lengthSq() > 1e-6) back = flat.normalize().negate();
+    } else if (world.laser) at.set(...world.laser);
+    const span = Math.max(0.12, ((world.cameraHeightMm ?? 100) / 1000) * 1.8);
+    goal.current.at.copy(at);
+    if (around?.base && mode !== "chase") {
+      // 주변 전체: 밑동을 가운데로, 둘러본 반지름(약 0.5m)이 다 들어오게
+      goal.current.at.set(...around.base);
+      if (mode === "top")
+        goal.current.eye
+          .set(...around.base)
+          .add(new Vector3(0.0001, -0.0001, 1.25));
+      else {
+        // 돌려 보기: 지도가 있는 쪽(책상)을 팔 뒤에서 비스듬히 내려다본다
+        const side = mapSide(around);
+        goal.current.at.addScaledVector(side, 0.16);
+        goal.current.eye
+          .set(...around.base)
+          .addScaledVector(side, -0.42)
+          .add(new Vector3(0, 0, 0.5));
+      }
+    } else if (mode === "top")
+      goal.current.eye.copy(at).add(new Vector3(0.0001, -0.0001, span * 1.6));
+    else
+      goal.current.eye
+        .copy(cam ? new Vector3(...cam.position) : at)
+        .addScaledVector(back, span * 1.15)
+        .add(new Vector3(0, 0, span * 0.9));
+  }, [world, mode, around]);
+  const look = useRef(new Vector3());
+  // 처음 장면과 보기를 바꿀 때는 바로 그 자리로(화면이 숨겨져 프레임이 드물면 미끄러지는 중간이 오래 보인다), 그 뒤로는 부드럽게 따라간다
+  const snap = useRef(true);
+  useEffect(() => {
+    snap.current = true;
+  }, [mode]);
+  useFrame(() => {
+    if (mode === "free") {
+      // 돌려 보기에 들어올 때 한 번만 자리를 잡고, 그 뒤로는 사람이 돌린다
+      if (snap.current) {
+        snap.current = false;
+        camera.position.copy(goal.current.eye);
+        look.current.copy(goal.current.at);
+        camera.lookAt(look.current);
+      }
+      return;
+    }
+    const k = snap.current ? 1 : 0.08;
+    snap.current = false;
+    camera.position.lerp(goal.current.eye, k);
+    look.current.lerp(goal.current.at, Math.min(1, k * 1.5));
+    camera.lookAt(look.current);
+  });
+  return mode === "free" ? (
+    <OrbitControls target={goal.current.at} makeDefault />
+  ) : null;
+}
+
+/** 둘러보기 지도 층(ADR 0019): 작업판 점은 가라앉힌 색으로, 솟은 물체는 실제 모양의 흰 덩어리(대상은 파랑), 시점 사각뿔, 밑동. 먼 곳은 안개 */
+function AroundLayer({ around }: { around: LiveWorld }) {
+  return (
+    <group>
+      <Points
+        positions={around.ground.positions}
+        colors={around.ground.colors}
+        size={around.scaleSource === "arm" ? 0.0046 : 0.0022}
+      />
+      <Points
+        positions={around.target.positions}
+        colors={around.target.colors}
+        size={around.scaleSource === "arm" ? 0.0046 : 0.0024}
+      />
+      {around.objects.map((o) => (
+        <Thing
+          key={`w-${o.id}`}
+          o={o}
+          label={o.label}
+          ghost={around.scaleSource === "arm"}
+        />
+      ))}
+      <ViewPoses poses={around.viewPoses} />
+      {around.base && (
+        // 그림자만 받는 면: 작업대 점(그림자를 못 받는다) 바로 위에 깔아, 흰 덩어리의 그림자가 점 위에도 진다
+        <mesh
+          position={[around.base[0], around.base[1], 0.0009]}
+          receiveShadow
+          renderOrder={1}
+        >
+          <circleGeometry args={[0.6, 48]} />
+          <shadowMaterial transparent opacity={0.28} depthWrite={false} />
+        </mesh>
+      )}
+      {around.base && <Base at={around.base} />}
+    </group>
+  );
+}
+
+export function LiveWorld3D({
+  world,
+  mode,
+  around = null,
+  showLive = true,
+}: {
+  /** 화면 기준(카메라를 따라갈) 장면: 지금 장면, 없으면 둘러보기 지도 */
+  world: LiveWorld;
+  mode: ViewMode;
+  /** 둘러보기 지도(있으면 바탕으로 깐다) */
+  around?: LiveWorld | null;
+  /** world를 지금 장면으로 그린다(둘러보기 지도만 있을 때는 false) */
+  showLive?: boolean;
+}) {
+  const wide = !!around;
+  const laserFrom = useMemo<[number, number, number] | null>(() => {
+    if (!world.camera) return null;
+    // 레이저는 카메라 옆(약 28mm)에서 나간다. 방향은 모르니 카메라 아래쪽(-y, 영상 아래)으로 둔다
+    const off = new Vector3(0, -0.02, -0.005).applyQuaternion(
+      new Quaternion(...world.camera.quaternion),
+    );
+    return [
+      world.camera.position[0] + off.x,
+      world.camera.position[1] + off.y,
+      world.camera.position[2] + off.z,
+    ];
+  }, [world.camera]);
+  return (
+    <>
+      <color attach="background" args={[COLORS.background]} />
+      <fog
+        attach="fog"
+        args={[COLORS.background, wide ? 0.9 : 0.35, wide ? 2.6 : 1.1]}
+      />
+      {/* 하늘 빛은 위(z)에서: 윗면은 밝게, 옆벽은 조금 어둡게 */}
+      <hemisphereLight
+        args={["#ffffff", "#c9ced6", 1.1]}
+        position={[0, 0, 1]}
+      />
+      <Sun at={around?.base ?? ORIGIN} />
+      <Rig world={world} mode={mode} around={around} />
+      {around?.base ? (
+        <FogGround at={around.base} />
+      ) : (
+        <>
+          <mesh position={[0, 0, -0.0006]} receiveShadow>
+            <circleGeometry args={[1.2, 64]} />
+            <meshStandardMaterial color={COLORS.ground} roughness={1} />
+          </mesh>
+          <gridHelper
+            args={
+              wide
+                ? [1.2, 60, COLORS.grid, COLORS.grid]
+                : [0.6, 30, COLORS.grid, COLORS.grid]
+            }
+            rotation={[Math.PI / 2, 0, 0]}
+            position={[0, 0, -0.0003]}
+          />
+        </>
+      )}
+      {around && <AroundLayer around={around} />}
+      {showLive && world.camera && <ViewArea camera={world.camera} />}
+      {showLive && (
+        <LiveLayer world={world} outline={around?.scaleSource === "arm"} />
+      )}
+      {world.camera && <Ego camera={world.camera} />}
+      {showLive && world.laser && laserFrom && (
+        <Laser from={laserFrom} to={world.laser} />
+      )}
+    </>
+  );
+}
+
+/** 지금 장면 층(ADR 0018) */
+function LiveLayer({
+  world,
+  outline,
+}: {
+  world: LiveWorld;
+  /** 둘러보기 지도(2판)가 물체 모양을 이미 안다: 한 장으로 어림한 덩어리는 바닥 윤곽선만 그린다(흰 형태를 가리지 않게) */
+  outline?: boolean;
+}) {
+  return (
+    <>
+      <Points
+        positions={world.ground.positions}
+        colors={world.ground.colors}
+        size={0.0016}
+      />
+      <Points
+        positions={world.target.positions}
+        colors={world.target.colors}
+        size={0.0022}
+      />
+      {world.objects.map((o) =>
+        outline ? (
+          <Line
+            key={o.id}
+            points={[...o.footprint, o.footprint[0]].map(
+              ([x, y]) => [x, y, 0.0006] as [number, number, number],
+            )}
+            color={o.kind === "target" ? COLORS.target : COLORS.objectEdge}
+            lineWidth={1.2}
+            transparent
+            opacity={0.55}
+          />
+        ) : (
+          <Thing key={o.id} o={o} />
+        ),
+      )}
+      {world.seams.map((s) => (
+        <group key={s.id}>
+          <Line
+            points={s.points}
+            color={COLORS.target}
+            lineWidth={14}
+            transparent
+            opacity={0.22}
+            depthWrite={false}
+          />
+          <Line
+            points={s.points}
+            color={COLORS.seam}
+            lineWidth={4}
+            toneMapped={false}
+          />
+        </group>
+      ))}
+    </>
+  );
+}

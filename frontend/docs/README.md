@@ -4,6 +4,8 @@
 
 화면은 넷이다: 관제 `/`(아래), 트윈 랩 `/lab`, 로봇 랩 `/lab/robot`, 연구자 대시보드 `/admin`(`src/admin/`, 모니터 기준, MQTT 없이 연구실 서버 HTTP만 읽는다. 분석은 `/admin?view=analysis`. 설명은 `lab/docs/README.md`, ADR 0014·0016). 넷 다 같은 디자인 토큰을 쓴다(`app/app.css`의 `.app, .admin`).
 
+실물 인식 화면 `/live`(`src/live/`, ADR 0018·0019·0021)는 브로커의 `map`(phase live)과 `world`만 읽는다. `live-world.ts`가 메시지를 장면 값으로 바꾸고(점 거르기·안개·대상 가르기), `live-shape.ts`가 물체 모양(`objects[].shape`, 높이 격자)을 메시로 세우며, `LiveWorld3D.tsx`가 그린다: 주변 물체는 광택 없는 흰 덩어리, 대상은 파란 껍질, 작업대 점은 옅은 무늬, 밑동에서 0.38m 너머는 안개, 이름표는 장면 안의 스프라이트. 계산은 `live-world.test.ts`·`live-shape.test.ts`가 지킨다.
+
 ## 화면 구성
 
 ```

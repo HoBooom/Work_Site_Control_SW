@@ -21,6 +21,7 @@ import {
   splitText,
   toSearch,
   type Factor,
+  parseLine,
 } from './logic';
 
 const row = (over: Partial<EpisodeRow> = {}): EpisodeRow => ({
@@ -156,5 +157,17 @@ describe('분석 화면(ADR 0016): 서버가 센 숫자를 옮기기만 한다',
     expect(notableText({ kind: 'fail_streak', site: 's', cell: 'c-1', length: 3, day: '2026-12-05', first_task: 't-1', last_task: 't-3', ongoing: true })).toBe('c-1(s) 연속 불합격 3건: t-1 ~ t-3 · 지금도 이어진다');
     expect(notableText({ kind: 'model_change', site: 's', models: ['a', 'b'], rate: 0.9, baseline: 0.7, n: 60, baseline_n: 70, p: 0.001, significant: true })).toBe('s: b 90.0%(판정 60건) ← a 70.0%(판정 70건) · 차이가 뚜렷하다');
     expect(notableText({ kind: 'pending_checks', n: 2, day: '2026-12-06' })).toBe('관리자 현장 확인 대기 2건(가장 오래된 것 12월 6일)');
+  });
+});
+
+describe('분석 설명 줄(개조식)', () => {
+  it('꼬리표는 색 표로, **…**는 굵게 나눈다', () => {
+    const l = parseLine('[문제] **spider-1 불합격이 6건 이어졌다** (t-1~t-6)');
+    expect(l.tone).toBe('bad');
+    expect(l.parts).toEqual([
+      { text: 'spider-1 불합격이 6건 이어졌다', bold: true },
+      { text: ' (t-1~t-6)', bold: false },
+    ]);
+    expect(parseLine('꼬리표 없는 줄').tone).toBeNull();
   });
 });

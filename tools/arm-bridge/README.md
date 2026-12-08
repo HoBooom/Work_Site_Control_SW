@@ -45,6 +45,7 @@ bash ~/welding-hitl/tools/arm-bridge/install-service.sh
   - 권한이 없으면 브리지는 리셋을 건너뛰고 까닭을 로그와 `ROBOT_FAULT` 알람에 적는다. 그때는 실행마다 서보 보드 USB를 손으로 다시 꽂아야 한다.
   - 닫을 때 DTR을 떨어뜨리지 않는 설정(HUPCL 끄기)은 해 봤지만 소용없었다(끈 상태에서도 두 번째 연결이 실패했다).
   - 브리지는 그 밖에는 서보 포트를 열지 않는다(응답이 없다고 주기적으로 다시 열지 않는다).
+  - 보드를 잡는 드라이버에 따라 이름이 다르다. `cdc_acm`이면 `/dev/ttyACM*`(`/dev/serial/by-id` 링크 있음), 제조사 드라이버 `usb_ch343`이면 `/dev/ttyCH343USB*`(링크 없음, 2026-12-08 MIC 재부팅 뒤). 브리지는 USB 번호(1a86:55d3)로 찾는다(`sts.find_port`).
 - **승인 뒤 `follow5.py` 출력은 `data/robot/follow5-*.log`에 남는다**(`--log-dir`). 실패하면 여기서 까닭을 본다.
 - **기다리는 경로가 3초 넘게 화면에서 사라지면 브리지가 거둔다**(팔·종이가 움직였다). 서버도 4초 뒤 그 제안을 닫고, 새 경로가 오면 다시 제안한다.
 
@@ -62,6 +63,25 @@ done / failed → searching
 ```
 
 - 카메라는 이름(Arducam)으로 찾는다(`follow5_launch.py`가 `config.CAMERA_INDEX`를 맞춘다). 다시 꽂아 `/dev/video1`이 돼도 된다.
+
+## 작업 전 둘러보기(ADR 0019)
+
+`searching`·`waiting`에서 `arm/scan`을 받으면 둘러본다. 팀원 코드는 쓰지 않는다. 우리 서보 드라이버(`sts.py`)로 팔을 직접 움직인다.
+
+```
+scanning   레이저 끄기 → 서보 보드 리셋 → 연결(한 번 열어 끝까지) → 토크 켜기(목표 = 지금 자리)
+           시작 자세 1장 → 둘러보기 자세 → 가까운 고리 19장(손목 92°, 밑동 −90°~+90°를 10°마다)
+           → 가운데 고리 19장(손목 76°) → 먼 고리 19장(손목 60°) → 같은 길로 시작 자세 → 1장(모두 59장, ADR 0020)
+           시점마다 arm/view(원본 JPEG, 관절 각·눈금, 레이저 점·레이저 상태). arm/frame에는 'SCAN 고리 n/59'를 적은 영상
+           끝나면(멈춰도) 레이저 켜기. preset: around(59장, 기본)·sparse(예전 19장)·quick(3장)
+→ searching(토크는 켠 채 시작 자세)
+```
+
+- 관절 각은 `joint_calib.json`(2026-12-03 ㄱ자로 맞춘 0점·방향)으로 바꾼 시뮬 모델 각도다. `deg = (눈금 − 0점) × 360/4096`.
+- 10°씩 나눠 움직이고 사이마다 본다. 서보 부하가 60%를 넘거나, 레이저 점이 영상 가운데서 290px 넘게 벗어나면(약 48mm 안에 무언가) 멈춘다. `arm/stop`도 같다. 멈추면 지나온 길을 되짚어 시작 자세로 돌아가고 까닭을 `arm/status` message에 적는다.
+- 레이저 스위치(`laser.py`, `--laser auto|mega[:포트]|none|fake`): 팀원 펌웨어가 올라간 Mega에 `L 0`·`L 1`을 보낸다. Mega가 답하지 않으면 스위치가 없는 것으로 보고 상태를 `always_on`으로 낸다(2026-12-08 실물: 레이저가 상시 전원에 물려 있다). 상태는 `arm/status`·`arm/view`의 `laser`에 싣는다.
+- `--camera-only`면 거절한다. `--video`·`--fake-follow5`면 서보 대신 가짜 버스(`arm_scan.FakeBus`)로 돈다.
+- 실물에서 처음 돌릴 때는 사람이 팔 옆에 있는다.
 
 ## 직접 붙일 때(follow5.py에 MQTT를 넣는 등)
 
@@ -81,3 +101,6 @@ done / failed → searching
 - `arm_bridge.py` 브리지(MQTT, 대기·실행 상태)
 - `arm_preview.py` 선 인식(팀원 line_detect·marks·laser_spot)과 그리기, 관측·쉬는 자세 이동. 혼자 돌리면 미리보기만(`--out DIR`에 JPEG)
 - `follow5_launch.py` 카메라 번호를 맞춰 `follow5.py`를 그대로 실행
+- `sts.py` 우리 서보 드라이버(Feetech STS3215 프로토콜, pyserial만)
+- `arm_scan.py` 둘러보기 계획·실행·감시(Python 3.8, numpy만. JPEG은 cv2, 없으면 PIL)
+- `joint_calib.json` 서보 눈금 ↔ 시뮬 모델 관절 각(0점·방향·범위)

@@ -164,6 +164,8 @@ export function command(u, name, payload, now) {
       u.pauseCode = null;
       return { accepted: true, out };
     }
+    case 'scan': // 작업 전 둘러보기(ADR 0019)는 실물·가상 팔(파이썬 서버의 ArmRobot)만 한다
+      return reject(u, name, payload, '이 로봇은 둘러보기를 하지 않는다(실물·가상 팔만)');
     default:
       return reject(u, name, payload, '모르는 명령');
   }

@@ -321,58 +321,62 @@ def factor_sentence(f: dict) -> str:
     else:
         hi, lo = f"{f['label']} {_fmt(s['cut'])}{unit} 이상", "미만"
     return (
-        f"{hi}에서 불합격률 {pct(s['hi']['fail_rate'])}({s['hi']['n']}건 중 {s['hi']['fail']}건), "
-        f"{lo}에서 {pct(s['lo']['fail_rate'])}({s['lo']['n']}건 중 {s['lo']['fail']}건)다. 우연으로 보기 어려운 차이다(p={s['p']:.4f})."
+        f"[주의] **{hi}에서 불합격률 {pct(s['hi']['fail_rate'])}**({s['hi']['n']}건 중 {s['hi']['fail']}건) · "
+        f"{lo}에서 {pct(s['lo']['fail_rate'])}({s['lo']['n']}건 중 {s['lo']['fail']}건) → 우연으로 보기 어려운 차이(p={s['p']:.4f})"
     )
 
 
+# 설명 줄 형식(개조식, contracts/schemas/analysis.schema.json text): 맨 앞 [문제]·[주의]·[좋음]·[정보] 꼬리표 하나,
+# 강조는 **…**. 화면(/admin 분석)은 꼬리표를 색 표로, **…**를 굵게 그린다. 보고서(.md)에는 그대로 쓴다
 def template_text(a: dict) -> list[str]:
     t = a["totals"]
     rg = a["range"]
     if not t["n"]:
-        return ["이 조건에 맞는 작업 기록이 없다."]
+        return ["[정보] 이 조건에 맞는 작업 기록이 없다"]
     out = []
     span = f"{_dk(rg['from'])}~{_dk(rg['to'])}" if rg["from"] != rg["to"] else _dk(rg["from"])
     if t["judged"]:
-        out.append(f"{span} 작업 {t['n']}건 가운데 판정이 난 것은 {t['judged']}건이고, 합격 {t['ok']}건, 불합격 {t['fail']}건으로 합격률은 {pct(t['rate'])}다.")
+        tag = "[좋음]" if t["rate"] is not None and t["rate"] >= 0.9 else ("[주의]" if t["rate"] is not None and t["rate"] >= 0.7 else "[문제]")
+        out.append(f"{tag} {span} **합격률은 {pct(t['rate'])}** · 작업 {t['n']}건 중 판정 {t['judged']}건(합격 {t['ok']}건, 불합격 {t['fail']}건)")
     else:
-        out.append(f"{span} 작업 {t['n']}건 가운데 판정이 난 것이 없다.")
+        out.append(f"[정보] {span} 작업 {t['n']}건 · 판정 난 것 없음")
     series = [d for d in a["series"] if d["judged"]]
     if len(series) > 1:
         last = series[-1]
-        out.append(f"마지막 날({_dk(last['day'])})은 판정 {last['judged']}건에 합격률 {pct(last['rate'])}다.")
+        out.append(f"[정보] 마지막 날({_dk(last['day'])}) 합격률 **{pct(last['rate'])}** · 판정 {last['judged']}건")
     if t["fail"]:
         known = [c for c in a["causes"] if c["cause"] != UNCHECKED]
         unchecked = sum(c["n"] for c in a["causes"] if c["cause"] == UNCHECKED)
         parts = ", ".join(f"{CAUSE_KO.get(c['cause'], c['cause'])} {c['n']}건" for c in known)
         if known:
-            out.append(f"불합격 {t['fail']}건 가운데 원인이 적힌 {t['fail'] - unchecked}건은 {parts}이다." + (f" {unchecked}건은 아직 원인이 적히지 않았다." if unchecked else ""))
-        else:
-            out.append(f"불합격 {t['fail']}건 모두 아직 원인이 적히지 않았다.")
+            out.append(f"[정보] 불합격 원인(적힌 {t['fail'] - unchecked}건): **{parts}**")
+        if unchecked:
+            out.append(f"[주의] **{unchecked}건은 아직 원인이 적히지 않았다** · 불합격 {t['fail']}건 중")
     if len(a["models"]) > 1:
-        out.append("모델 버전별 합격률: " + ", ".join(f"{m['model']} {pct(m['rate'])}(판정 {m['judged']}건)" for m in a["models"]) + ".")
+        out.append("[정보] 모델 버전별 합격률: " + ", ".join(f"**{m['model']} {pct(m['rate'])}**(판정 {m['judged']}건)" for m in a["models"]))
     flagged = [f for f in a["factors"] if f["flag"]]
     for f in flagged:
         out.append(factor_sentence(f))
     if a["factors"] and not any(f["split"] for f in a["factors"]):
-        out.append(f"판정이 적어 요인을 견주지 않았다(나눈 양쪽에 {MIN_N}건 이상 필요).")
+        out.append(f"[정보] 판정이 적어 요인을 견주지 않음(나눈 양쪽에 {MIN_N}건 이상 필요)")
     elif a["factors"] and not flagged:
-        out.append(f"환경 값과 신뢰도 가운데 불합격률 차이가 뚜렷한 것은 없다(한쪽 {MIN_N}건 이상, 차이 {round(MIN_DIFF * 100)}%p 이상, 검정 기준).")
+        out.append(f"[좋음] 환경 값·신뢰도 중 불합격률 차이가 뚜렷한 것 없음(한쪽 {MIN_N}건 이상, 차이 {round(MIN_DIFF * 100)}%p 이상, 검정 기준)")
     for n in a["notable"]:
         if n["kind"] == "drop_day":
-            sig = "" if n["significant"] else " 다만 그날 건수가 적어 우연일 수 있다."
-            out.append(f"합격률이 가장 크게 떨어진 날은 {_dk(n['day'])}로, {pct(n['rate'])}(판정 {n['n']}건)였다. 앞 7일은 {pct(n['baseline'])}였다.{sig}")
+            tag, sig = ("[문제]", "") if n["significant"] else ("[주의]", " · 그날 건수가 적어 우연일 수 있음")
+            out.append(f"{tag} **합격률이 가장 크게 떨어진 날 {_dk(n['day'])}**: {pct(n['rate'])}(판정 {n['n']}건) ← 앞 7일 {pct(n['baseline'])}{sig}")
         elif n["kind"] == "fail_streak":
-            now = " 지금도 이어지고 있다." if n["ongoing"] else ""
-            out.append(f"{n['cell']}({n['site']})에서 불합격이 {n['length']}건 이어졌다({n['first_task']}~{n['last_task']}).{now}")
+            now = " · **지금도 이어지는 중**" if n["ongoing"] else ""
+            out.append(f"[문제] **{n['cell']}({n['site']}) 불합격이 {n['length']}건 이어졌다** ({n['first_task']}~{n['last_task']}){now}")
         elif n["kind"] == "model_change":
             old, new = n["models"]
-            sig = "차이가 뚜렷하다" if n["significant"] else "차이는 아직 뚜렷하지 않다"
-            out.append(f"{n['site']}에서 {new}의 합격률은 {pct(n['rate'])}(판정 {n['n']}건)로, 앞 버전 {old}의 {pct(n['baseline'])}(판정 {n['baseline_n']}건)와 견줘 {sig}.")
+            tag, sig = ("[문제]" if n["rate"] < n["baseline"] else "[좋음]", "차이 뚜렷") if n["significant"] else ("[정보]", "차이 아직 뚜렷하지 않음")
+            out.append(f"{tag} {n['site']} 모델 바꿈 **{old} {pct(n['baseline'])} → {new} {pct(n['rate'])}** "
+                       f"(판정 {n['baseline_n']}건 → {n['n']}건) · {sig}")
         elif n["kind"] == "pending_checks":
-            out.append(f"관리자 현장 확인을 기다리는 불합격이 {n['n']}건 있다(가장 오래된 것 {_dk(n['day'])}).")
+            out.append(f"[주의] **관리자 현장 확인 대기 불합격 {n['n']}건** · 가장 오래된 것 {_dk(n['day'])}")
     if flagged:
-        out.append("요인과 불합격이 함께 나타났다는 뜻이지, 그것이 원인이라는 뜻은 아니다.")
+        out.append("[정보] 요인과 불합격이 **함께 나타났다**는 뜻이지 원인이라는 뜻은 아님")
     return out
 
 
@@ -380,7 +384,8 @@ def template_text(a: dict) -> list[str]:
 NUM = re.compile(r"\d+(?:\.\d+)?")
 SYSTEM = (
     "너는 용접 현장 기록의 일일 분석을 설명하는 도우미다. 주어진 문장과 사실만 써서 연구자가 읽기 쉬운 한국어 문장으로 다시 쓴다. "
-    "숫자는 주어진 그대로 옮기고, 새 숫자·추정·원인 단정을 더하지 않는다. 한 줄에 한 문장, 머리표 없이 쓴다."
+    "숫자는 주어진 그대로 옮기고, 새 숫자·추정·원인 단정을 더하지 않는다. 개조식으로 한 줄에 한 항목을 쓰고, "
+    "줄마다 맨 앞의 꼬리표([문제]·[주의]·[좋음]·[정보])와 **굵게** 표시를 그대로 둔다."
 )
 
 

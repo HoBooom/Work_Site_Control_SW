@@ -40,6 +40,9 @@ import uuid
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import arm_preview as AP  # noqa: E402  같은 폴더: 인식·그리기·자세 이동
+import arm_scan as SC  # noqa: E402  같은 폴더: 작업 전 둘러보기(ADR 0019)
+import laser as LZ  # noqa: E402  같은 폴더: 레이저 스위치(둘러보기 때 끄고 용접 때 켠다)
+import sts  # noqa: E402  같은 폴더: 우리 서보 드라이버(STS3215)
 
 STOP = False
 TICKS_PER_REV = 4096
@@ -119,7 +122,7 @@ class Mqtt:
 
     def _on_connect(self, c, _u, _f, rc):
         log("MQTT 연결" if rc == 0 else "MQTT 연결 실패 %s" % rc)
-        for t in ("decision", "stop", "result"):
+        for t in ("decision", "stop", "result", "scan"):
             c.subscribe(self.base + t, qos=1)
 
     def send(self, name, body, qos=0):
@@ -142,6 +145,10 @@ class Bridge:
         sys.path.insert(0, self.code)
         self.m = Mqtt(args.broker, args.port, args.site, args.cell)
         self.phase, self.msg = "searching", None
+        # 레이저: 둘러보기 때만 끈다. 그 밖(선 찾기·용접 실행)은 켠다(팀원 선 인식·follow5가 레이저 점을 본다)
+        fake = bool(args.video or args.fake_follow5)
+        self.laser = LZ.make("none" if args.camera_only else ("fake" if fake and args.laser == "auto" else args.laser), log=log)
+        self.laser.set(True)
         self.plan = None  # 고정한 경로 {plan_id, path_px, frame_size, ...}
         self.cand, self.cand_t = None, 0.0  # 아직 고정하지 않은 후보
         self.task = None
@@ -172,6 +179,7 @@ class Bridge:
             body["message"] = self.msg[:500]
         if self.joints:
             body["joints_deg"] = self.joints
+        body["laser"] = self.laser.state
         body.update(extra)
         self.m.send("status", body)
 
@@ -315,6 +323,9 @@ class Bridge:
                     self.msg = "카메라는 정상인데 영상이 어둡다(렌즈 가림·조명·팔이 접힌 자세?)" if self.dark else None
                 self.status()
                 for name, msg in self.inbox():
+                    if name == "scan":
+                        self.scan(msg, read)
+                        continue
                     if not self.a.camera_only and self.on_message(name, msg):
                         return  # 승인: 카메라를 놓고 follow5로
                 if self.a.video:
@@ -393,6 +404,60 @@ class Bridge:
             log("확인 결과:", msg.get("task_id"), msg.get("result"))
         return False
 
+    # ── 작업 전 둘러보기(ADR 0019): 우리 서보 드라이버로 직접 ──
+    def scan(self, msg, read):
+        import cv2
+
+        scan_id, preset = msg.get("scan_id") or "scan-%d" % now_ms(), msg.get("preset") or "around"
+        if self.a.camera_only or self.phase not in ("searching", "waiting"):
+            log("둘러보기 거절(%s):" % ("영상만" if self.a.camera_only else self.phase), scan_id)
+            self.status(force=True)
+            return
+        self.plan, self.cand = None, None  # 팔이 움직이면 지금 경로는 쓸모없다
+        log("레이저:", self.laser.set(False), "(둘러보기)")  # 끄고 둘러본다. 스위치가 없으면 always_on(지도 쪽이 점을 지운다)
+        self.set_phase("scanning", None, progress=0.0, step="start")
+        fake = bool(self.a.video or self.a.fake_follow5)
+        if not fake and not self.reset_board():
+            log("서보 보드 리셋 못 함: 그래도 연결해 본다")
+        bus = SC.FakeBus() if fake else sts.Bus(ids=SC.Calib().ids)
+        stop = {"why": None}
+
+        def publish(body, frame):
+            self.m.send("view", body, qos=1)
+            small = frame.copy()
+            cv2.putText(small, "SCAN %s %d/%d" % (body["ring"], body["seq"] + 1, body["total"]), (20, 40), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 255, 0), 2, cv2.LINE_AA)
+            ok, jpg = cv2.imencode(".jpg", small, [cv2.IMWRITE_JPEG_QUALITY, 75])
+            if ok:
+                self.m.frame(jpg.tobytes())
+            self.joints = {"so101_%d" % (i + 1): v for i, v in enumerate(body["joints_deg"].values())}
+
+        def status(phase, progress, step):
+            self.status(force=True, progress=round(min(1.0, max(0.0, progress)), 3), step=step[:64])
+
+        def stop_requested():
+            if STOP:
+                return "브리지 종료"
+            for name, m in self.inbox():
+                if name == "stop":
+                    stop["why"] = "정지 명령(%s)" % m.get("reason")
+            return stop["why"]
+
+        ok, why = False, None
+        try:
+            bus.open()
+            sc = SC.Scanner(bus, SC.Calib(), read, publish, status, stop_requested, log=log, beat=lambda: self.status(),
+                            laser_state=lambda: self.laser.state)
+            ok, why = sc.run(scan_id, preset)
+        except Exception as e:  # noqa: BLE001  서보 연결 실패 등
+            why = "둘러보기 실패: %s" % e
+            log(why)
+        finally:
+            bus.close()
+            self.laser.set(True)
+        log("둘러보기 끝:", scan_id, "완료" if ok else why)
+        self.posed = False
+        self.set_phase("searching", None if ok else (why or "둘러보기 그만둠")[:500])
+
     def open_camera(self):
         if self.a.video:
             import cv2
@@ -447,6 +512,7 @@ class Bridge:
 
     # ── 실행: follow5.py ──
     def run(self):
+        self.laser.set(True)  # 용접 실행: 레이저를 켠다
         self.set_phase("running", None, step="start", progress=0.0)
         if self.a.fake_follow5:
             cmd = [sys.executable, "-u", "-c", FAKE_FOLLOW5, "--snap", self.snap]
@@ -581,6 +647,7 @@ def main():
     ap.add_argument("--line-only", action="store_true", help="시작점·끝점이 안 보여도 선만으로 경로를 제안한다(기본: 둘 다 보여야 제안)")
     ap.add_argument("--video", help="카메라 대신 녹화 영상(팔 없이 시험)")
     ap.add_argument("--fake-follow5", action="store_true", help="follow5 대신 가짜(팔 없이 시험)")
+    ap.add_argument("--laser", default="auto", help="레이저 스위치: auto(Mega를 찾아 보고 없으면 상시 켜짐) | mega[:포트] | none | fake (laser.py)")
     ap.add_argument("--model-version", default=os.environ.get("WELD_MODEL_VERSION", "rule-line-1"), help="경로를 낸 모델(정책) 버전. arm/plan에 실어 서버가 작업 기록에 남긴다. 지금은 팀원 규칙 기반 선 인식")
     args = ap.parse_args()
 

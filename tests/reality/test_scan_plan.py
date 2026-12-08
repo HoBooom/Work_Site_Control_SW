@@ -1,0 +1,203 @@
+"""작업 전 둘러보기(ADR 0019): 동작 계획·눈금 변환·실행(가짜 서보)·시뮬 부딪힘 검사"""
+import json
+import math
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools" / "arm-bridge"))
+sys.path.insert(0, str(ROOT / "reality"))
+import arm_scan as S  # noqa: E402
+
+# 실물 팔에서 쓰던 자세(서보 눈금): 팀원 관측·쉬는 자세, 2026-12-03 0점 맞춘 날 마지막 자세
+STARTS = {"observe": [2121, 1664, 2379, 1919, 88], "rest": [2148, 1266, 2941, 1907, 92], "jog-last": [2152, 2083, 2367, 1962, 112]}
+
+
+def test_plan_has_rings_and_returns_home():
+    q0 = [0, -42, 40, 95, 2]
+    steps = S.plan(q0, "sparse")
+    views = [s for s in steps if s[2]]
+    assert [s[0] for s in views].count("near") == 7 and [s[0] for s in views].count("far") == 7 and [s[0] for s in views].count("up") == 3
+    assert views[0][0] == views[-1][0] == "home" and views[0][1] == views[-1][1] == q0
+    assert len(S.plan(q0, "quick")) < len(steps)
+
+
+def test_dense_plan_overlaps_and_stays_on_the_sparse_path():
+    """촘촘한 둘러보기(기본): 세 줄 × 밑동 10°마다 = 57곳 + 시작·끝. 이웃 시점은 밑동 10°만 다르다(겹침).
+    2026-12-08 실물: 30°마다 19곳은 겹침이 적어 다시점 모델이 시점끼리 잇지 못했다"""
+    q0 = [0, -42, 40, 95, 2]
+    views = [s for s in S.plan(q0) if s[2]]
+    rings = [s[0] for s in views]
+    assert len(views) == 59 and rings.count("near") == rings.count("mid") == rings.count("far") == 19 and "up" not in rings
+    for a, b in zip(views[1:-1], views[2:-1]):
+        if a[0] == b[0]:
+            assert abs(a[1][0] - b[1][0]) == 10.0 and a[1][1:] == b[1][1:]
+    # 지나는 자세는 예전 길의 범위 안: 밑동 ±90°, 손목 60~92°, 같은 자세(stance)
+    for ring, q, view in S.plan(q0)[2:-2]:
+        assert -90 <= q[0] <= 90 and 60 <= q[3] <= 92 and tuple(q[1:3]) == S.STANCE
+
+
+def test_laser_off_scan_skips_laser_guard_and_marks_views():
+    """레이저를 끄고 둘러본다: 레이저 근접 감시는 쉬고(부하만), 시점마다 laser=off, laser_px 없음"""
+    close = _spot(800, 470)  # 켜져 있었다면 멈출 만큼 가깝다
+    sc, sent = _scanner(S.FakeBus(ticks=STARTS["observe"]), lambda: close)
+    sc.laser_state = lambda: "off"
+    ok, why = sc.run("scan-t", "quick")
+    assert ok, why
+    assert all(b["laser"] == "off" and b["laser_px"] is None for b in sent)
+
+
+def test_chunks_never_exceed_ten_degrees():
+    a, b = [0, -42, 40, 95, 2], [-90, -79, 41, 92, 2]
+    prev = a
+    for q in S.chunks(a, b):
+        assert max(abs(x - y) for x, y in zip(q, prev)) <= S.CHUNK_DEG + 1e-9
+        prev = q
+    assert prev == b
+
+
+def test_calib_round_trip_and_clamp():
+    cal = S.Calib()
+    for t in STARTS.values():
+        q = cal.to_deg(t)
+        cal2 = S.Calib()
+        cal2.allow(q)
+        assert cal2.to_ticks(q) == t  # 시작 자세로는 정확히 돌아간다(범위 밖이어도)
+    assert cal.to_ticks([200, 0, 0, 0, 0])[0] == cal.to_ticks([110, 0, 0, 0, 0])[0]  # 모델 범위로 자른다
+
+
+def _scanner(bus, frames=None, stop=None):
+    sent = []
+    img = np.full((600, 960, 3), 120, np.uint8)
+    sc = S.Scanner(bus, S.Calib(), lambda: img if frames is None else frames(), lambda body, f: sent.append(body),
+                   lambda *a: None, lambda: stop() if stop else None, log=lambda *a: None, trip_dir=None)
+    sc.laser_line = None  # 합성 영상의 점은 실물 레이저 선 위에 있지 않다
+    return sc, sent
+
+
+def _spot(x, y):
+    """레이저 점(빨간 둘레 + 하얀 심)이 (x, y)에 있는 영상"""
+    im = np.full((600, 960, 3), 120, np.uint8)
+    im[y - 12:y + 12, x - 12:x + 12] = (40, 40, 255)
+    im[y - 4:y + 4, x - 4:x + 4] = (250, 250, 255)
+    return im
+
+
+def test_fake_run_sends_every_view_and_ends_where_it_started():
+    bus = S.FakeBus(ticks=STARTS["jog-last"])
+    sc, sent = _scanner(bus)
+    ok, why = sc.run("scan-t", "around")
+    assert ok and why is None
+    assert [b["seq"] for b in sent] == list(range(59)) and sent[-1]["last"] and sent[0]["ring"] == "home"
+    assert all(b["laser"] == "always_on" for b in sent)  # 스위치가 없으면 켜진 채 찍었다고 적는다
+    assert bus.positions() == STARTS["jog-last"]
+    for b in sent:
+        json.dumps(b)
+        assert set(b["joints_deg"]) == set(S.JOINTS)
+
+
+def test_laser_too_close_aborts_and_goes_back():
+    bus = S.FakeBus(ticks=STARTS["observe"])
+    n = {"k": 0}
+    near = np.full((600, 960, 3), 120, np.uint8)
+    near[556:580, 856:880] = (40, 40, 255)  # 가운데서 멀리 레이저 점(빨간 둘레 + 하얀 심) = 앞의 면이 가깝다
+    near[564:572, 864:872] = (250, 250, 255)
+
+    def frames():
+        n["k"] += 1
+        return near if n["k"] > 30 else np.full((600, 960, 3), 120, np.uint8)
+
+    sc, sent = _scanner(bus, frames)
+    ok, why = sc.run("scan-t", "around")
+    assert not ok and "가깝다" in why
+    assert bus.positions() == STARTS["observe"]
+
+
+def test_near_guard_follows_home_spot_and_needs_repeats():
+    """실물 첫 둘러보기(2026-12-08): 쉬는 자세에서 이미 299px, 가는 길에 320px 한 장으로 멈췄다.
+    문턱은 시작 자세 + 30px이고, 두 장 연달아 넘어야 멈춘다"""
+    home, once, close = _spot(749, 431), _spot(770, 440), _spot(800, 470)  # 가운데서 299px, 320px(문턱 329 안), 360px
+    seq = {"k": 0}
+
+    def frames_once():  # 시작 자세 + 문턱을 한 장만 넘는다(반사)
+        seq["k"] += 1
+        return close if seq["k"] == 20 else (once if seq["k"] % 7 == 0 else home)
+
+    sc, sent = _scanner(S.FakeBus(ticks=STARTS["observe"]), frames_once)
+    ok, why = sc.run("scan-t", "around")
+    assert ok, why
+    assert 325 < sc.near_limit < 335
+
+    seq["k"] = 0
+
+    def frames_close():  # 스무 장째부터 계속 가깝다
+        seq["k"] += 1
+        return close if seq["k"] >= 20 else home
+
+    sc, sent = _scanner(S.FakeBus(ticks=STARTS["observe"]), frames_close)
+    ok, why = sc.run("scan-t", "around")
+    assert not ok and "2번 연달아" in why
+
+
+def test_laser_line_rejects_brass_glint():
+    """2026-12-08 실물: 둘러보기를 멈춘 것은 놋쇠 핀 끝의 반사(866,224)였다. 레이저 선(실물 두 점)에서 235px 떨어져 버린다"""
+    line = S.load_laser_line()
+    assert line is not None
+    glint, real = _spot(866, 224), _spot(558, 354)
+    assert S.find_laser(glint, line=line) is None
+    assert S.find_laser(glint) is not None  # 선 없이는 잡혔다
+    x, y = S.find_laser(real, line=line)
+    assert abs(x - 558) < 3 and abs(y - 354) < 3
+
+
+def test_plan_is_collision_free_in_sim():
+    """시뮬 팔(같은 모델)에서 10°씩 지나는 모든 자세: 작업대·자기 몸에 닿지 않는다(쉬는 자세는 원래 받침에 닿아 있어 빼고 본다)"""
+    pytest.importorskip("mujoco")
+    sys.path.insert(0, str(ROOT / "sim"))
+    from demo_scene import DemoScene
+    ds = DemoScene("scene_pin")
+    cal = S.Calib()
+    for name, t in STARTS.items():
+        q0 = cal.to_deg(t)
+        ds.set_pose(np.radians(q0))
+        touching0 = ds.s.in_collision()
+        cur, hits, minz = q0, 0, 9.0
+        for ring, q, _view in S.plan(q0):
+            for qq in S.chunks(cur, q):
+                ds.set_pose(np.radians(qq))
+                d = max(abs(a - b) for a, b in zip(qq, q0))
+                if not (touching0 and d < 10.5):  # 쉬는 자세 바로 옆(첫 걸음)은 받침에 닿은 채다
+                    hits += ds.s.in_collision()
+                minz = min(minz, ds.cam_pose()[0][2])
+            cur = q
+        assert hits == 0, name
+        if name != "rest":
+            assert minz > 0.08, (name, minz)
+
+
+def test_numpy_kinematics_matches_mujoco():
+    pytest.importorskip("mujoco")
+    sys.path.insert(0, str(ROOT / "sim"))
+    from demo_scene import DemoScene
+    from kinematics import Arm
+    ds, arm = DemoScene("scene_pin"), Arm()
+    rng = np.random.default_rng(1)
+    for _ in range(10):
+        q = rng.uniform(-1.4, 1.4, 5)
+        ds.set_pose(q)
+        with ds.truth():
+            eye, R = ds.cam_pose()
+        T = arm.camera_gl(q)
+        assert np.allclose(T[:3, 3], eye, atol=1e-9) and np.allclose(T[:3, :3], R, atol=1e-9)
+    assert math.isclose(arm.fovy_deg, 60.0)
+
+
+def test_laser_finder_on_real_frame_skips_red_reflection():
+    """실물 영상: 레이저(하얀 심 + 빨간 둘레, 618,364 근처)를 찾고, 원기둥 위 붉은 반사(536,525)는 빼야 한다"""
+    from PIL import Image
+    rgb = np.array(Image.open(ROOT / "tests" / "reality" / "data" / "arm-frame.jpg").convert("RGB"))
+    spot = S.find_laser(rgb[..., ::-1].copy())
+    assert spot is not None and abs(spot[0] - 618) < 8 and abs(spot[1] - 364) < 8

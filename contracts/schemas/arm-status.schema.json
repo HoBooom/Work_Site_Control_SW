@@ -27,9 +27,10 @@
         "running",
         "done",
         "failed",
-        "stopped"
+        "stopped",
+        "scanning"
       ],
-      "description": "searching 경로를 찾는 중, waiting 경로를 보내고 결정을 기다림, running 승인받아 용접 중, done 끝, failed 실패(message에 까닭), stopped 서버의 정지 명령으로 멈춤"
+      "description": "searching 경로를 찾는 중, waiting 경로를 보내고 결정을 기다림, running 승인받아 용접 중, done 끝, failed 실패(message에 까닭), stopped 서버의 정지 명령으로 멈춤, scanning 작업 전 둘러보기 중(ADR 0019, progress에 진행률)"
     },
     "plan_id": {
       "type": "string",
@@ -62,6 +63,15 @@
     "message": {
       "type": "string",
       "maxLength": 500
+    },
+    "laser": {
+      "type": "string",
+      "enum": [
+        "on",
+        "off",
+        "always_on"
+      ],
+      "description": "레이저 상태: on 켬(용접 실행 중·그 밖), off 끔(둘러보기 중: 인식 모델이 붉은 점을 보지 않게), always_on 스위치가 없어 늘 켜져 있다(상시 전원: 둘러보기 영상에서 점을 지워 쓴다)"
     }
   }
 }

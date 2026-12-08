@@ -1,0 +1,10 @@
+{
+  "schema": "arm-scan",
+  "why": "서버가 팔에 둘러보기를 시킨다",
+  "payload": {
+    "v": 1,
+    "ts": 1796040000000,
+    "scan_id": "scan-spider-1-0001",
+    "preset": "around"
+  }
+}

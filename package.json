@@ -20,7 +20,8 @@
     "lab": "cd lab && .venv/bin/python -m app",
     "lab:fake": "cd lab && (test -d ../data/fake/episodes || .venv/bin/python make_fake.py) && .venv/bin/python -m app --episodes ../data/fake/episodes",
     "test:lab": "cd lab && .venv/bin/python -m pytest -q",
-    "test:sim": "uv run --project sim --with pytest --with jsonschema pytest sim -q"
+    "test:sim": "uv run --project sim --with pytest --with jsonschema pytest sim -q",
+    "test:reality": "uv run --project sim --with pytest --with jsonschema --with scipy pytest tests/reality -q"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",

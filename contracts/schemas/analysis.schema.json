@@ -237,7 +237,7 @@
       "type": "array",
       "items": { "type": "string", "minLength": 1 },
       "minItems": 1,
-      "description": "위 숫자를 설명하는 한국어 문장"
+      "description": "위 숫자를 설명하는 한국어 개조식 줄. 맨 앞에 꼬리표 하나([문제]·[주의]·[좋음]·[정보]), 강조는 **…**(화면은 꼬리표를 색 표로, **…**를 굵게 그린다)"
     },
     "text_source": {
       "type": "string",

@@ -259,6 +259,9 @@ class Runtime:
                 log.exception("명령 처리 실패: %s %s", cell, name)
 
     async def command(self, cell: str | None, name: str, payload: dict) -> None:
+        if name == "scan":
+            self.scan(cell, payload)
+            return
         targets = list(self.units) if cell is None else [cell]
         for c in targets:
             u = self.units.get(c)
@@ -267,6 +270,26 @@ class Runtime:
             r = m.command(u, name, payload)
             log.info("%s %s → %s", c, name, u.state if r.accepted else "거부")
             await self._apply(c, r)
+
+    def scan(self, cell: str | None, payload: dict) -> None:
+        """작업 전 둘러보기(cmd/scan, ADR 0019). 작업 상태 머신은 바꾸지 않는다: 둘러보기는 작업이 아니라 센서 동작이다.
+        제안 전(idle)이나 끝난 뒤(completed)만 팔에 보낸다. 승인 대기·수정·실행 중이면 거부한다(팔이 움직이면 제안 경로가 쓸모없어진다)"""
+        u = self.units.get(cell) if cell else None
+        if not u:
+            return
+        cmd_id = payload.get("cmd_id")
+        f = getattr(self.robot, "scan", None)
+        why = None
+        if f is None or not f(cell, dry=True):
+            why = "이 로봇은 둘러보기를 하지 않는다(실물·가상 팔만)"
+        elif u.state not in ("idle", "completed"):
+            why = f"작업 중({u.state})에는 둘러보지 않는다. 끝나거나 거부한 뒤에 한다"
+        if why:
+            log.info("%s scan → 거부: %s", cell, why)
+            self._send(cell, [m.alarm(u, "warning", "CMD_REJECTED", f"scan 거부: {why}", cmd_id=cmd_id)])
+            return
+        scan_id = f(cell)
+        log.info("%s scan → 팔에 보냄(%s)", cell, scan_id)
 
     def invalid_command(self, cell: str | None, name: str, payload: object) -> None:
         cmd_id = payload.get("cmd_id") if isinstance(payload, dict) and isinstance(payload.get("cmd_id"), str) else None

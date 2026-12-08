@@ -18,6 +18,7 @@
 | 서버 | `server/` | `server/docs/README.md` | 작업 상태 머신, 카메라, 경로 수렴, 안전, 저장, 어댑터, Mock |
 | 프론트 | `frontend/` | `frontend/docs/README.md` | 3D 씬, 사이드 패널, 알람, 수정 모드, 메트릭 |
 | 가상 학습 환경 | `sim/` | `sim/docs/README.md` | 우리 팔(SO-101 + 레이저·카메라 끝단) MuJoCo 모델, 용접 장면과 이음선 정답, 닿는 범위(ADR 0012). 시연용 가상 팔 브리지·실시간 지도·이음선 인식 학습(ADR 0015, `sim/docs/demo.md`) |
+| 실물 인식 | `reality/` | `reality/docs/README.md` | 실물 팔 카메라 영상 → 깊이 모델·레이저 배율·작업판·물체 덩어리 → `map`(phase live). Spark에서 돌고, 관제 화면 `/live`가 Tesla 화면처럼 그린다(ADR 0018) |
 | 연구실 서버 | `lab/` | `lab/docs/README.md` | 현장에서 가져온 작업 기록(에피소드)을 읽어 연구자 대시보드 `/admin`에 낸다. 읽기 전용, Spark에서 돈다(ADR 0014) |
 | 인프라·도구 | `infra/`, `tools/` | (각 폴더 README) | 브로커 설정, 실행 스크립트, 시나리오 재생기 |
 | 결정 기록 | `docs/adr/` | `NNNN-제목.md` | 왜 그렇게 설계했는지 한 장씩 |
@@ -28,13 +29,14 @@
 contracts/      docs/ topics.md, schemas/*.json  → frontend 타입과 server 모델을 여기서 생성
 digital-twin/   docs/ assets/ sites/ pipeline/ site-config/ fixtures/ harness/
 server/         docs/ app/ bus/ task/ camera/ snap/ safety/ storage/ metrics/ adapters/ mock/
-frontend/       docs/ src/(app/ bus/ store/ scene/ lab/ panel/ alarms/ metrics/ admin/)
+frontend/       docs/ src/(app/ bus/ store/ scene/ lab/ panel/ alarms/ metrics/ admin/ live/)
 lab/            docs/ app/(색인·HTTP) make_fake.py pull-episodes.sh
+reality/        docs/(devlog.md, img/) perceive.py pipeline.py depth.py live.py world.py recon.py recon_map.py report.py devfig.py devfig_pose.py kinematics.py real_camera.json arm_calib.json spark.sh
 sim/            docs/ arm/ model/(생성물) vendor/(받아 오는 공식 모델, git 제외)
 infra/          mosquitto.conf, 실행 스크립트
 tools/          시나리오 재생기, 토픽 모니터
 data/           task별 저장물 (git 제외)
-tests/          server/(상태 머신, 경로 수렴, 작업 기록) lab/(색인·거르기·HTTP)
+tests/          server/(상태 머신, 경로 수렴, 작업 기록) lab/(색인·거르기·HTTP) reality/(실물 인식 기하)
 docs/           adr/ (구획을 넘는 설계 결정만)
 ```
 
@@ -72,6 +74,8 @@ LAB=fake npm run dev                          # 연구자 대시보드(/admin)�
 npm run lab -- --episodes ../data/episodes    # 연구실 서버만(8091, 옵션 lab/docs/README.md). npm run lab:fake는 가짜 기록으로
 npm run test:lab                              # 연구실 서버 단위 검사(pytest)
 npm run test:sim                              # 가상 팔 검사(카메라 기하·지도·map 계약)
+npm run test:reality                          # 실물 인식 검사(레이저·작업판·물체 덩어리·map 계약, 둘러보기 지도 1·2판과 팔 보정)
+bash reality/spark.sh start                   # Spark에서: 실물 인식(live)·둘러보기 지도(world) 서비스(BROKER=<MIC>:1883). 화면은 맥 VITE_BROKER_URL=ws://<MIC>:9001 npm run dev -w frontend → /live
 uv run --project lab python lab/analyze.py    # 일일 분석 보고서 → data/reports/
 lab/pull-episodes.sh 사용자@MIC주소            # Spark에서: MIC의 작업 기록을 가져온다(지우지 않는다)
 uv run --project sim python sim/make_model.py # 가상 팔·용접 장면 생성(먼저 sim/fetch_so101.py 한 번. 명령은 sim/docs/README.md)
@@ -81,7 +85,7 @@ digital-twin/harness/shot.sh "<랩 주소 인자>"   # 장면 한 장 (/twin-sho
 
 프론트(서버 전): 기능명세 `frontend/docs/spec.md`, F0~F3 완료(ADR 0005, 화면 디자인 ADR 0006). F4는 메트릭·태블릿 기준 화면까지, 태블릿 사람 확인이 남았다.
 
-화면: 연구자 대시보드 `http://localhost:5173/admin`(연구실 서버 `lab/`, ADR 0014, 분석 `/admin?view=analysis`), 시연 `http://localhost:5173/?site=weld-lab`(`./init.sh sim`), 관제 `http://localhost:5173/`(기본 사이트 ship-block, 브로커·Mock 서버. 디자인 시안 Welding Control v3 + `frontend/DESIGN.md`, ADR 0006), 트윈 랩 `/lab`(픽스처) 또는 `/lab?site=ship-block&source=mqtt`(브로커), 로봇 랩 `/lab/robot`.
+화면: 실물 인식 `http://localhost:5173/live`(Tesla 화면처럼 실제 카메라가 본 세계, ADR 0018), 연구자 대시보드 `http://localhost:5173/admin`(연구실 서버 `lab/`, ADR 0014, 분석 `/admin?view=analysis`), 시연 `http://localhost:5173/?site=weld-lab`(`./init.sh sim`), 관제 `http://localhost:5173/`(기본 사이트 ship-block, 브로커·Mock 서버. 디자인 시안 Welding Control v3 + `frontend/DESIGN.md`, ADR 0006), 트윈 랩 `/lab`(픽스처) 또는 `/lab?site=ship-block&source=mqtt`(브로커), 로봇 랩 `/lab/robot`.
 
 서버(ADR 0007): Python FastAPI, Mock 어댑터(vision·robot·camera)로 끝까지 동작하고 관제 L3를 Node Mock 서버와 같이 통과한다. 팔 로봇(팀원 5축 팔, github.com/nth0709/Adventech-Aiot `follow5.py`)은 젯슨이 제어하고, 서버는 MQTT `arm/*`로 경로 승인·거부·진행·완료 확인만 한다(ADR 0011, 젯슨 쪽 예시 `tools/arm-bridge`). 실제 팔로 승인 → 실행 확인이 남았다.
 
@@ -90,3 +94,13 @@ digital-twin/harness/shot.sh "<랩 주소 인자>"   # 장면 한 장 (/twin-sho
 시연(ADR 0015): 가상 팔(`sim/bridge.py`, MuJoCo)이 실물과 같은 MQTT `arm/*`로 관제에 붙어 훑기 → 실시간 3D 지도(셀 토픽 `map`) → 이음선 인식 → 승인 → 레이저 추종을 되풀이한다. 시연 사이트 `weld-lab`(우리 팔 `so101-weld`, `sim/export_urdf.py`). 인식 모델은 Spark에서 가상 영상으로 학습(`sim/make_seam_data.py`, `sim/train_seam.py`)하고 MIC에서 TensorRT로 잰다(`sim/edge/bench_trt.py`). 깊이는 렌더러가 준다(실물은 다시점이 남았다). weld-lab 화면의 L4 기준 이미지는 사람 승인 뒤. 명령·결과는 `sim/docs/demo.md`, 발표 대본 `docs/demo.md`.
 
 카메라 하나로 지도(ADR 0017): 지도 위 이음선 자리는 깊이 없이 여러 시점 투표로 찾고(팔 자세를 아니까. 보정한 팔에서 2.1~2.6mm), 깊이 모델은 화면용 지도에만 쓴다. Spark에서 실제 깊이 모델(DA3, MapAnything)을 돌려 보니 근접 거리 깊이를 3~7배 멀게 내고, 레이저 점·작업판으로 고쳐도 지도 이음선 4.3~18mm였다(실험 3). 추종 1mm 안에는 관절 0.2°·핸드-아이 0.5°/1mm 안이 필요(실험 1). 둘러보기 기록 `weld-scan/1`(`sim/scan.py`), 평가 `sim/eval_map.py`, 실험 `sim/exp_pose_noise.py`·`sim/exp_map_depth.py`, 실물 보정 계산 `sim/real_calib.py`. 작업 중에도 지도를 쌓아(`map`의 `tracking`·`age_s`·`camera`) 관제에서 '따라 보기'로 손목 카메라 뒤를 따라간다. 깊이 모델은 Spark에만 둔다(맥은 관제 서버로만: `bash sim/spark/depth.sh all` → 맥에서 `sim/spark/pull-results.sh`). 시연의 지도 이음선도 투표로 낸다(`sim/bridge.py --seam-source vote`, 기본). 남은 것: 실물 보정·둘러보기(팔 옆에서). 실험 기록 `sim/docs/map-experiments.md`.
+
+실물 인식 화면(ADR 0018): MIC 브리지가 내는 팔 카메라 영상(`arm/frame`)을 Spark의 `reality/live.py`가 받아 한 장마다 세계를 세운다(MapAnything 깊이, 레이저 삼각측량 배율, 작업판 평면, 솟은 점 덩어리, 경로에 가장 가까운 것이 대상). 결과는 `map`(phase live, `objects`·`laser_spot_mm`·`scale_source`)이고, `/live`가 그린다. 용접할 자리는 제 색 점과 이음선, 주변 물체는 회색 덩어리, 우리 카메라와 레이저, 원본 영상, 지연. 실물에서 초당 2.6~3장, 지연 0.5~0.7초. 맥 Mock은 `--depth flat --feed`. 남은 것: 레이저-카메라 간격 실물 보정(지금 28mm 어림), 투표 지도와 합치기.
+
+작업 전 둘러보기 지도(ADR 0019): `/live`의 '주변 둘러보기' → `cmd/scan` → 서버(팔이 쉴 때만) → `arm/scan` → MIC 브리지가 우리 서보 드라이버(`tools/arm-bridge/sts.py`, 팀원 코드 없이)로 팔을 19자세(가까운·먼 고리 밑동 ±90°, 위쪽 셋, 시작 자세로 돌아오기) 돌리며 `arm/view`(영상·보정한 관절 각·레이저 점)를 낸다(`arm_scan.py`, 10°씩·부하·레이저 근접 감시, 멈추면 되짚어 돌아간다). Spark `reality/world.py`가 관절 자세(0점 `tools/arm-bridge/joint_calib.json`, 사슬 `reality/arm_chain.json`)와 시점별 깊이(작업대로 배율, 시점 수·빛줄기로 깎기)로 주변 지도 `world`(retained)를 내고 `/live`가 바탕으로 그린다. Mock: `./init.sh sim` + `uv run --project sim python reality/world.py --broker localhost --site weld-lab`(가상 팔이 둘레 물체 셋을 둔다). Spark: `BROKER=<MIC>:1883 bash reality/spark.sh start world`. 결과: 렌더러 깊이로 물체 25mm 안, 실제 깊이 모델로는 가까운 작업물·원기둥 30mm 안(먼 물체는 놓친다). 실물 첫 둘러보기(6/19장에서 끊김)를 따져 고쳤다: 실물 카메라는 광축 둘레로 180° 돌아 달렸고(`reality/real_camera.json`), 실물 지도는 모든 시점을 관절 자세와 함께 한 번에 넣는 `mapanything-mv` + 작업대 기울기·배율 맞추기로 만든다(점 194 → 5,429, 연결핀 높이 38~48mm). 실패 화면 모음 `world.py --replay … --report`, 개발 기록 `reality/docs/devlog.md`. 실물 19장 둘러보기 완주(2026-12-08 밤, 처음·끝 0.2mm): `/live`에 주변 지도(점 15,349, 대상 핀 39mm). 먼 고리는 작업대 너머 바닥·의자 면을 작업대로 잡아서, 이 둘러보기의 작업대 비율(모델 거리 ÷ 카메라 높이, 실물 약 1.85) 둘레 면만 고른다. 다시 계산해 화면에 내기 `world.py --replay data/scans/<id> --depth mapanything-mv --broker <MIC>:1883 --publish`. 남은 것: 시점끼리 핀 약 35mm 어긋남(핀이 세 조각), 체커보드 K 보정(사람).
+
+둘러보기 지도 2판(ADR 0020): 사용자가 1판을 실패로 판정했다(같은 59장에서 물체 높이 190~214mm, 대상 못 찾음). 원인은 깊이 모델 하나에 길이·자세·모양을 다 맡긴 것. 2판은 일을 나눈다: 둘러보기 59장(가까운·가운데·먼 고리, 밑동 10°마다. 예전 19장은 preset `sparse`) → RoMa v2 대응점 → 팔 보정(관절 자세 + 에피폴라 오차 + '작업대 = 높이 0', 장착·초점거리·렌즈 휨 8개만. 관절 0점은 풀지 않는다) → 삼각측량(길이는 팔 링크에서) → MoGe-2로 빈 곳 채우기(영상을 바로 세워 넣고, 삼각측량에 맞추고, 평평한 곳은 작업대에 붙인다) → MM-Grounding-DINO + SAM 2.1로 물체 이름표(세 시점 넘게 본 것만, 3D에서 합친다). 코드 `reality/recon.py`·`reality/recon_map.py`, 보정 값 `reality/arm_calib.json`, Spark 기본 `WORLD_DEPTH=recon`(1판은 `mapanything-mv`), 맥 Mock `world.py --depth recon-sim`. 계약: `map.objects[].label`·`seen_views`, `scale_source: arm`, `arm/status`·`arm/view`의 `laser`(`on`·`off`·`always_on`). 실물 결과: 에피폴라 25px → 1.1px, 작업대 기울기 0.5°·높이 0.6mm, 연결핀 44mm(실제 43~49mm)·7시점, 의자·전선 이름표, 흰 종이 평평. 레이저는 둘러보기 때 끄고 용접 때 켜게 했지만(`tools/arm-bridge/laser.py`) 실물은 Mega가 답하지 않고 레이저가 상시 전원이라 `always_on`이다(배선은 사람 손). 남은 것: 레이저 배선, 밑동에서 350mm보다 먼 작업대 높이(−14~+17mm, 점 9.5%가 12~30mm 아래), 낮고 무늬 없는 물체, 체커보드 K. 기록 `reality/docs/devlog.md`의 '지도 2판'.
+
+둘러보기 지도 다듬기(ADR 0021): 사용자 요청(틀린 이름, 윤곽 안 깊이, 테슬라 화면 같은 흰 형태와 안개, 속도)으로 2판을 다듬었다. 맞추기를 세 겹으로(화면 전체 → 깊이가 끊긴 면마다 `align_segments` → 윤곽마다 `refine_in_mask`), 작업대는 조각에 면을 맞춰 판정하고(`table_snap`: 모델 법선을 작업대 법선과 바로 견주지 않는다) 느린 휨을 재서 뺀다(`table_surface`). 이름은 구문마다 점수를 내 시점들이 투표하고, 몫 55%에 못 미치면 비운다. 물체 모양은 4mm 높이 격자로 계약에 싣는다(`map.objects[].shape`, 10mm보다 낮은 종이는 화면에 안 낸다). 모델 일은 둘러보는 동안 뒤에서 돌려 끝난 뒤 지도까지 150초 → 13초. `/live`는 흰 덩어리·파란 대상·옅은 바닥 무늬·안개(0.38~0.54m)·그림자로 그린다. 실물 넷에서 같은 숫자: 책상 끝 시점의 책상 −59 → +1~4mm, 가까운 고리 작업대 붙은 몫 22 → 60%, 재단기는 이름 없음, 핀 40~41mm·9~10시점. 다시 돌리기 `world.py --replay … --cache`(14초), 개발 기록 그림 `reality/devfig.py`. 개발 기록은 처리된 영상 → 구조 → 그림 + 데이터 시트 → 해석 순서로 쓴다(`reality/docs/devlog.md`의 '지도 다듬기'). 남은 것: 밑동 350mm 너머 작업대(±3mm 안 24~43%), 핀의 둥근 등(꼭대기 3mm 낮음), 이름 없는 덩어리 11~14개, 레이저는 상시 켜짐 그대로(사용자 결정).
+
+둘러보기 지도, 시점마다 자세 다듬기(ADR 0022): 사용자 요청("둘다 고쳐": 350mm 너머 작업대, 핀의 둥근 등). 원인을 다시 재니 둘 다 앞의 가설과 달랐다. 먼 작업대는 시차 부족이 아니라 쌍마다 통째로 −7~+10mm 떠 있었고(쌍 안은 3mm) = 시점마다의 자세 오차(서보 유격·처짐, 0.3°·1.6mm쯤)였다. 핀이 낮은 것은 작업대 휨 면이 핀 옆 칸막이 받침에 들려 2.8mm를 뺀 탓이었다. '재단기'라 부르던 것은 책상 칸막이고 그 밑의 검은 전선 홈은 실제로 책상보다 낮다(지표는 맨 책상 부채꼴로 잰다). 고친 것: 시점마다 6개 값을 더 푼다(`recon.refine_views`: 에피폴라 + '작업대 대응점 = 높이 0' + '레이저 점 = 작업대 위', 관절 자세에서 0.5°·3mm로 묶음, 지도 구역 안의 대응점만, 물체 픽셀은 작업대 후보에서 뺌), 레이저 줄기를 그 둘러보기로 스스로 보정(`fit_beam`, 간격 29.9~31.1mm. 어림값은 28mm), 휨은 물체 픽셀의 점을 빼고 재고, 물체 모양은 윤곽 안 삼각측량 점으로(`ReconWorld._shape`). 팔 동작은 그대로다. 풀이는 BLAS 한 스레드로(Spark 20코어에 나누면 6.3초, 한 스레드 1.8초). 실물 다섯: 맨 책상 350~520mm ±3mm 안 53~69% → 95~99%, 안 쓴 검증 쌍의 작업대 높이 3.0~4.0 → 1.1~1.9mm, 에피폴라 1.1 → 0.5px, 핀 등 평균 38.9 → 42.5mm(실제 42.7), 끝난 뒤 지도까지 13.4 → 16.4초(온라인 6번). 그림·표 `reality/devfig_pose.py` → `reality/docs/img/v4/`, 개발 기록 `reality/docs/devlog.md`의 '먼 작업대와 핀의 둥근 등'. 남은 것: 핀 높이가 둘러보기마다 39.7~44.4mm로 흩어짐(가까운 시점은 흰 종이라 높이 근거가 레이저 점 하나), 핀 둘레로 번진 채운 점, 450mm 너머 쌍마다 ±3mm 안 61%, `live.py`는 아직 레이저 간격 28mm 어림.

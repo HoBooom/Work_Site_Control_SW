@@ -153,6 +153,17 @@ class ArmRobot:
         self._send("arm/decision", {"plan_id": plan_id, "task_id": task_id, "approve": False})
         log.info("%s 거부 → 팔(plan %s)", cell, plan_id)
 
+    def scan(self, cell, dry: bool = False):
+        """작업 전 둘러보기를 팔에 시킨다(arm/scan, ADR 0019). dry면 할 수 있는지만(이 팔이고 살아 있다). scan_id를 돌려준다"""
+        if cell != self.cell:
+            return None if not dry else False
+        if dry:
+            return self.link.alive
+        self._scan_seq = getattr(self, "_scan_seq", 0) + 1
+        scan_id = f"scan-{cell}-{time.strftime('%Y%m%d-%H%M%S')}-{self._scan_seq}"
+        self._send("arm/scan", {"scan_id": scan_id, "preset": "around"})
+        return scan_id
+
     def stop(self, cell):
         if cell != self.cell:
             return self.fallback.stop(cell)

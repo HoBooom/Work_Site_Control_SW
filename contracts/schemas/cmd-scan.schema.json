@@ -1,0 +1,38 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "cmd-scan",
+  "title": "CmdScan",
+  "description": "주변 둘러보기(ADR 0019). 팔이 쉬고 있을 때만 받는다(작업 중이면 서버가 CMD_REJECTED 알람). 웹→서버, QoS 1, retained 금지. 토픽: innoworks/{site}/{cell}/cmd/scan",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "v",
+    "ts",
+    "cmd_id",
+    "operator"
+  ],
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "ts": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "epoch ms"
+    },
+    "cmd_id": {
+      "type": "string",
+      "minLength": 8,
+      "description": "웹이 만든 명령 id(uuid). 거부 알람이 이 값을 돌려준다"
+    },
+    "operator": {
+      "type": "string",
+      "minLength": 1,
+      "description": "운영자 id"
+    },
+    "reason": {
+      "type": "string",
+      "description": "사람이 적은 이유(선택)"
+    }
+  }
+}

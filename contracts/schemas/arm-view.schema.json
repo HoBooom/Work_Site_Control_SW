@@ -1,0 +1,147 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "arm-view",
+  "title": "ArmView",
+  "description": "innoworks/{site}/{cell}/arm/view. 팔→지도 만드는 쪽(Spark reality/world.py), QoS 1, retained 금지. 둘러보기 한 시점: 원본 영상(인식 그림 없음)과 그때의 관절(ADR 0019). 각도는 joint_calib(0점·방향)을 거친 모델 관절 각이다",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "v",
+    "ts",
+    "scan_id",
+    "seq",
+    "total",
+    "joints_deg",
+    "jpeg",
+    "frame_size"
+  ],
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "ts": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "찍은 시각, epoch ms"
+    },
+    "scan_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "몇 번째 시점(0부터)"
+    },
+    "total": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "이번 둘러보기 시점 수(계획, 촘촘한 둘러보기는 59). 안전 때문에 일찍 끝나면 last가 true인 시점이 마지막이다"
+    },
+    "last": {
+      "type": "boolean",
+      "description": "마지막 시점(시작 자세로 돌아와 찍은 것)"
+    },
+    "ring": {
+      "type": "string",
+      "enum": [
+        "home",
+        "near",
+        "mid",
+        "far",
+        "up"
+      ],
+      "description": "어느 줄의 시점인가: home 시작 자세, near 아래·가까이, mid 그 사이, far 멀리, up 수평·위"
+    },
+    "joints_deg": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "number"
+      },
+      "description": "모델 관절 이름(shoulder_pan, shoulder_lift, elbow_flex, wrist_flex, wrist_roll) → deg"
+    },
+    "ticks": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      },
+      "description": "서보 눈금 그대로(보정 자료)"
+    },
+    "laser_px": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "number"
+      },
+      "minItems": 2,
+      "maxItems": 2,
+      "description": "팔 쪽에서 찾은 레이저 점 픽셀. 못 찾으면 null"
+    },
+    "frame_size": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "minItems": 2,
+      "maxItems": 2,
+      "description": "[너비, 높이] 픽셀"
+    },
+    "jpeg": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9+/]*={0,2}$",
+      "description": "원본 영상 JPEG를 base64로"
+    },
+    "depth_png": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9+/]*={0,2}$",
+      "description": "가상 팔만: 렌더러 깊이(카메라 z축 거리, mm, 16비트 PNG)를 base64로. 실물에는 없다"
+    },
+    "camera": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "position_mm",
+        "orientation_xyzw"
+      ],
+      "properties": {
+        "position_mm": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "orientation_xyzw": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4,
+          "description": "단위 쿼터니언 [x, y, z, w]"
+        },
+        "fov_deg": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 180,
+          "description": "세로 화각"
+        }
+      },
+      "description": "가상 팔만: 진짜 카메라 자세(사이트 좌표). 실물에는 없다(지도 쪽이 관절로 계산한다)"
+    },
+    "laser": {
+      "type": "string",
+      "enum": [
+        "on",
+        "off",
+        "always_on"
+      ],
+      "description": "찍을 때 레이저 상태(arm/status의 laser와 같다). off가 기본이다: 둘러보기는 레이저를 끄고 찍는다"
+    }
+  }
+}

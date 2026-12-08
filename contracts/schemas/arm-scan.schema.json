@@ -1,0 +1,41 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "arm-scan",
+  "title": "ArmScan",
+  "description": "innoworks/{site}/{cell}/arm/scan. 서버→팔, QoS 1, retained 금지. 작업 전에 팔을 여러 방향으로 돌려 주위를 찍는다(ADR 0019). 팔은 둘러보는 동안 arm/status phase=scanning, 시점마다 arm/view, 끝나면 시작 자세로 돌아와 searching",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "v",
+    "ts",
+    "scan_id"
+  ],
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "ts": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "epoch ms"
+    },
+    "scan_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "서버가 만든 둘러보기 id. arm/view와 world.map_id에 그대로 실린다"
+    },
+    "preset": {
+      "type": "string",
+      "enum": [
+        "around",
+        "quick"
+      ],
+      "description": "around 기본(밑동 ±90°, 세 줄), quick 시험용(가운데 줄 3곳)"
+    },
+    "message": {
+      "type": "string",
+      "maxLength": 500
+    }
+  }
+}

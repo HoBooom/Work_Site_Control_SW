@@ -74,6 +74,8 @@ class DemoScene:
         # cam_pose·project·unproject·homography_plane(우리가 계산하는 기하)에만 들어간다. truth() 안에서는 진짜 자세를 준다
         self.cam_err: tuple[np.ndarray, np.ndarray] | None = None
         self._true = False
+        # 팔 둘레 물체(둘러보기 지도 시험용, ADR 0019): (종류, 반 크기 m, 가운데 m, 색). 그리기·깊이에만 들어간다(부딪힘 없음)
+        self.clutter: list[tuple] = []
         self.set_pose(np.zeros(5))
 
     def _has_mat(self, name: str) -> bool:
@@ -214,14 +216,25 @@ class DemoScene:
         return H
 
     # ── 그리기 ──
+    def _add_clutter(self, scn) -> None:
+        for kind, size, pos, rgba in self.clutter:
+            if scn.ngeom >= scn.maxgeom:
+                return
+            g = scn.geoms[scn.ngeom]
+            mujoco.mjv_initGeom(g, kind, np.asarray(size, float), np.asarray(pos, float), np.eye(3).reshape(-1), np.array(rgba, np.float32))
+            _own_geom(g, scn.ngeom)
+            scn.ngeom += 1
+
     def _decorate(self, scn) -> None:
-        """레이저 빔과 용접 자국을 장면에 더한다"""
+        """레이저 빔과 용접 자국(과 둘레 물체)을 장면에 더한다"""
+        self._add_clutter(scn)
         def add(kind, size, a, b, rgba):
             if scn.ngeom >= scn.maxgeom:
                 return
             g = scn.geoms[scn.ngeom]
             mujoco.mjv_initGeom(g, kind, np.zeros(3), np.zeros(3), np.zeros(9), np.array(rgba, np.float32))
             mujoco.mjv_connector(g, kind, size, np.asarray(a, float), np.asarray(b, float))
+            _own_geom(g, scn.ngeom)
             scn.ngeom += 1
 
         for a, b in zip(self.trail[:-1], self.trail[1:]):
@@ -247,6 +260,7 @@ class DemoScene:
         r.enable_depth_rendering()
         try:
             r.update_scene(self.d, camera="wrist_cam")
+            self._add_clutter(r.scene)
             return r.render().copy()
         finally:
             r.disable_depth_rendering()
@@ -272,6 +286,15 @@ class DemoScene:
 
 
 # ── 영상 외란(연기·아크 빛·흔들림). 학습 자료와 시연에서 같이 쓴다 ──
+
+def _own_geom(g, k: int) -> None:
+    """mjv_initGeom은 분류·대상 칸을 비우지 않는다. 칸에 남은 쓰레기 값(category -1 등)이면 렌더러가 가끔 빼먹는다(깊이에서 물체가 사라짐)"""
+    g.category = int(mujoco.mjtCatBit.mjCAT_DECOR)
+    g.objtype = int(mujoco.mjtObj.mjOBJ_UNKNOWN)
+    g.objid = -1
+    g.segid = k
+    g.camdist = 0.0
+
 
 def disturb(rgb: np.ndarray, rng: np.random.Generator, smoke: float = 0.0, glare: float = 0.0, noise: float = 0.0,
             blur: float = 0.0) -> np.ndarray:

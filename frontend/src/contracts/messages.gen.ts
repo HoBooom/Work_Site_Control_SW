@@ -258,7 +258,7 @@ export interface DailyAnalysis {
     ongoing?: boolean;
   }[];
   /**
-   * 위 숫자를 설명하는 한국어 문장
+   * 위 숫자를 설명하는 한국어 개조식 줄. 맨 앞에 꼬리표 하나([문제]·[주의]·[좋음]·[정보]), 강조는 **…**(화면은 꼬리표를 색 표로, **…**를 굵게 그린다)
    *
    * @minItems 1
    */
@@ -382,6 +382,26 @@ export interface ArmResult {
 }
 
 /**
+ * innoworks/{site}/{cell}/arm/scan. 서버→팔, QoS 1, retained 금지. 작업 전에 팔을 여러 방향으로 돌려 주위를 찍는다(ADR 0019). 팔은 둘러보는 동안 arm/status phase=scanning, 시점마다 arm/view, 끝나면 시작 자세로 돌아와 searching
+ */
+export interface ArmScan {
+  v: 1;
+  /**
+   * epoch ms
+   */
+  ts: number;
+  /**
+   * 서버가 만든 둘러보기 id. arm/view와 world.map_id에 그대로 실린다
+   */
+  scan_id: string;
+  /**
+   * around 기본(밑동 ±90°, 세 줄), quick 시험용(가운데 줄 3곳)
+   */
+  preset?: 'around' | 'quick';
+  message?: string;
+}
+
+/**
  * innoworks/{site}/{cell}/arm/status. 젯슨 팔→서버, QoS 0, retained 금지. 0.5초마다와 단계가 바뀔 때. 5초 넘게 없으면 서버는 팔이 꺼진 것으로 본다(실행 중이면 일시정지).
  */
 export interface ArmStatus {
@@ -391,9 +411,9 @@ export interface ArmStatus {
    */
   ts: number;
   /**
-   * searching 경로를 찾는 중, waiting 경로를 보내고 결정을 기다림, running 승인받아 용접 중, done 끝, failed 실패(message에 까닭), stopped 서버의 정지 명령으로 멈춤
+   * searching 경로를 찾는 중, waiting 경로를 보내고 결정을 기다림, running 승인받아 용접 중, done 끝, failed 실패(message에 까닭), stopped 서버의 정지 명령으로 멈춤, scanning 작업 전 둘러보기 중(ADR 0019, progress에 진행률)
    */
-  phase: 'searching' | 'waiting' | 'running' | 'done' | 'failed' | 'stopped';
+  phase: 'searching' | 'waiting' | 'running' | 'done' | 'failed' | 'stopped' | 'scanning';
   /**
    * 팔이 만든 경로 id. 같은 경로를 다시 보낼 때는 같은 id
    */
@@ -417,6 +437,10 @@ export interface ArmStatus {
     [k: string]: number;
   };
   message?: string;
+  /**
+   * 레이저 상태: on 켬(용접 실행 중·그 밖), off 끔(둘러보기 중: 인식 모델이 붉은 점을 보지 않게), always_on 스위치가 없어 늘 켜져 있다(상시 전원: 둘러보기 영상에서 점을 지워 쓴다)
+   */
+  laser?: 'on' | 'off' | 'always_on';
 }
 
 /**
@@ -434,6 +458,91 @@ export interface ArmStop {
   reason: 'estop' | 'pause';
   task_id?: string;
   message?: string;
+}
+
+/**
+ * innoworks/{site}/{cell}/arm/view. 팔→지도 만드는 쪽(Spark reality/world.py), QoS 1, retained 금지. 둘러보기 한 시점: 원본 영상(인식 그림 없음)과 그때의 관절(ADR 0019). 각도는 joint_calib(0점·방향)을 거친 모델 관절 각이다
+ */
+export interface ArmView {
+  v: 1;
+  /**
+   * 찍은 시각, epoch ms
+   */
+  ts: number;
+  scan_id: string;
+  /**
+   * 몇 번째 시점(0부터)
+   */
+  seq: number;
+  /**
+   * 이번 둘러보기 시점 수(계획, 촘촘한 둘러보기는 59). 안전 때문에 일찍 끝나면 last가 true인 시점이 마지막이다
+   */
+  total: number;
+  /**
+   * 마지막 시점(시작 자세로 돌아와 찍은 것)
+   */
+  last?: boolean;
+  /**
+   * 어느 줄의 시점인가: home 시작 자세, near 아래·가까이, mid 그 사이, far 멀리, up 수평·위
+   */
+  ring?: 'home' | 'near' | 'mid' | 'far' | 'up';
+  /**
+   * 모델 관절 이름(shoulder_pan, shoulder_lift, elbow_flex, wrist_flex, wrist_roll) → deg
+   */
+  joints_deg: {
+    [k: string]: number;
+  };
+  /**
+   * 서보 눈금 그대로(보정 자료)
+   */
+  ticks?: number[];
+  /**
+   * 팔 쪽에서 찾은 레이저 점 픽셀. 못 찾으면 null
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  laser_px?: [number, number] | null;
+  /**
+   * [너비, 높이] 픽셀
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  frame_size: [number, number];
+  /**
+   * 원본 영상 JPEG를 base64로
+   */
+  jpeg: string;
+  /**
+   * 가상 팔만: 렌더러 깊이(카메라 z축 거리, mm, 16비트 PNG)를 base64로. 실물에는 없다
+   */
+  depth_png?: string;
+  /**
+   * 가상 팔만: 진짜 카메라 자세(사이트 좌표). 실물에는 없다(지도 쪽이 관절로 계산한다)
+   */
+  camera?: {
+    /**
+     * @minItems 3
+     * @maxItems 3
+     */
+    position_mm: [number, number, number];
+    /**
+     * 단위 쿼터니언 [x, y, z, w]
+     *
+     * @minItems 4
+     * @maxItems 4
+     */
+    orientation_xyzw: [number, number, number, number];
+    /**
+     * 세로 화각
+     */
+    fov_deg?: number;
+  };
+  /**
+   * 찍을 때 레이저 상태(arm/status의 laser와 같다). off가 기본이다: 둘러보기는 레이저를 끄고 찍는다
+   */
+  laser?: 'on' | 'off' | 'always_on';
 }
 
 /**
@@ -629,6 +738,29 @@ export interface CmdResume {
    * 운영자 id(로그인 전에는 브라우저마다 만든 값)
    */
   operator: string;
+}
+
+/**
+ * 주변 둘러보기(ADR 0019). 팔이 쉬고 있을 때만 받는다(작업 중이면 서버가 CMD_REJECTED 알람). 웹→서버, QoS 1, retained 금지. 토픽: innoworks/{site}/{cell}/cmd/scan
+ */
+export interface CmdScan {
+  v: 1;
+  /**
+   * epoch ms
+   */
+  ts: number;
+  /**
+   * 웹이 만든 명령 id(uuid). 거부 알람이 이 값을 돌려준다
+   */
+  cmd_id: string;
+  /**
+   * 운영자 id
+   */
+  operator: string;
+  /**
+   * 사람이 적은 이유(선택)
+   */
+  reason?: string;
 }
 
 /**
@@ -903,7 +1035,7 @@ export interface Heartbeat {
 }
 
 /**
- * innoworks/{site}/{cell}/map. 팔(지도 만드는 쪽)→웹, QoS 0, retained. 손목 카메라로 훑으며 쌓는 실시간 3D 지도와 그 위에서 찾은 이음선(ADR 0015). 작업 중에도 계속 쌓아 지금 보이는 대로 갱신한다(phase tracking, age_s, camera: ADR 0017). 카메라 영상처럼 센서 자료라 작업 상태를 바꾸지 않는다. 좌표는 사이트 좌표계(Z-up), mm.
+ * innoworks/{site}/{cell}/map. 팔(지도 만드는 쪽)→웹, QoS 0, retained. 손목 카메라로 훑으며 쌓는 실시간 3D 지도와 그 위에서 찾은 이음선(ADR 0015). 작업 중에도 계속 쌓아 지금 보이는 대로 갱신한다(phase tracking, age_s, camera: ADR 0017). 카메라 영상처럼 센서 자료라 작업 상태를 바꾸지 않는다. 좌표는 사이트 좌표계(Z-up), mm. 같은 형식을 innoworks/{site}/{cell}/world에도 쓴다: 작업 전 둘러보기로 쌓은 주변 지도(ADR 0019, phase scanning·ready, retained). world는 지금 장면(map)과 따로 남는다
  */
 export interface LiveMap {
   v: 1;
@@ -916,9 +1048,9 @@ export interface LiveMap {
    */
   map_id: string;
   /**
-   * scanning 훑는 중(점이 늘어난다), ready 다 훑었다, tracking 가까이 보기·따라가기 중에도 계속 쌓는 중(ADR 0017)
+   * scanning 훑는 중(점이 늘어난다), ready 다 훑었다, tracking 가까이 보기·따라가기 중에도 계속 쌓는 중(ADR 0017), live 실물 카메라의 지금 한 장면(쌓지 않고 장면마다 새로 낸다, ADR 0018)
    */
-  phase: 'scanning' | 'ready' | 'tracking';
+  phase: 'scanning' | 'ready' | 'tracking' | 'live';
   /**
    * 지금까지 합친 카메라 시점 수
    */
@@ -993,6 +1125,123 @@ export interface LiveMap {
    * 이음선을 찾은 인식 모델 버전
    */
   model_version?: string;
+  /**
+   * 장면 속 물체를 대충의 모양으로(ADR 0018). 작업판 위 바닥 윤곽(다각형)과 높이. 웹은 윤곽을 높이만큼 세운 둥근 덩어리로 그린다. 용접할 대상(kind target)은 점 구름(points)으로도 정확히 보낸다. 둘러보기 지도 2판(ADR 0020)은 인식 모델이 붙인 이름(label)도 보낸다. 고도화(ADR 0021): 물체마다 높이 격자(shape)로 실제 모양을 보낸다
+   *
+   * @maxItems 64
+   */
+  objects?: {
+    id: string;
+    /**
+     * target 용접할 대상, object 그 밖의 물체
+     */
+    kind: 'target' | 'object';
+    /**
+     * 작업판 위 바닥 윤곽 [x, y, z] mm(사이트 좌표), 둘레 순서
+     *
+     * @minItems 3
+     * @maxItems 64
+     */
+    footprint_mm: [
+      [number, number, number],
+      [number, number, number],
+      [number, number, number],
+      ...[number, number, number][]
+    ];
+    /**
+     * 작업판에서 꼭대기까지 높이(윤곽 면의 법선 방향)
+     */
+    height_mm: number;
+    /**
+     * label이 있으면 그 이름의 평균 점수(인식 모델)
+     */
+    confidence?: number;
+    /**
+     * 인식 모델이 붙인 이름(예: 연결핀, 의자, 종이). 이름을 못 붙였거나 여러 시점의 이름이 갈린 물체는 뺀다(ADR 0020·0021)
+     */
+    label?: string;
+    /**
+     * 이 물체를 그 이름으로 본 시점 수(label이 있을 때). 많을수록 믿을 만하다
+     */
+    seen_views?: number;
+    /**
+     * 물체의 실제 모양을 높이 격자로(ADR 0021). 작업판 위에 cols × rows 칸을 깔고 칸마다 꼭대기 높이를 적는다. 웹은 이것으로 물체를 흰 덩어리 모양 그대로 그린다(없으면 footprint_mm을 height_mm만큼 세운 기둥)
+     */
+    shape?: {
+      /**
+       * 격자의 (행 0, 열 0) 칸 바깥 모서리 [x, y, z] mm(사이트 좌표, 작업판 위)
+       *
+       * @minItems 3
+       * @maxItems 3
+       */
+      origin_mm: [number, number, number];
+      /**
+       * 열 방향으로 한 칸 가는 벡터 [x, y, z] mm(사이트 좌표). 길이가 칸 크기
+       *
+       * @minItems 3
+       * @maxItems 3
+       */
+      u_mm: [number, number, number];
+      /**
+       * 행 방향으로 한 칸 가는 벡터 [x, y, z] mm(사이트 좌표). 높이 방향은 u × v(작업판에서 위)
+       *
+       * @minItems 3
+       * @maxItems 3
+       */
+      v_mm: [number, number, number];
+      cols: number;
+      rows: number;
+      /**
+       * 높이 한 눈금(mm). 칸 높이 = 값 × step_mm
+       */
+      step_mm: number;
+      /**
+       * base64. uint8 rows × cols개, 행 우선(행 0부터, 행 안에서는 열 0부터). 0 = 빈 칸(물체 없음)
+       */
+      heights: string;
+    };
+  }[];
+  /**
+   * 영상에서 찾은 레이저 점의 3D 자리(사이트 mm). 웹이 카메라에서 이 점까지 레이저를 그린다
+   *
+   * @minItems 3
+   * @maxItems 3
+   */
+  laser_spot_mm?: [number, number, number];
+  /**
+   * 점들의 mm 배율을 무엇으로 맞췄나. laser 레이저 점 삼각측량, plane 작업판까지 거리, model 깊이 모델 그대로(믿기 어렵다), sim 가상 렌더러, arm 팔 링크 길이(관절 자세로 시점끼리 삼각측량 + 작업대 = 밑동 높이, ADR 0020)
+   */
+  scale_source?: 'laser' | 'plane' | 'model' | 'sim' | 'arm';
+  /**
+   * 둘러보기 시점마다 카메라 자세(사이트 좌표, world 전용). 웹이 어디서 봤는지 작은 사각뿔로 그린다
+   *
+   * @maxItems 64
+   */
+  view_poses?: {
+    /**
+     * @minItems 3
+     * @maxItems 3
+     */
+    position_mm: [number, number, number];
+    /**
+     * 단위 쿼터니언 [x, y, z, w]
+     *
+     * @minItems 4
+     * @maxItems 4
+     */
+    orientation_xyzw: [number, number, number, number];
+    /**
+     * 세로 화각
+     */
+    fov_deg?: number;
+  }[];
+  /**
+   * 팔 밑동(관절 1 축이 작업판과 만나는 점)의 사이트 좌표 mm(world 전용)
+   *
+   * @minItems 3
+   * @maxItems 3
+   */
+  base_mm?: [number, number, number];
 }
 
 /**
@@ -1362,11 +1611,12 @@ export interface CellTopicPayloads {
   'status': Status;
   'vision/metrics': VisionMetrics;
   'map': LiveMap;
+  'world': LiveMap;
 }
 
 export type CellTopicSuffix = keyof CellTopicPayloads;
 
-export const CELL_TOPIC_SUFFIXES: readonly CellTopicSuffix[] = ['robot/state', 'task/state', 'task/proposal', 'task/snap', 'task/progress', 'alarm', 'status', 'vision/metrics', 'map'];
+export const CELL_TOPIC_SUFFIXES: readonly CellTopicSuffix[] = ['robot/state', 'task/state', 'task/proposal', 'task/snap', 'task/progress', 'alarm', 'status', 'vision/metrics', 'map', 'world'];
 
 /** 명령 토픽 접미사(cmd/…) → payload 타입. 웹→서버 */
 export interface CommandPayloads {
@@ -1376,12 +1626,13 @@ export interface CommandPayloads {
   'cmd/approve': CmdApprove;
   'cmd/reject': CmdReject;
   'cmd/confirm': CmdConfirm;
+  'cmd/scan': CmdScan;
   'cmd/estop': CmdEstop;
   'cmd/resume': CmdResume;
 }
 
 export type CommandSuffix = keyof CommandPayloads;
 
-export const COMMAND_SUFFIXES: readonly CommandSuffix[] = ['cmd/edit_start', 'cmd/edit_cancel', 'cmd/drag', 'cmd/approve', 'cmd/reject', 'cmd/confirm', 'cmd/estop', 'cmd/resume'];
+export const COMMAND_SUFFIXES: readonly CommandSuffix[] = ['cmd/edit_start', 'cmd/edit_cancel', 'cmd/drag', 'cmd/approve', 'cmd/reject', 'cmd/confirm', 'cmd/scan', 'cmd/estop', 'cmd/resume'];
 /** 사이트 토픽({prefix}/{site}/{suffix})으로도 보낼 수 있는 명령(모든 로봇 대상) */
 export const SITE_COMMAND_SUFFIXES: readonly CommandSuffix[] = ['cmd/estop', 'cmd/resume'];

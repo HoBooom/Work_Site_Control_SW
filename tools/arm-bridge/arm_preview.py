@@ -66,13 +66,14 @@ RESET_RULE = 'SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="1a8
 
 
 def servo_tty():
-    """서보 보드(CH343, 1a86:55d3)의 tty. 없으면 None"""
-    for link in sorted(glob.glob("/dev/serial/by-id/*1a86*")):
-        return os.path.realpath(link)
-    return None
+    """서보 보드(CH343, 1a86:55d3)의 tty. 없으면 None.
+    cdc_acm이 잡으면 /dev/ttyACM*(by-id 링크 있음), 제조사 드라이버(usb_ch343)가 잡으면 /dev/ttyCH343USB*(링크 없음)라 sts.find_port로 찾는다"""
+    import sts  # noqa: PLC0415  같은 폴더
+
+    return sts.find_port()
 
 
-def reset_servo_board(wait_s=8.0):
+def reset_servo_board(wait_s=8.0, reenum_wait_s=90.0):
     """서보 보드를 소프트웨어로 다시 꽂는다(USBDEVFS_RESET, 팀원 usbreset.py와 같다). (됐는가, 설명)
 
     이 젯슨에서 서보 보드는 USB를 다시 잡은 직후의 첫 연결만 확실히 된다. 한 번 쓰고 닫은 뒤에는
@@ -90,6 +91,7 @@ def reset_servo_board(wait_s=8.0):
         return False, "USB 노드를 못 찾았다: %s" % e
     if not os.access(node, os.W_OK):
         return False, "리셋 권한이 없다(%s). 젯슨에서 한 번: echo '%s' | sudo tee -a /etc/udev/rules.d/99-ch343.rules && sudo udevadm control --reload && sudo udevadm trigger" % (node, RESET_RULE)
+    slow = False
     try:
         fd = os.open(node, os.O_WRONLY)
         try:
@@ -97,14 +99,16 @@ def reset_servo_board(wait_s=8.0):
         finally:
             os.close(fd)
     except OSError as e:
-        return False, "리셋 실패: %s" % e
+        if e.errno != 19:  # ENODEV: 리셋하다 장치가 빠졌다(다시 잡히는 중). 2026-12-08 실물: 커널이 포트 전원을 껐다 켜 1분 뒤 돌아왔다
+            return False, "리셋 실패: %s" % e
+        slow = True
     time.sleep(1.0)
-    deadline = time.time() + wait_s
+    deadline = time.time() + (reenum_wait_s if slow else wait_s)
     while time.time() < deadline:  # tty가 다시 잡힐 때까지(이름이 바뀔 수 있다)
         t = servo_tty()
         if t and os.access(t, os.R_OK | os.W_OK):
-            time.sleep(0.5)
-            return True, "서보 보드 리셋(%s)" % t
+            time.sleep(1.5 if slow else 0.5)
+            return True, "서보 보드 리셋(%s%s)" % (t, ", 장치가 빠졌다 %.0f초 만에 다시 잡혔다" % (time.time() - deadline + reenum_wait_s) if slow else "")
         time.sleep(0.2)
     return False, "리셋 뒤 서보 보드가 다시 잡히지 않았다"
 

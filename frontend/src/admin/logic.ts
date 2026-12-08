@@ -289,3 +289,19 @@ export const NOTABLE_LABEL: Record<Notable['kind'], string> = {
   model_change: '모델 교체',
   pending_checks: '확인 대기',
 };
+
+/** 분석 설명 한 줄(개조식, contracts analysis.text): 맨 앞 꼬리표 [문제]·[주의]·[좋음]·[정보]와 **굵게** 조각으로 나눈다 */
+export type LineTone = 'bad' | 'warn' | 'good' | 'info';
+const TONES: Record<string, LineTone> = { 문제: 'bad', 주의: 'warn', 좋음: 'good', 정보: 'info' };
+export const TONE_LABEL: Record<LineTone, string> = { bad: '문제', warn: '주의', good: '좋음', info: '정보' };
+
+export function parseLine(line: string): { tone: LineTone | null; parts: { text: string; bold: boolean }[] } {
+  const m = /^\[(문제|주의|좋음|정보)\]\s*/.exec(line);
+  const tone = m ? TONES[m[1]] : null;
+  const body = m ? line.slice(m[0].length) : line;
+  const parts = body
+    .split('**')
+    .map((text, i) => ({ text, bold: i % 2 === 1 }))
+    .filter((p) => p.text.length > 0);
+  return { tone, parts };
+}

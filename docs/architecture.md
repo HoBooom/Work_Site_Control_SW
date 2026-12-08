@@ -127,10 +127,11 @@ platform/
 | `{site}/{cell}/robot/state` | 서버→웹 | 0 | | 관절각 + 이동 로봇은 몸통 자세(`base`)·발 자석(`contacts`), 10~20Hz |
 | `{site}/{cell}/vision/metrics` | 서버→웹 | 0 | | 추론 지연, 신뢰도, 외란 강도 |
 | `{site}/{cell}/alarm` | 서버→웹 | 1 | | `alarm_id`, 심각도, 코드, `active`, 거부된 `cmd_id` |
-| `{site}/{cell}/cmd/{이름}` | 웹→서버 | 1 | | `edit_start`, `edit_cancel`, `drag`, `approve`, `confirm`, `estop`, `resume` |
+| `{site}/{cell}/cmd/{이름}` | 웹→서버 | 1 | | `edit_start`, `edit_cancel`, `drag`, `approve`, `confirm`, `estop`, `resume`, `scan`(작업 전 둘러보기, ADR 0019) |
 | `{site}/cmd/{estop\|resume}` | 웹→서버 | 1 | | 사이트 전체 정지·재개 |
 | `operator/{client_id}/heartbeat` | 웹→서버 | 0 | | 1초마다 |
-| `{site}/{cell}/map` | 팔→웹 | 0 | ✓ | 실시간 3D 지도(사이트 mm 점·색·이음선 점수, base64)와 지도 위 이음선. 센서 자료라 서버를 거치지 않는다(ADR 0015). 작업 중 갱신 `phase tracking`, 점마다 지난 초 `age_s`, 손목 카메라 자세 `camera`(ADR 0017) |
+| `{site}/{cell}/map` | 팔→웹 | 0 | ✓ | 실시간 3D 지도(사이트 mm 점·색·이음선 점수, base64)와 지도 위 이음선. 센서 자료라 서버를 거치지 않는다(ADR 0015). 작업 중 갱신 `phase tracking`, 점마다 지난 초 `age_s`, 손목 카메라 자세 `camera`(ADR 0017). 실물 인식은 `phase live`, 물체 `objects[]`(바닥 윤곽 + 높이, 대상·그 밖), `laser_spot_mm`, `scale_source`(ADR 0018, Spark `reality/live.py`가 낸다) |
+| `{site}/{cell}/world` | Spark→웹 | 1 | ✓ | 작업 전 둘러보기 지도(map 형식, `view_poses`·`base_mm`·`objects`, ADR 0019. 2판은 `objects[].label`·`scale_source: arm`, ADR 0020. 물체 모양 `objects[].shape`, ADR 0021) |
 | `{site}/env/{source}` | 센서→서버 | 0 | ✓ | 날씨·현장 센서 값(이름 → 값). 서버가 작업 기록에 남긴다. 웹은 구독하지 않는다(ADR 0013) |
 
 규칙: "지금 값"이 중요한 것(상태·제안·연결)은 retained, 명령·이벤트는 retained 금지. 명령은 요청일 뿐이고 결과는 항상 `task/state`나 `alarm`으로 돌아온다. 모든 명령에는 웹이 만든 `cmd_id`가 있어 거부 알람과 짝을 맞춘다.
@@ -424,6 +425,106 @@ flowchart LR
 
 **상세**: [sim/docs/demo.md](../sim/docs/demo.md), [sim/docs/map-experiments.md](../sim/docs/map-experiments.md)
 
+### 실물 인식 화면 (ADR 0018)
+
+```mermaid
+flowchart LR
+  CAM["MIC weld-arm-bridge<br/>팔 카메라"] -- "arm/frame JPEG · arm/plan" --> BRK[("MIC 브로커<br/>1883 / ws 9001")]
+  BRK --> RL["Spark reality/live.py<br/>MapAnything 깊이 → 작업판 평면 →<br/>레이저 배율 → 물체 덩어리 → 대상"]
+  RL -- "map (phase live)" --> BRK
+  BRK --> LIVE["관제 웹 /live<br/>Tesla 화면처럼(보기 전용)"]
+```
+
+- 한 장면씩 세운다(쉬는 동안 팔 자세를 모르니 여러 장을 합치지 않는다). 원점은 카메라 바로 아래 작업판, 앞은 광축(거의 바로 아래를 보면 영상 위쪽)이다. 사이트 좌표의 셀 자리에 그 장면을 놓는다.
+- 배율: 레이저 점 삼각측량 `z = f·b/r`(b 28mm 어림). 점이 작업판 위면 평면이 레이저 점을 지나게, 아니면 그 자리 깊이로. 점 한가운데의 모델 깊이는 밝아서 볼록하므로 둘레 고리로 판정한다.
+- 정밀도를 나눠 보낸다: 용접할 자리(경로 둘레 12mm 띠, 대상 덩어리)는 점 전부, 작업판은 3분의 1, 그 밖의 물체는 윤곽과 높이만. 솟은 덩어리는 높이와 상관없이 물체다(도구 거르기는 기본으로 끈다).
+- 브리지·관제 서버는 고치지 않는다. 브리지가 이미 내는 영상을 받으니 카메라를 다시 열지 않는다. Mock: 깊이 `flat`(평면 + 상자 둘), 가짜 카메라 `--feed`(맥 브로커에서만).
+
+**상세**: [reality/docs/README.md](../reality/docs/README.md)
+
+### 작업 전 둘러보기 지도 (ADR 0019)
+
+```mermaid
+flowchart LR
+  WEB["관제 웹 /live<br/>'주변 둘러보기'"] -- "cmd/scan" --> SRV["관제 서버<br/>팔이 쉴 때만"]
+  SRV -- "arm/scan" --> BR["MIC weld-arm-bridge<br/>sts.py(우리 서보 드라이버)<br/>arm_scan.py(19자세, 감시)"]
+  BR -- "arm/view<br/>영상·관절 각·레이저 점" --> WL["Spark reality/world.py<br/>관절 자세 + 시점별 깊이 →<br/>작업대 배율 → 칸 쌓기·깎기 → 덩어리"]
+  WL -- "world (retained)" --> WEB
+```
+
+- 자세는 관절 각으로 계산한다(0점 `tools/arm-bridge/joint_calib.json`, 사슬 `reality/arm_chain.json` + `reality/kinematics.py`, numpy만). 가상 팔에서 진짜 자세와 1e-6 안에서 같다.
+- 깊이 모델은 시점마다 배율이 틀리고 흔들린다. 작업대(z=0)로 배율을 맞추고, 칸 하나를 두 시점 넘게 맞혀야 남기고, 빛줄기가 지나간 칸은 깎는다.
+- 팔 동작은 10°씩, 사이마다 서보 부하(60%)와 레이저 근접(약 48mm)을 본다. 멈추면 지나온 길로 시작 자세에 돌아간다. 작업 상태 머신은 바꾸지 않는다(둘러보기는 센서 동작).
+- Mock: 가상 팔(`sim/bridge.py`)이 같은 계획을 MuJoCo에서 돌리고 렌더러 깊이·진짜 자세를 함께 싣는다.
+
+**상세**: [ADR 0019](adr/0019-작업-전-둘러보기-지도.md), [reality/docs/README.md](../reality/docs/README.md)
+
+### 둘러보기 지도 2판: 여러 모델 조합 (ADR 0020)
+
+1판(깊이 모델 하나에 자세와 영상을 통째로)은 실물에서 실패했다. 2판은 일을 나눠 일마다 다른 모델·방법을 쓴다. 토픽과 흐름은 위와 같고 Spark 안의 지도 만들기만 바뀐다(`reality/recon.py`, `reality/recon_map.py`).
+
+```mermaid
+flowchart LR
+  V["arm/view × 59<br/>(세 고리, 밑동 10°마다)"] --> M["대응점<br/>RoMa v2"]
+  M --> C["보정<br/>관절 자세 + 에피폴라 오차<br/>+ 작업대 = 높이 0"]
+  C --> T["삼각측량<br/>길이는 팔 링크에서"]
+  T --> F["채우기<br/>MoGe-2 깊이·법선<br/>→ 삼각측량에 맞춤"]
+  F --> O["물체<br/>Grounding DINO + SAM 2.1<br/>→ 3D에서 합치기"]
+  O --> W["world (retained)<br/>objects[].label"]
+```
+
+- 둘러보는 동안에는 삼각측량 점만 낸다(`scanning`). 마지막 시점에서 채우기·물체까지 하고 `ready`를 낸다.
+- 보정 값은 `reality/arm_calib.json`에 둔다. 새 둘러보기의 에피폴라 오차가 1.5px를 넘으면 그 둘러보기로 다시 맞춘다.
+- 레이저 상태(`on`·`off`·`always_on`)를 `arm/status`·`arm/view`에 싣는다. 둘러보는 동안 끄고 용접 때 켠다. 스위치가 없으면 `always_on`이고 지도 쪽이 레이저 점 둘레의 대응점을 버린다.
+- Mock: `world.py --depth recon-sim`(모델 없이, 가상 팔의 렌더러 깊이·진짜 자세로 대응점).
+
+**상세**: [ADR 0020](adr/0020-둘러보기-지도-2판-여러-모델-조합.md), [reality/docs/devlog.md](../reality/docs/devlog.md)
+
+### 둘러보기 지도 다듬기: 모양·이름·속도 (ADR 0021)
+
+**무엇**: 2판 위에서 물체를 실제 모양의 흰 덩어리로 보여 주고(테슬라 화면처럼, 먼 곳은 안개), 틀린 이름을 없애고, 끝난 뒤 지도까지를 150초 → 13초로 줄였다.
+
+```mermaid
+flowchart LR
+  V["시점이 올 때마다<br/>(둘러보는 중, 뒤에서)"] --> M["MoGe-2 · Grounding DINO · SAM 2.1"]
+  M --> A["맞추기 세 겹<br/>화면 전체 → 면마다 → 윤곽마다"]
+  A --> S["작업대 판정<br/>조각에 면을 맞춰서<br/>+ 느린 휨 빼기"]
+  S --> O["물체<br/>이름 투표(몫 55%)<br/>4mm 높이 격자"]
+  O --> W["world<br/>objects[].shape"]
+  W --> UI["/live<br/>흰 덩어리 · 파란 대상 · 안개"]
+```
+
+- 맞추기: 한 장 깊이는 떨어진 면끼리의 거리 비율을 틀린다(책상 끝 시점에서 책상이 59mm 꺼졌다) → 깊이가 끊긴 면마다 따로 맞춘다.
+- 작업대: 모델 법선을 작업대 법선과 바로 견주지 않는다(가까운 고리에서 통째로 16° 어긋난다). 조각에 면을 맞춰 기울기로 본다.
+- 이름: 시점마다 1·2등을 모아 투표한다. 몫이 55%에 못 미치면 이름을 비운다.
+- 모양: 물체마다 4mm 높이 격자를 `objects[].shape`로 싣는다. `/live`가 매끈한 흰 메시로 세운다.
+- 속도: 모델 일은 팔이 움직이는 동안 뒤에서 한다(한 장 2.05초 < 팔 2.7초).
+
+**상세**: [ADR 0021](adr/0021-둘러보기-지도-다듬기-모양-이름-속도.md), [reality/docs/devlog.md](../reality/docs/devlog.md)(처리된 영상·데이터 시트·해석)
+
+### 둘러보기 지도: 시점마다 자세 다듬기 (ADR 0022)
+
+**무엇**: 먼 작업대가 뜨고 대상(연결핀)의 등이 낮고 평평하던 것을 고쳤다. 팔 보정(장착 값 8개)이 못 잡는 **시점마다의 자세 오차**(서보 유격·처짐, 0.3°·1.6mm쯤)를 시점마다 6개 값으로 더 푼다. 팔 동작은 그대로다.
+
+```mermaid
+flowchart LR
+  M["대응점<br/>(지도 구역 안의 것만)"] --> R["시점마다 자세 다듬기<br/>① 에피폴라<br/>② 작업대 대응점 = 높이 0<br/>③ 레이저 점 = 작업대 위"]
+  J["관절 자세 + 장착 값"] --> R
+  L["레이저 점의 자리"] --> B["레이저 줄기 보정<br/>x = x∞ + b / z"] --> R
+  O["물체 윤곽"] -- "작업대 후보에서 뺀다" --> R
+  R --> T["삼각측량"]
+  T --> S["작업대 휨<br/>(물체 픽셀의 점은 빼고)"]
+  T --> SH["물체 모양<br/>윤곽 안 삼각측량 점"]
+```
+
+- 원인: 쌍마다 삼각측량한 작업대가 쌍 안에서는 3mm 안인데 쌍끼리 −7~+10mm 떠 있었다. 시차 부족이 아니라 그 시점의 자세다.
+- 작업대 점은 쌍마다 '가장 낮은 넓은 면'으로 고른다. 책상 밖 바닥·의자의 대응점(40%)은 쓰지 않는다.
+- 레이저 줄기를 그 둘러보기로 스스로 보정한다(간격 29.9~31.1mm). 흰 종이 위의 가까운 시점은 레이저 점이 유일한 높이 근거다.
+- 대상의 모양은 한 장 깊이 대신 윤곽 안 삼각측량 점(약 15만 개)으로 세운다.
+- 실물 다섯: 맨 책상 350~520mm ±3mm 안 53~69% → 95~99%, 핀 등 평균 38.9 → 42.5mm(실제 42.7), 둘러보기마다 39.7~44.4mm로 흩어진다.
+
+**상세**: [ADR 0022](adr/0022-시점마다-자세-다듬기와-삼각측량-모양.md), [reality/docs/devlog.md](../reality/docs/devlog.md)의 '먼 작업대와 핀의 둥근 등'
+
 **상세**: [lab/docs/README.md](../lab/docs/README.md)
 
 ## 8. 검증 하네스
@@ -463,7 +564,7 @@ flowchart LR
 | 비전 모델 | `server/adapters/vision_real.py` | 모델 로드, `infer`에서 출력을 `VisionResult`로(`path_px`는 원본 픽셀, `prob`가 있으면 수렴 정확도가 오른다) |
 | 로봇 제어 | `server/adapters/arm_mqtt.py` | **연결됨(ADR 0011)**: 젯슨 팔과 MQTT `arm/*`. 팔이 경로·영상·상태를 보내고, 서버는 승인(경로)·거부·정지·확인 결과를 보낸다. 팔 실패·무응답은 `ROBOT_FAULT` 일시정지 |
 | 카메라 | `server/camera/device.py` | OpenCV 장치, `server/calib/{site}.json`에 로봇별 장치·호모그래피 |
-| 젯슨 팔 브리지 | `tools/arm-bridge/` | 젯슨에서 팀원 python3로: 팀원 선 인식으로 경로를 찾아 `arm/plan`, 영상 `arm/frame`, 승인되면 `follow5.py` 실행. 팀원 코드는 고치지 않는다 |
+| 젯슨 팔 브리지 | `tools/arm-bridge/` | 젯슨에서 팀원 python3로: 팀원 선 인식으로 경로를 찾아 `arm/plan`, 영상 `arm/frame`, 승인되면 `follow5.py` 실행. 팀원 코드는 고치지 않는다. 작업 전 둘러보기는 우리 서보 드라이버(`sts.py`)와 `arm_scan.py`가 직접 돌린다(ADR 0019) |
 
 각 파일 머리말에 연결 순서를 적어 두었다. 비전 패키지 이름(`weld_vision`)과 시그니처는 아직 확인 전이다.
 
@@ -509,6 +610,11 @@ flowchart LR
 | [0015](adr/0015-가상-팔-시연과-실시간-지도.md) | 가상 팔이 실물과 같은 `arm/*`로 관제에 붙는다. 실시간 3D 지도 토픽 `map`, 시연 사이트 `weld-lab`, `h_px_to_mm`, 가상 영상으로 학습한 인식 모델과 MIC 측정 | 실물이 흔들려도 같은 흐름을 시연한다. 실물로 갈 때 브리지만 바꾼다 |
 | [0016](adr/0016-일일-분석.md) | 일일 분석: 숫자는 연구실 서버의 순수 함수가, 문장은 그 숫자만(로컬 모델은 선택, 숫자 검사) | 연구자가 하루 추이와 함께 나타난 조건을 본다. 지어낸 숫자가 보고서에 들어가지 않게 |
 | [0017](adr/0017-카메라-하나로-3D-지도와-작업-중-지도.md) | 카메라 하나로 지도: 이음선 자리는 깊이 없이 여러 시점 투표, 깊이 모델은 화면용(Spark), 기록 형식 `weld-scan/1`, 작업 중 지도(`map`의 `tracking`·`age_s`·`camera`)와 따라 보기, 가상 팔 자세 오차, 실물 보정 계산 | 실물에는 깊이 센서가 없다. 실제 깊이 모델은 근접 거리에서 배율·모양을 크게 틀렸고(레이저·작업판으로 고쳐도 4.3~18mm), 팔 자세를 아는 여러 시점 투표가 보정한 팔에서 판단선(5mm) 안에 들었다 |
+| [0018](adr/0018-실물-카메라-실시간-인식-화면.md) | 실물 인식 화면 `/live`: Spark `reality/live.py`가 MIC 영상을 받아 한 장마다 세계를 세우고 `map`(phase live, `objects`·`laser_spot_mm`·`scale_source`)으로 낸다. 용접할 자리는 정확히, 주변 물체는 덩어리, 도구는 뺀다 | 실제 카메라가 본 세계를 사람이 실시간으로 지켜보는 화면(Tesla 자율주행 화면 기준). 쉬는 동안 팔 자세가 없어 한 장씩 세운다 |
+| [0022](adr/0022-시점마다-자세-다듬기와-삼각측량-모양.md) | 둘러보기 지도: 시점마다 자세 다듬기(에피폴라 + 작업대 높이 0 + 레이저 점), 레이저 줄기 스스로 보정, 휨은 물체 픽셀을 빼고, 물체 모양은 삼각측량 점으로. 맨 책상 ±3mm 안 53~69% → 95~99%, 핀 등 38.9 → 42.5mm |
+| [0021](adr/0021-둘러보기-지도-다듬기-모양-이름-속도.md) | 둘러보기 지도 다듬기: 맞추기 세 겹(화면·면·윤곽), 조각 면으로 작업대 판정, 작업대 휨 빼기, 이름 투표(갈리면 비움), 물체 모양 `objects[].shape`, 모델 일을 둘러보는 동안(끝난 뒤 13초), `/live` 흰 덩어리·안개 |
+| [0020](adr/0020-둘러보기-지도-2판-여러-모델-조합.md) | 둘러보기 지도 2판: 59장 촘촘히, 레이저 상태를 계약에, RoMa v2 대응점 → 팔 보정 → 삼각측량 → MoGe-2 채우기 → Grounding DINO + SAM 2.1 이름표(`objects[].label`, `scale_source: arm`) | 1판은 실물에서 실패(물체 높이 190~214mm, 대상 못 찾음). 깊이 모델 하나에 길이·자세·모양을 다 맡긴 것이 원인이었다 |
+| [0019](adr/0019-작업-전-둘러보기-지도.md) | 작업 전 둘러보기 지도: 서버 `cmd/scan` → MIC 우리 서보 드라이버로 19자세 → Spark `reality/world.py`가 관절 자세 + 깊이로 `world` 지도 |
 
 ## 12. 알려진 한계와 열린 문제
 

@@ -38,6 +38,16 @@ from demo_scene import DemoScene, densify, disturb  # noqa: E402
 from live_map import SeamVote, VoxelMap, quat_xyzw  # noqa: E402
 from perception import Perceiver, path_from_prob  # noqa: E402
 
+sys.path.insert(0, str(ROOT / "tools" / "arm-bridge"))
+import arm_scan  # noqa: E402  실물 팔과 같은 둘러보기 계획(ADR 0019)
+
+# 팔 둘레 물체(작업 영역 밖, 둘러보기 지도에서 회색 덩어리로 보여야 한다). 반 크기·가운데는 받침 기준 m
+CLUTTER = [
+    ("cyl", (0.02, 0.035, 0), (0.13, 0.22, 0.035), (0.72, 0.52, 0.32, 1)),  # 원기둥(실물에서 옆에 세워 둔 것 흉내)
+    ("box", (0.03, 0.04, 0.025), (0.10, -0.24, 0.025), (0.45, 0.47, 0.52, 1)),  # 상자
+    ("box", (0.02, 0.02, 0.06), (0.32, 0.24, 0.06), (0.30, 0.32, 0.36, 1)),  # 기둥
+]
+
 FPS = 10
 FRAME_EVERY = 0.2
 STATUS_EVERY = 0.5
@@ -132,7 +142,7 @@ class Mqtt:
 
     def _on_connect(self, c, _u, _f, rc, _p=None):
         log("MQTT 연결" if rc == 0 else f"MQTT 연결 실패 {rc}")
-        for t in ("decision", "stop", "result"):
+        for t in ("decision", "stop", "result", "scan"):
             c.subscribe(self.base + "arm/" + t, qos=1)
 
     def send(self, name: str, body: dict, qos: int = 0, retain: bool = False) -> None:
@@ -197,6 +207,7 @@ class SimArm:
         self.overlay = None  # 영상 위에 옅게 칠할 확률 지도
         self.errors: list[float] = []
         self.task_count = 0
+        self.scan_req: dict | None = None
         self.new_workpiece()
 
     # ── 장면 ──
@@ -206,6 +217,10 @@ class SimArm:
         name = SCENES[self.scene_key]
         if self.ds is None or self.ds.name != name:
             self.ds = DemoScene(name)
+            if self.a.clutter:
+                import mujoco
+                kinds = {"cyl": mujoco.mjtGeom.mjGEOM_CYLINDER, "box": mujoco.mjtGeom.mjGEOM_BOX}
+                self.ds.clutter = [(kinds[k], size, pos, rgba) for k, size, pos, rgba in CLUTTER]
             self.ds.set_pose(REST)
         self.ds.cam_err = self.cam_err
         q = self.ds.q
@@ -226,7 +241,7 @@ class SimArm:
         if not force and t - self.t_status < STATUS_EVERY:
             return
         self.t_status = t
-        body = {"phase": self.phase, "joints_deg": self.joints_deg()}
+        body = {"phase": self.phase, "joints_deg": self.joints_deg(), "laser": "on" if self.ds.beam else "off"}
         if self.plan:
             body["plan_id"] = self.plan["plan_id"]
         if self.task:
@@ -535,10 +550,56 @@ class SimArm:
             elif name == "stop":
                 if self.phase == "running":
                     self.stop_req = msg.get("reason", "estop")
+            elif name == "scan":
+                if self.phase in ("searching", "waiting"):
+                    self.scan_req = msg
+                else:
+                    log("둘러보기 거절(%s)" % self.phase)
             elif name == "result":
                 log("확인 결과:", msg.get("task_id"), msg.get("result"))
                 if self.phase in ("done", "failed"):
                     self.pending = ("result", msg.get("result"), False)
+
+    # ── 작업 전 둘러보기(ADR 0019): 실물 팔과 같은 계획(arm_scan.plan), 시점마다 arm/view(렌더러 깊이·진짜 자세를 함께) ──
+    def lookaround(self, msg: dict):
+        scan_id, preset = msg.get("scan_id") or f"scan-{now_ms()}", msg.get("preset") or "around"
+        self.plan = None
+        q0 = np.degrees(self.ds.q)
+        steps = arm_scan.plan(q0.tolist(), preset)
+        total = sum(1 for s in steps if s[2])
+        self.progress = 0.0
+        self.set_phase("scanning", None, "start")
+        log(f"둘러보기 {scan_id}: 시점 {total}")
+        seq, cur = 0, q0
+        for k, (ring, q, view) in enumerate(steps):
+            q = np.asarray(q, float)
+            yield from self.move_to(np.radians(q), max(0.3, float(np.max(np.abs(q - cur))) / 60.0))
+            cur = q
+            if not view:
+                continue
+            with self.ds.truth():
+                rgb = self.ds.render()
+                depth = self.ds.render_depth()
+                cam = self.camera_site()
+                laser_px = None  # 둘러보기는 레이저를 끄고 찍는다(가상 팔의 빛줄기는 실행 때만 켜진다). 레이저 점 없이 지도를 만든다
+            buf = io.BytesIO()
+            Image.fromarray(rgb).save(buf, format="JPEG", quality=88)
+            dpng = io.BytesIO()
+            Image.fromarray(np.clip(np.round(depth * 1000.0), 0, 65535).astype(np.uint16)).save(dpng, "PNG")
+            import base64
+            self.m.send("arm/view", {
+                "scan_id": scan_id, "seq": seq, "total": total, "last": k == len(steps) - 1, "ring": ring,
+                "joints_deg": self.joints_deg(), "laser_px": laser_px, "laser": "off", "frame_size": [int(rgb.shape[1]), int(rgb.shape[0])],
+                "jpeg": base64.b64encode(buf.getvalue()).decode(), "depth_png": base64.b64encode(dpng.getvalue()).decode(), "camera": cam,
+            }, qos=1)
+            seq += 1
+            self.progress = seq / total
+            self.step = f"{ring} {seq}/{total}"
+            self.send_frame(rgb, force=True)
+            self.status(force=True)
+            yield
+        self.progress = None
+        self.set_phase("searching", "둘러보기 끝", None)
 
     # ── 큰 흐름 ──
     def cycle(self):
@@ -599,6 +660,8 @@ class SimArm:
         while not STOP:
             t = time.time()
             self.on_messages()
+            if self.scan_req is not None:
+                gen, self.scan_req = self.lookaround(self.scan_req), None
             try:
                 next(gen)
             except StopIteration:
@@ -621,6 +684,7 @@ def make_parser() -> argparse.ArgumentParser:
     ap.add_argument("--site", default="weld-lab")
     ap.add_argument("--cell", default=None, help="기본: 사이트의 첫 셀")
     ap.add_argument("--scene", choices=["pipe", "pin", "alternate"], default="alternate")
+    ap.add_argument("--no-clutter", dest="clutter", action="store_false", help="팔 둘레 물체(원기둥·상자·기둥, ADR 0019)를 두지 않는다")
     ap.add_argument("--model", default=None, help="이음선 인식 ONNX(기본 sim/model/seam_unet.onnx, 없으면 정답 마스크)")
     ap.add_argument("--oracle", action="store_true", help="학습 모델 대신 정답 마스크")
     ap.add_argument("--views", type=int, default=7, help="훑기 시점 수")

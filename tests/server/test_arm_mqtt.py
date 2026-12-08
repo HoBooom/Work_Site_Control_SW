@@ -254,3 +254,28 @@ def test_arm_latency_becomes_metric(h):
     h.run(h.rt.propose("spider-1"))
     assert h.unit.state == "proposed"
     assert h.rt.metrics.latency["spider-1"] == pytest.approx(6.2)
+
+
+def test_scan_goes_to_idle_arm_only(h):
+    """작업 전 둘러보기(cmd/scan, ADR 0019): 쉬는 팔에만 arm/scan. 승인 대기 중·꺼진 팔·Mock 로봇은 거부 알람"""
+    h.cmd("scan")
+    assert not h.out("arm/scan") and h.out("alarm")[-1]["code"] == "CMD_REJECTED", "팔이 꺼져 있으면(상태가 안 오면) 거부"
+    h.arm("arm/status", status("searching"))
+    h.cmd("scan")
+    sc = h.out("arm/scan")[-1]
+    assert sc["scan_id"].startswith("scan-spider-1-") and sc["preset"] == "around"
+    assert h.unit.state == "idle", "둘러보기는 작업 상태를 바꾸지 않는다"
+    h.arm("arm/status", status("scanning", progress=0.5, step="near 4/19"))
+    h.arm("arm/plan", plan())
+    h.run(h.rt.propose("spider-1"))
+    assert h.unit.state == "proposed"
+    n = len(h.out("arm/scan"))
+    h.cmd("scan")
+    assert len(h.out("arm/scan")) == n and "작업 중" in h.out("alarm")[-1]["message"], "승인 대기 중에는 둘러보지 않는다"
+    h.run(h.rt.command("spider-2", "scan", {**OP}))
+    assert "둘러보기를 하지 않는다" in [m["payload"] for c, m in h.sent if c == "spider-2" and m["suffix"] == "alarm"][-1]["message"]
+
+
+def test_scan_contract_routes():
+    assert C.parse("ship-block", "innoworks/ship-block/spider-1/cmd/scan")["name"] == "scan"
+    assert C.parse("ship-block", "innoworks/ship-block/spider-1/arm/view") is None, "둘러보기 시점은 지도 쪽이 받는다(서버는 무시)"

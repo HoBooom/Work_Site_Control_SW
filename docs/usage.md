@@ -258,6 +258,53 @@ uv run --project sim python sim/reach.py           # 닿는 범위 표
 
 **작업 중 지도와 따라 보기(ADR 0017)**: 가상 팔은 가까이 보기·따라가기 동안에도 지도를 쌓는다(1초마다 갱신). 오래 못 본 점은 옅어지고, 손목 카메라 자리는 파란 사각뿔로 보인다. 화면 오른쪽 위 프리셋 줄의 **따라 보기**를 누르면 손목 카메라 뒤에서 그 카메라가 보는 곳을 따라간다(다른 프리셋을 누르면 돌아온다). 끄려면 `SIM_ARGS="--no-live-map"`. 팔 자세 오차를 흉내 내려면 `SIM_ARGS="--joint-noise-deg 0.25 --handeye-err 1 2"`. 실험 명령과 결과는 [sim/docs/map-experiments.md](../sim/docs/map-experiments.md).
 
+## 5-2. 실물 인식 화면 (`/live`, ADR 0018)
+
+실제 팔 카메라가 본 세계를 Tesla 자율주행 화면처럼 실시간으로 본다. 용접할 자리(이음선 둘레와 대상 덩어리)는 제 색 점과 주황 이음선으로 정확히, 주변 물체는 회색 덩어리로 대충 모양만 그린다. 우리 카메라와 보는 범위, 레이저 광선과 점, 오른쪽 위에 원본 영상, 위에 연결·장/초·지연이 보인다. 3초 넘게 새 장면이 없으면 '인식이 멈췄다'가 뜬다. 아래 오른쪽에서 **따라 보기**·**위에서**·**돌려 보기**(끌어서 돌린다)를 고른다. 이 화면은 보기만 하고 명령을 보내지 않는다.
+
+실물: 인식은 Spark에서 돈다(모델이 Spark에만 있다). Spark의 저장소 폴더에서:
+
+```bash
+BROKER=<MIC 주소>:1883 bash reality/spark.sh start
+```
+
+맥에서 개발 서버를 MIC 브로커에 붙여 `http://localhost:5173/live`를 연다.
+
+```bash
+VITE_BROKER_URL=ws://<MIC 주소>:9001 npm run dev -w frontend
+```
+
+맥만으로(Mock, 모델·팔 없이): `npm run broker`, `uv run --project sim python reality/live.py --broker localhost --depth flat --feed tests/reality/data/arm-frame.jpg`, `npm run dev -w frontend` 셋을 띄우고 `/live`를 연다. 가짜 깊이에 상자 둘이 올라가 대상 1·주변 물체 1로 보인다. 다른 셀은 `/live?site=…&cell=…`. 시연(`./init.sh sim`)의 가상 팔 지도도 같은 화면에 그려진다. 자세한 흐름과 배우는 순서는 [reality/docs/README.md](../reality/docs/README.md).
+
+**작업 전 둘러보기(ADR 0019, 지도 2판 ADR 0020, 다듬기 ADR 0021·0022)**: 아래 가운데의 **주변 둘러보기**를 누르면 서버를 거쳐 팔이 주위를 59자세로 돌며 찍고(가까운·가운데·먼 고리 19곳씩, 밑동 10°마다, 시작 자세 2), 시작 자세로 돌아온다. 둘러보는 동안 레이저를 끄고 끝나면 켠다(스위치가 없는 지금 실물은 상시 켜짐으로 표시). 끝나고 약 16초 뒤 물체 이름표(연결핀·의자·전선 …)가 붙은 지도가 뜬다(ADR 0021. 시점마다 자세를 다듬어 먼 책상까지 평평하게, ADR 0022). 그동안 위에 '주변 둘러보는 중'과 진행률이 뜨고, 끝나면 둘레 물체가 실제 모양의 흰 덩어리로(대상은 파란 껍질), 찍은 자리는 옅은 파란 사각뿔로 지도 바탕에 남는다. 밑동에서 0.38m보다 먼 곳은 안개로 흐려지고 0.54m에서 사라진다. 시점마다 이름이 갈린 물체는 이름표 없이 덩어리만 나온다. 작업 중(제안·승인·실행)에는 서버가 거절하고 그 까닭이 화면에 뜬다. 지도는 Spark의 `world` 서비스가 만든다.
+
+```bash
+BROKER=<MIC 주소>:1883 bash reality/spark.sh start world
+```
+
+지도 만드는 법은 `WORLD_DEPTH`로 고른다. 기본 `recon`(2판: RoMa v2 + 팔 보정 삼각측량 + MoGe-2 + Grounding DINO·SAM 2.1), `mapanything-mv`(1판). 저장한 둘러보기를 다시 계산해 화면에 내고 화면 모음을 남기려면 Spark에서:
+
+```bash
+~/env_depth/bin/python reality/world.py --replay data/scans/<scan_id> --depth recon --broker <MIC 주소>:1883 --publish --report data/reports/<이름>.html
+```
+
+맥만으로(Mock): `./init.sh sim`을 띄우고, 다른 창에서 지도 서비스를 띄운 뒤(2판을 모델 없이 보려면 `--depth recon-sim`) `http://localhost:5173/live?site=weld-lab`에서 누른다(가상 팔이 둘레에 원기둥·상자·기둥을 둔다).
+
+```bash
+uv run --project sim python reality/world.py --broker localhost --site weld-lab
+```
+
+실물 팔은 사람이 옆에 있을 때 돌린다. 팔은 10°씩 움직이고, 서보 부하가 60%를 넘거나 레이저 점이 시작 자세보다 30px 넘게 바깥으로(= 더 가까이) 두 장 연달아 가면 멈추고 지나온 길로 돌아간다. 실물 지도는 Spark가 모든 시점을 관절 자세와 함께 MapAnything에 한 번에 넣어 만든다(`mapanything-mv`).
+
+받은 시점은 `data/scans/<scan_id>/`에 남는다. 다시 계산하고 **실패 화면 모음**(시점마다 원본·깊이·높이·지도 되투영 갤러리 + 색 꼬리표 문제 목록)을 만든다(Spark):
+
+```bash
+~/env_depth/bin/python reality/world.py --replay data/scans/<scan_id> --site ship-block --depth mapanything-mv --report data/reports/<scan_id>.html
+~/env_depth/bin/python reality/world.py --replay data/scans/<scan_id> --site ship-block --depth mapanything-mv --broker <MIC>:1883 --publish   # 고친 계산으로 다시 만든 지도를 /live에 낸다
+```
+
+무엇을 왜 고쳤는지는 [reality/docs/devlog.md](../reality/docs/devlog.md)(개조식 개발 기록).
+
 ## 6. 서버 단독 실행과 API
 
 브로커가 떠 있어야 한다(`npm run broker`).
@@ -331,6 +378,7 @@ npx playwright install chromium
 | `digital-twin/harness/check.sh --perf` | L5 성능 포함 | +1분 |
 | `npm run test:server` | 서버 단위 검사만 | 2초 |
 | `npm run test:lab` | 연구실 서버 단위 검사만 | 3초 |
+| `npm run test:reality` | 실물 인식·둘러보기 검사(레이저·작업판·물체 덩어리·map 계약, 둘러보기 계획·서보 패킷·관절 자세·지도 합치기, 모델 없이) | 25초 |
 | `npm test -w frontend` | 프론트 단위 검사만 | 5초 |
 
 끝에 단계별 통과·실패 표가 나온다. 실패한 단계의 로그와 스크린샷 경로가 표 아래에 찍힌다(`digital-twin/harness/out/`).

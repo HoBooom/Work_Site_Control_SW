@@ -17,6 +17,8 @@ import {
   splitText,
   type Analysis as Data,
   type Factor,
+  parseLine,
+  TONE_LABEL,
 } from './logic';
 
 interface Props {
@@ -86,8 +88,8 @@ function FactorRow({ f }: { f: Factor }) {
       <td className="ad-num ad-mono">{f.kind === 'flag' ? percent1(f.mean_fail) : num(f.mean_fail)}</td>
       <td>
         <span className="an-bins" aria-label="구간별 불합격률">
-          {f.bins.map((b) => (
-            <span key={b.label} className="an-bin" title={`${b.label}: 불합격 ${b.fail}/${b.n}건(${percent1(b.n ? b.fail / b.n : null)}), 합격률 ${percent1(b.rate)}`}>
+          {f.bins.map((b, i) => (
+            <span key={`${i}-${b.label}`} className="an-bin" title={`${b.label}: 불합격 ${b.fail}/${b.n}건(${percent1(b.n ? b.fail / b.n : null)}), 합격률 ${percent1(b.rate)}`}>
               <i style={{ height: `${b.n ? (b.fail / b.n) * 100 : 0}%` }} />
               <small>{b.label}</small>
             </span>
@@ -283,11 +285,19 @@ export function Analysis({ filters, meta, tick, onFilters }: Props) {
             <aside className="an-side">
               <section className="ad-card" data-testid="an-text" data-source={a.text_source}>
                 <h3>설명</h3>
-                <ol className="an-text">
-                  {a.text.map((s, i) => (
-                    <li key={i}>{s}</li>
-                  ))}
-                </ol>
+                <ul className="an-text">
+                  {a.text.map((s, i) => {
+                    const l = parseLine(s);
+                    return (
+                      <li key={i} data-tone={l.tone ?? 'info'}>
+                        {l.tone && <span className="an-tag" data-tone={l.tone}>{TONE_LABEL[l.tone]}</span>}
+                        <span>
+                          {l.parts.map((p, k) => (p.bold ? <strong key={k}>{p.text}</strong> : <span key={k}>{p.text}</span>))}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
                 <p className="ad-sub" data-testid="an-source">
                   문장: {TEXT_SOURCE_LABEL[a.text_source]}
                 </p>

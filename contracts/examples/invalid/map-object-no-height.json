@@ -1,0 +1,15 @@
+{
+  "schema": "map",
+  "why": "물체에 높이(height_mm)가 없으면 웹이 덩어리를 세울 수 없다",
+  "payload": {
+    "v": 1,
+    "ts": 1796040000000,
+    "map_id": "live-0001",
+    "phase": "live",
+    "views": 1,
+    "voxel_mm": 2,
+    "count": 0,
+    "points": "",
+    "objects": [{"id": "obj-1", "kind": "object", "footprint_mm": [[0, 0, 0], [10, 0, 0], [0, 10, 0]]}]
+  }
+}
