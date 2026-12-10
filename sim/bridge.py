@@ -48,6 +48,13 @@ CLUTTER = [
     ("box", (0.02, 0.02, 0.06), (0.32, 0.24, 0.06), (0.30, 0.32, 0.36, 1)),  # 기둥
 ]
 
+# 둘러보기 뒤 둘레 물체를 바꾼다(--change-after-scan, ADR 0028): 원기둥을 작업 자리 옆으로 옮긴다. 지도에는 옛 자리에 있다
+CLUTTER_CHANGED = [
+    ("cyl", (0.02, 0.035, 0), (0.20, 0.10, 0.035), (0.72, 0.52, 0.32, 1)),
+    CLUTTER[1],
+    CLUTTER[2],
+]
+
 FPS = 10
 FRAME_EVERY = 0.2
 STATUS_EVERY = 0.5
@@ -208,6 +215,8 @@ class SimArm:
         self.errors: list[float] = []
         self.task_count = 0
         self.scan_req: dict | None = None
+        self.clutter = list(CLUTTER)
+        self.change_at: float | None = None
         self.new_workpiece()
 
     # ── 장면 ──
@@ -220,7 +229,7 @@ class SimArm:
             if self.a.clutter:
                 import mujoco
                 kinds = {"cyl": mujoco.mjtGeom.mjGEOM_CYLINDER, "box": mujoco.mjtGeom.mjGEOM_BOX}
-                self.ds.clutter = [(kinds[k], size, pos, rgba) for k, size, pos, rgba in CLUTTER]
+                self.ds.clutter = [(kinds[k], size, pos, rgba) for k, size, pos, rgba in self.clutter]
             self.ds.set_pose(REST)
         self.ds.cam_err = self.cam_err
         q = self.ds.q
@@ -278,6 +287,22 @@ class SimArm:
             a = (np.clip(self.overlay, 0, 1) * 0.45)[..., None]
             img = (img * (1 - a) + tint * a).astype(np.uint8)
         self.m.frame(self.label(img))
+        if self.a.arm_depth:  # 실물 인식 Mock(ADR 0028): 같은 장면의 렌더러 깊이 + 믿는 카메라 자세
+            import base64
+            dpng = io.BytesIO()
+            Image.fromarray(np.clip(np.round(self.ds.render_depth() * 1000.0), 0, 65535).astype(np.uint16)).save(dpng, "PNG")
+            self.m.send("arm/depth", {"frame_size": [int(img.shape[1]), int(img.shape[0])],
+                                      "depth_png": base64.b64encode(dpng.getvalue()).decode(), "camera": self.camera_site()})
+
+    def change_clutter(self) -> None:
+        """둘러보기 뒤 둘레 물체를 바꾼다(현장이 변한 것처럼). 지도는 옛 모습 그대로다. 둘러보기마다 옛 자리 ↔ 새 자리를 번갈아"""
+        import mujoco
+        moved = self.clutter[0] == CLUTTER[0]
+        self.clutter = list(CLUTTER_CHANGED if moved else CLUTTER)
+        kinds = {"cyl": mujoco.mjtGeom.mjGEOM_CYLINDER, "box": mujoco.mjtGeom.mjGEOM_BOX}
+        if self.a.clutter:
+            self.ds.clutter = [(kinds[k], size, pos, rgba) for k, size, pos, rgba in self.clutter]
+        log("둘레 물체를 바꿨다: 원기둥", "(130, 220) → (200, 100)mm" if moved else "(200, 100) → (130, 220)mm")
 
     def label(self, img: np.ndarray) -> np.ndarray:
         """영상 왼쪽 위에 가상 팔·인식 모델·단계를 적는다(시연 때 무엇을 보고 있는지 알 수 있게)"""
@@ -565,7 +590,7 @@ class SimArm:
         scan_id, preset = msg.get("scan_id") or f"scan-{now_ms()}", msg.get("preset") or "around"
         self.plan = None
         q0 = np.degrees(self.ds.q)
-        steps = arm_scan.plan(q0.tolist(), preset)
+        steps = arm_scan.plan(q0.tolist(), preset, msg.get("outer_pan_deg"))
         total = sum(1 for s in steps if s[2])
         self.progress = 0.0
         self.set_phase("scanning", None, "start")
@@ -600,6 +625,8 @@ class SimArm:
             yield
         self.progress = None
         self.set_phase("searching", "둘러보기 끝", None)
+        if self.a.change_after_scan is not None:
+            self.change_at = time.time() + self.a.change_after_scan
 
     # ── 큰 흐름 ──
     def cycle(self):
@@ -669,6 +696,9 @@ class SimArm:
             if self.plan and self.phase == "waiting" and t - self.t_plan >= PLAN_EVERY:
                 self.t_plan = t
                 self.m.send("arm/plan", self.plan, qos=1)
+            if self.change_at is not None and t >= self.change_at:
+                self.change_at = None
+                self.change_clutter()
             self.send_frame()
             self.status()
             time.sleep(max(0.0, period - (time.time() - t)))
@@ -707,6 +737,10 @@ def make_parser() -> argparse.ArgumentParser:
                     help="지도 위 이음선을 찾는 방법: vote(깊이 없이 여러 시점 투표, 기본, ADR 0017) 또는 depth(깊이로 쌓은 점 구름의 점수)")
     ap.add_argument("--no-live-map", dest="live_map", action="store_false",
                     help="가까이 보기·따라가기 중에는 지도를 쌓지 않는다(기본: 계속 쌓는다, ADR 0017)")
+    ap.add_argument("--no-arm-depth", dest="arm_depth", action="store_false",
+                    help="영상마다 렌더러 깊이·자세(arm/depth)를 내지 않는다(실물 인식 Mock이 쓴다, ADR 0028)")
+    ap.add_argument("--change-after-scan", type=float, default=None, metavar="S",
+                    help="둘러보기가 끝나고 S초 뒤 둘레 원기둥을 작업 자리 옆으로 옮긴다(지도 바뀜 시연, ADR 0028)")
     return ap
 
 

@@ -55,8 +55,9 @@ uv가 없어도 `./init.sh mock`(Node Mock 서버)으로 화면은 볼 수 있�
 
 | 화면 | 주소 |
 | --- | --- |
-| 관제 화면 | http://localhost:5173/ (사이트 고르기: `?site=factory`, 시연은 `?site=weld-lab`) |
-| 연구자 대시보드 | http://localhost:5173/admin (6-1절) |
+| 현장 대시보드 · 작업 화면(태블릿) | http://localhost:5173/field (시연은 `?site=weld-lab`, 4-2절) |
+| 현장 대시보드 · 로봇 트윈 | http://localhost:5173/ (사이트 고르기: `?site=factory`, 시연은 `?site=weld-lab`) |
+| 연구자 대시보드(맥북) | http://localhost:5173/admin (작업 기록, 6-1절) · `?view=debug` 실시간 디버그 · `?view=devlog` 개발 기록 · `/live` 인식 실험 |
 | 트윈 랩(실시간) | http://localhost:5173/lab?site=ship-block&source=mqtt |
 | 로봇 랩 | http://localhost:5173/lab/robot |
 | 서버 API 문서 | http://localhost:8090/api/docs (파이썬 서버만) |
@@ -136,6 +137,26 @@ LAN=1 ./init.sh
 `init.sh`가 맥의 주소를 찍어 준다(예: `http://192.168.0.12:5173/`). 맥과 같은 와이파이의 태블릿 브라우저로 연다. 맥 방화벽이 Node 연결을 물으면 허용한다.
 
 태블릿에서 볼 것: 손가락으로 수정 선 긋기(그리는 동안 페이지가 스크롤되지 않아야 한다), 버튼 크기(주 버튼 64px), 가로·세로 배치.
+
+## 4-2. 시연: 현장 대시보드(태블릿)와 연구자 대시보드(맥북) (ADR 0026)
+
+모든 화면 위에 탭 줄이 있다. 큰 탭 **현장 대시보드(태블릿)** · **연구자 대시보드(맥북)**, 그 안의 작은 탭으로 바꾼다. 탭은 주소의 `site`·`cell`·`broker`를 들고 간다.
+
+| 큰 탭 | 작은 탭 | 주소 | 무엇 |
+| --- | --- | --- | --- |
+| 현장 | 작업 화면 | `/field` | 실제 주변 인식(둘러보기 지도·혼합 모습·뒤 위에서) 위에 다섯 단계(둘러보기 → 용접 자리 찾기 → 사람 승인 → 레이저 추종 → 결과 확인), 팔·용접할 자리·지도 카드, 승인·거부·합격·불합격·재개·주변 둘러보기, 긴급정지 |
+| 현장 | 로봇 트윈 | `/` | 여러 로봇의 3D 트윈, 경로 수정(그리기) |
+| 연구 | 실시간 디버그 | `/admin?view=debug` | 흐름도(토픽마다 마지막으로 받은 지 몇 초), 인식 요약(map·world·photo·splat·팔), 토픽 표와 고른 토픽의 마지막 내용. 받기만 한다 |
+| 연구 | 작업 기록 · 분석 | `/admin`, `/admin?view=analysis` | 6-1절 |
+| 연구 | 개발 기록 | `/admin?view=devlog` | 개발 기록·보고서·ADR을 그림과 함께(그림은 개발 서버에서만) |
+| 연구 | 용접 외란 | `/admin?view=weldfx` | 가상 아크광·연기·불꽃을 입힌 영상과 되살리기 여섯 방법의 표·그림(ADR 0027) |
+| 연구 | 인식 실험 | `/live` | 보이는 모습·출처·미리 보기·보기를 모두 바꿔 보는 화면(5-2절) |
+
+- **실물 시연**: `./init.sh edge 사용자@MIC주소`(4-1절) 뒤 태블릿은 `http://<맥 IP>:5173/field`(`LAN=1`), 맥북은 `http://localhost:5173/admin?view=debug`. 오른쪽 위 띠가 **실물 · 우리 팔**이면 실물 자료다.
+- **시연(가상 팔)**: `./init.sh sim` 뒤 `/field?site=weld-lab`. 띠가 **시연 · 가상 팔**(렌더러 깊이)로 바뀐다. 가상 팔은 둘러보기 지도가 없어 '주변 지도: 없음'이고, 단계는 작업 상태로 간다.
+- 단계와 버튼은 서버가 보낸 상태로만 바뀐다(누른 뒤 응답을 받으면 바뀐다). 경로 수정은 로봇 트윈에서 한다.
+- **실시간 화각**(ADR 0028): `/live`·`/field`에서 둘러보기 지도가 있으면 지도는 회색, 손목 카메라가 지금 보는 칸만 컬러다. 지도와 달라진 곳은 주황 덩어리(새로 생김)·빨간 점선(없어짐)과 높이 이름표로 남고, 카메라가 떠나도 회색으로 남는다. `/live` 오른쪽 아래 '실시간 화각'으로 끄고 켠다(`?fov=0`이면 꺼서 연다). 위 띠: '화각 다시 보는 중 · 자세 출처 · 바뀜 수'. '팔이 시작 자세가 아님'이면 실물 팔이 둘러보기 시작 자세에서 움직였고 관절 각이 없어 칸을 고치지 않는 중이다. '깊이 흔들림(판단 쉼)'은 그 장의 깊이를 못 믿어 색만 칠한 것이다. 시연에서 바뀜을 만들려면 `SIM_ARGS="--change-after-scan 25" ./init.sh sim` 뒤 둘러보기를 하고, `world.py --depth recon-sim`과 `live.py --depth sim`을 띄운다(`reality/docs/README.md`).
+- **용접 외란 시연**(ADR 0027): 작업 화면 오른쪽 '용접 외란 시연' → 원본 · 용접 중 · 영상만 보정 · 지도로 복원을 눌러 바꾸고, 세기(약하게·보통·세게)와 숫자 둘(이음선 경계가 남은 몫 · 원본과 닮은 정도)을 본다. 미리 계산한 결과라 브로커 없이도 뜬다. 다시 만들기는 `reality/docs/devlog/2026-12-10-용접-외란과-지도-복원.md` 8절.
 
 ## 4-1. 실제 로봇 팔(MIC-711D)
 
@@ -281,6 +302,18 @@ VITE_BROKER_URL=ws://<MIC 주소>:9001 npm run dev -w frontend
 ```bash
 BROKER=<MIC 주소>:1883 bash reality/spark.sh start world
 ```
+
+**출처 표시와 작업 자세 미리 보기(ADR 0025)**: 사진·스플랫·혼합 모습에서 **출처 표시**(`&trust=1`)를 켜면 책상 위에 둘러보기가 덜 본 곳을 칠한다(여러 시점이 본 곳 = 비움, 한두 시점 = 옅은 노랑, 메움 = 주황, 생성 = 보라 빗금, 못 본 곳 = 회색 빗금). 왼쪽 아래 범례가 종류마다 몫을 쓴다. 혼합 모습에 대상이 있으면 **작업 자세**(`&preview=1`)가 대상 위로 갈 팔을 파랗게 비쳐 그리고(팔은 움직이지 않는다), 보기 **미리 보기**(`&view=preview`)는 그 손목 카메라가 볼 것을 지도로 그린다. 출처는 지도가 다시 만들어질 때부터 실린다(옛 사진 지도는 버튼이 안 보인다). 생성 월드 모델 평가(Spark): `python reality/wm_bench.py reality/docs/img/v7 data/scans/<id> … [--export data/wm/<이름>] [--pred 이름=폴더]`, Cosmos3-Edge `~/env_cosmos/bin/python reality/wm_cosmos.py data/wm/<이름> data/wm/cosmos`. 지도 그림을 고치는 모델: Sim-Transfer `~/src/wm/cosmos-framework/.venv/bin/python reality/wm_transfer.py data/wm/<이름> data/wm/transfer --controls blur,edge`, ArtiFixer `wm_bench.py … --export data/wm/<이름> --artifixer` 뒤 `~/env_af/bin/python reality/wm_artifixer.py data/wm/<이름> data/wm/artifixer`(셋 다 화면에는 넣지 않았다, ADR 0025).
+
+**혼합 모습과 뒤 위에서 보기(ADR 0024)**: 보이는 모습의 넷째 **혼합**(`/live?look=hybrid`)은 깔개(책상 평균 색)·안개 위에 스플랫, 인식한 형태, 우리 팔 모델을 한 장면에 놓는다. 사진·스플랫이 아직 안 왔어도 고를 수 있다(온 것만으로 그린다). 보기 버튼은 **따라 보기**(손목 카메라 뒤, `&view=follow`) · **뒤 위에서**(팔 뒤 위에서 내려다봄, `&view=chase`. 혼합의 기본) · **위에서** · **돌려 보기**. 책상을 사진 판으로 바꿔 견주려면 `&desk=photo`. 화면의 팔 자세는 팔이 관절 각을 알려 주면 그 값, 아니면 인식한 카메라 자세에 맞춘 값이다. 둘러보기에 높은 줄 10곳(책상 위 296mm)을 더하려면 서버를 `WELD_SCAN_PRESET=chase`로 띄운다(`./init.sh edge …` 앞에 붙인다). 한쪽에 의자 같은 것이 가까워 먼 고리에서 둘러보기가 멈추면 `WELD_SCAN_OUTER_PAN=-90,30`처럼 먼 고리·높은 줄의 밑동 범위를 줄인다. 넘어가기 평가(Spark): `python reality/devfig_chase.py reality/docs/img/v6 data/scans/<id> … [--screen]`.
+
+**보이는 모습(ADR 0023)**: 지도가 뜬 뒤 오른쪽 아래 **보이는 모습**에서 셋을 바꿔 본다. **인식 그대로**(흰 덩어리), **사진 입히기**(인식한 형태 위에 실제 사진. 지도 뒤 약 4초), **스플랫**(가우시안 스플랫. 지도 뒤 약 45초). 아직 안 온 것은 못 누른다. 주소로도 고른다: `/live?look=photo`, `/live?look=splat`, 위에서 보기 `&view=top`. 대상 테두리·이음선·높이 숫자는 어느 모습에서나 인식 값이다. Spark에서 `WORLD_LOOKS=photo bash reality/spark.sh start world`면 사진만, 빈 값(`WORLD_LOOKS=`)이면 둘 다 안 만든다. 저장한 둘러보기로 다시 만들어 화면에 내기:
+
+```bash
+PATH=$HOME/env_depth/bin:/usr/local/cuda/bin:$PATH python reality/world.py --replay data/scans/<scan_id> --depth recon --cache --looks photo,splat --broker <MIC 주소>:1883 --publish
+```
+
+팔 카메라 영상이 멈추면(MIC 기록에 `select() timeout`) 브리지가 6초 뒤 스스로 끝나고 서비스가 다시 띄운다. 둘러보기는 새 영상이 없으면 팔을 움직이지 않는다(`tools/arm-bridge/README.md`).
 
 지도 만드는 법은 `WORLD_DEPTH`로 고른다. 기본 `recon`(2판: RoMa v2 + 팔 보정 삼각측량 + MoGe-2 + Grounding DINO·SAM 2.1), `mapanything-mv`(1판). 저장한 둘러보기를 다시 계산해 화면에 내고 화면 모음을 남기려면 Spark에서:
 

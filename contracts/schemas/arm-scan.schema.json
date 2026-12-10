@@ -29,13 +29,25 @@
       "type": "string",
       "enum": [
         "around",
+        "chase",
         "quick"
       ],
-      "description": "around 기본(밑동 ±90°, 세 줄), quick 시험용(가운데 줄 3곳)"
+      "description": "around 기본(밑동 ±90°, 세 줄 57곳), chase = around + 높은 줄 10곳(뒤 위에서 보는 화면용, ADR 0024), quick 시험용(가운데 줄 3곳)"
     },
     "message": {
       "type": "string",
       "maxLength": 500
+    },
+    "outer_pan_deg": {
+      "type": "array",
+      "items": {
+        "type": "number",
+        "minimum": -110,
+        "maximum": 110
+      },
+      "minItems": 2,
+      "maxItems": 2,
+      "description": "바깥 줄(far)과 높은 줄(high)에서 밑동을 돌릴 범위 [작은 각, 큰 각](deg). 한쪽에 가까운 물체(의자 등)가 있어 레이저 근접 감시가 멈출 때 그쪽을 뺀다. 없으면 전부(−90~+90). near·mid 줄은 그대로 돈다"
     }
   }
 }

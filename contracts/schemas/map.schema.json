@@ -315,7 +315,7 @@
     },
     "view_poses": {
       "type": "array",
-      "maxItems": 64,
+      "maxItems": 96,
       "description": "둘러보기 시점마다 카메라 자세(사이트 좌표, world 전용). 웹이 어디서 봤는지 작은 사각뿔로 그린다",
       "items": {
         "type": "object",

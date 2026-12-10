@@ -50,9 +50,10 @@
         "near",
         "mid",
         "far",
-        "up"
+        "up",
+        "high"
       ],
-      "description": "어느 줄의 시점인가: home 시작 자세, near 아래·가까이, mid 그 사이, far 멀리, up 수평·위"
+      "description": "어느 줄의 시점인가: home 시작 자세, near 아래·가까이, mid 그 사이, far 멀리, up 수평·위, high 팔을 세워 더 높이서(chase 둘러보기)"
     },
     "joints_deg": {
       "type": "object",

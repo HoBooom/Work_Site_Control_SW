@@ -54,10 +54,14 @@ innoworks/{site}/{cell}/arm/status       젯슨 팔→서버  단계·진행률�
 innoworks/{site}/{cell}/arm/decision     서버→젯슨 팔  승인(경로)·거부
 innoworks/{site}/{cell}/arm/stop         서버→젯슨 팔  긴급정지·일시정지
 innoworks/{site}/{cell}/arm/result       서버→젯슨 팔  완료 확인(ok·fail)
-innoworks/{site}/{cell}/arm/scan         서버→팔  작업 전 둘러보기 시작(ADR 0019)
-innoworks/{site}/{cell}/arm/view         팔→지도  둘러보기 한 시점: 원본 영상 base64 + 관절(ADR 0019) + 레이저 상태 laser(on·off·always_on, ADR 0020. arm/status에도)
+innoworks/{site}/{cell}/arm/scan         서버→팔  작업 전 둘러보기 시작(ADR 0019). preset around·chase(높은 줄 10곳 추가, ADR 0024)·quick, outer_pan_deg(먼 고리·높은 줄의 밑동 범위)
+innoworks/{site}/{cell}/arm/depth        팔→지도  가상 팔만: arm/frame 짝의 렌더러 깊이(16비트 PNG, mm)와 진짜 카메라 자세(ADR 0028)
+innoworks/{site}/{cell}/arm/view         팔→지도  둘러보기 한 시점: 원본 영상 base64 + 관절(ADR 0019), ring near·mid·far·high + 레이저 상태 laser(on·off·always_on, ADR 0020. arm/status에도)
 innoworks/{site}/{cell}/map              팔→웹  실시간 3D 지도와 그 위의 이음선, QoS 0, retained
 innoworks/{site}/{cell}/world            지도→웹  둘러보기로 쌓은 주변 지도(map 형식, view_poses·base_mm), QoS 1, retained(ADR 0019). 2판은 objects[].label·seen_views, scale_source arm(ADR 0020). 물체의 실제 모양 objects[].shape(높이 격자: origin_mm·u_mm·v_mm·cols·rows·step_mm·heights, ADR 0021). 이름이 갈리면 label이 없다
+innoworks/{site}/{cell}/world/photo      지도→웹  둘러보기 사진 지도: 실제 사진을 지도 윗면에 입힌 한 장(JPEG + 불투명도 PNG, origin_mm·u_mm·v_mm), QoS 1, retained(ADR 0023 A안). world와 map_id가 같을 때만 쓴다. 선택 support_png(칸마다 출처: 255 셋 넘게 봄 · 192 한두 시점 · 128 메움 · 64 생성 · 0 못 봄)·seen3_pct·generated_pct(ADR 0025)
+innoworks/{site}/{cell}/world/splat      지도→웹  둘러보기 가우시안 스플랫(splat32: 가우시안 하나 32바이트, 사이트 mm), QoS 1, retained(ADR 0023 B안). 화면용: 형태가 world와 다를 수 있다
+innoworks/{site}/{cell}/world/live       지도→웹  화각 칸 다시 보기(ADR 0028): 상태(ok·no_world·no_pose·pose_mismatch·no_depth)·자세 출처·카메라·화각 테두리, 지금 본 칸 view(jpeg + height_png, origin_mm·u_mm·v_mm), 지도와 달라진 곳 changes[](added·removed, polygon_mm·height_mm·in_view·object_id), stats(judged·rise_mm 등). QoS 0, retained. world와 map_id가 같을 때만 쓴다
 innoworks/{site}/env/{source}            센서→서버  날씨·현장 센서 값, retained, QoS 0
 ```
 

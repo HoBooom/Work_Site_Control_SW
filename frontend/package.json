@@ -13,6 +13,7 @@
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
     "@react-three/postprocessing": "^3.2.2",
+    "@sparkjsdev/spark": "^2.4.0",
     "ajv": "8.20.0",
     "mqtt": "5.16.1",
     "postprocessing": "^6.39.6",

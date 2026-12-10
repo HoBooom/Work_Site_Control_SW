@@ -94,6 +94,9 @@ class ArmRobot:
         self.fallback = fallback
         self.link = ArmLink(self.cell)
         self.travel_ms = float(os.environ.get("WELD_ARM_TRAVEL_S", "10")) * 1000
+        self.scan_preset = os.environ.get("WELD_SCAN_PRESET", "around")  # chase면 높은 줄 10곳을 더 둘러본다(ADR 0024)
+        op = os.environ.get("WELD_SCAN_OUTER_PAN", "")                   # "-90,30": 바깥·높은 줄은 이 밑동 범위만(한쪽에 의자 등이 가까울 때)
+        self.scan_outer_pan = [float(v) for v in op.split(",")] if op.count(",") == 1 else None
         self.publish = lambda cell, msg: None  # app이 bus.publish로 바꾼다
         self.rt = None
         self.task: str | None = None  # 지금 실행을 보낸 작업
@@ -161,7 +164,8 @@ class ArmRobot:
             return self.link.alive
         self._scan_seq = getattr(self, "_scan_seq", 0) + 1
         scan_id = f"scan-{cell}-{time.strftime('%Y%m%d-%H%M%S')}-{self._scan_seq}"
-        self._send("arm/scan", {"scan_id": scan_id, "preset": "around"})
+        self._send("arm/scan", {"scan_id": scan_id, "preset": self.scan_preset,
+                                **({"outer_pan_deg": self.scan_outer_pan} if self.scan_outer_pan else {})})
         return scan_id
 
     def stop(self, cell):

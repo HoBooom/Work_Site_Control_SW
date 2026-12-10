@@ -1,0 +1,447 @@
+{
+ "scans": [
+  "scan-spider-1-20261209-184019-1",
+  "scan-spider-1-20261208-223144-6",
+  "scan-spider-1-20261208-220956-5"
+ ],
+ "views_per_scan": [
+  4,
+  8,
+  8
+ ],
+ "levels": {
+  "map": {
+   "zone_psnr": [
+    25.73,
+    24.02,
+    22.88
+   ],
+   "seam_found_pct": [
+    56.97,
+    44.89,
+    24.69
+   ]
+  },
+  "2d": {
+   "zone_psnr": [
+    14.26,
+    11.58,
+    9.89
+   ],
+   "seam_found_pct": [
+    43.12,
+    34.22,
+    28.36
+   ]
+  },
+  "hdr_map": {
+   "zone_psnr": [
+    25.89,
+    24.24,
+    23.05
+   ],
+   "seam_found_pct": [
+    60.46,
+    49.96,
+    24.26
+   ]
+  },
+  "maponly": {
+   "zone_psnr": [
+    24.52,
+    24.35,
+    24.1
+   ],
+   "seam_found_pct": [
+    26.71,
+    27.48,
+    25.29
+   ]
+  },
+  "none": {
+   "zone_psnr": [
+    20.1,
+    13.75,
+    11.31
+   ],
+   "seam_found_pct": [
+    61.51,
+    35.65,
+    9.55
+   ]
+  }
+ },
+ "tradeoff_mid": {
+  "map": [
+   24.02,
+   44.89
+  ],
+  "2d": [
+   11.58,
+   34.22
+  ],
+  "hdr_map": [
+   24.24,
+   49.96
+  ],
+  "maponly": [
+   24.35,
+   27.48
+  ],
+  "none": [
+   13.75,
+   35.65
+  ]
+ },
+ "per_scan": {
+  "scan-spider-1-20261209-184019-1": {
+   "약": {
+    "map": {
+     "zone_psnr": 26.47,
+     "near_psnr": 25.85,
+     "seam_found_pct": 50.48,
+     "seam_mm": 0.54,
+     "from_map_pct": 2.85
+    },
+    "2d": {
+     "zone_psnr": 15.64,
+     "near_psnr": 14.95,
+     "seam_found_pct": 58.9,
+     "seam_mm": 0.51,
+     "from_map_pct": null
+    },
+    "hdr_map": {
+     "zone_psnr": 26.73,
+     "near_psnr": 26.07,
+     "seam_found_pct": 59.17,
+     "seam_mm": 0.53,
+     "from_map_pct": 1.9
+    },
+    "maponly": {
+     "zone_psnr": 25.16,
+     "near_psnr": 23.14,
+     "seam_found_pct": 28.95,
+     "seam_mm": 0.79,
+     "from_map_pct": null
+    },
+    "none": {
+     "zone_psnr": 24.53,
+     "near_psnr": 21.31,
+     "seam_found_pct": 53.27,
+     "seam_mm": 0.45,
+     "from_map_pct": null
+    }
+   },
+   "중": {
+    "map": {
+     "zone_psnr": 24.49,
+     "near_psnr": 23.59,
+     "seam_found_pct": 47.65,
+     "seam_mm": 0.52,
+     "from_map_pct": 3.65
+    },
+    "2d": {
+     "zone_psnr": 13.21,
+     "near_psnr": 11.37,
+     "seam_found_pct": 34.23,
+     "seam_mm": 0.8,
+     "from_map_pct": null
+    },
+    "hdr_map": {
+     "zone_psnr": 24.79,
+     "near_psnr": 23.81,
+     "seam_found_pct": 56.67,
+     "seam_mm": 0.48,
+     "from_map_pct": 3.65
+    },
+    "maponly": {
+     "zone_psnr": 24.86,
+     "near_psnr": 22.7,
+     "seam_found_pct": 31.73,
+     "seam_mm": 0.79,
+     "from_map_pct": null
+    },
+    "none": {
+     "zone_psnr": 16.43,
+     "near_psnr": 14.02,
+     "seam_found_pct": 42.65,
+     "seam_mm": 0.61,
+     "from_map_pct": null
+    }
+   },
+   "강": {
+    "map": {
+     "zone_psnr": 22.8,
+     "near_psnr": 22.47,
+     "seam_found_pct": 18.6,
+     "seam_mm": 0.84,
+     "from_map_pct": 5.27
+    },
+    "2d": {
+     "zone_psnr": 10.88,
+     "near_psnr": 9.26,
+     "seam_found_pct": 22.77,
+     "seam_mm": 0.85,
+     "from_map_pct": null
+    },
+    "hdr_map": {
+     "zone_psnr": 23.02,
+     "near_psnr": 22.55,
+     "seam_found_pct": 15.82,
+     "seam_mm": 0.94,
+     "from_map_pct": 5.4
+    },
+    "maponly": {
+     "zone_psnr": 24.42,
+     "near_psnr": 22.07,
+     "seam_found_pct": 31.73,
+     "seam_mm": 0.79,
+     "from_map_pct": null
+    },
+    "none": {
+     "zone_psnr": 12.91,
+     "near_psnr": 11.35,
+     "seam_found_pct": 7.78,
+     "seam_mm": 0.9,
+     "from_map_pct": null
+    }
+   }
+  },
+  "scan-spider-1-20261208-223144-6": {
+   "약": {
+    "map": {
+     "zone_psnr": 25.69,
+     "near_psnr": 24.06,
+     "seam_found_pct": 64.72,
+     "seam_mm": 0.33,
+     "from_map_pct": 5.7
+    },
+    "2d": {
+     "zone_psnr": 13.01,
+     "near_psnr": 12.27,
+     "seam_found_pct": 37.61,
+     "seam_mm": 0.71,
+     "from_map_pct": null
+    },
+    "hdr_map": {
+     "zone_psnr": 25.82,
+     "near_psnr": 24.13,
+     "seam_found_pct": 64.26,
+     "seam_mm": 0.28,
+     "from_map_pct": 5.86
+    },
+    "maponly": {
+     "zone_psnr": 24.58,
+     "near_psnr": 22.56,
+     "seam_found_pct": 23.51,
+     "seam_mm": 0.92,
+     "from_map_pct": null
+    },
+    "none": {
+     "zone_psnr": 18.24,
+     "near_psnr": 16.44,
+     "seam_found_pct": 62.12,
+     "seam_mm": 0.28,
+     "from_map_pct": null
+    }
+   },
+   "중": {
+    "map": {
+     "zone_psnr": 23.96,
+     "near_psnr": 22.94,
+     "seam_found_pct": 39.38,
+     "seam_mm": 0.61,
+     "from_map_pct": 10.69
+    },
+    "2d": {
+     "zone_psnr": 11.04,
+     "near_psnr": 9.98,
+     "seam_found_pct": 31.6,
+     "seam_mm": 0.71,
+     "from_map_pct": null
+    },
+    "hdr_map": {
+     "zone_psnr": 24.19,
+     "near_psnr": 23.06,
+     "seam_found_pct": 43.54,
+     "seam_mm": 0.56,
+     "from_map_pct": 10.8
+    },
+    "maponly": {
+     "zone_psnr": 24.5,
+     "near_psnr": 22.45,
+     "seam_found_pct": 23.51,
+     "seam_mm": 0.91,
+     "from_map_pct": null
+    },
+    "none": {
+     "zone_psnr": 13.0,
+     "near_psnr": 12.18,
+     "seam_found_pct": 35.74,
+     "seam_mm": 0.55,
+     "from_map_pct": null
+    }
+   },
+   "강": {
+    "map": {
+     "zone_psnr": 22.93,
+     "near_psnr": 22.6,
+     "seam_found_pct": 20.39,
+     "seam_mm": 0.88,
+     "from_map_pct": 13.29
+    },
+    "2d": {
+     "zone_psnr": 9.76,
+     "near_psnr": 8.39,
+     "seam_found_pct": 33.81,
+     "seam_mm": 0.67,
+     "from_map_pct": null
+    },
+    "hdr_map": {
+     "zone_psnr": 23.11,
+     "near_psnr": 22.66,
+     "seam_found_pct": 17.07,
+     "seam_mm": 0.88,
+     "from_map_pct": 13.35
+    },
+    "maponly": {
+     "zone_psnr": 24.43,
+     "near_psnr": 22.35,
+     "seam_found_pct": 17.57,
+     "seam_mm": 1.01,
+     "from_map_pct": null
+    },
+    "none": {
+     "zone_psnr": 10.96,
+     "near_psnr": 10.89,
+     "seam_found_pct": 11.97,
+     "seam_mm": 0.73,
+     "from_map_pct": null
+    }
+   }
+  },
+  "scan-spider-1-20261208-220956-5": {
+   "약": {
+    "map": {
+     "zone_psnr": 25.04,
+     "near_psnr": 23.49,
+     "seam_found_pct": 55.72,
+     "seam_mm": 0.43,
+     "from_map_pct": 5.84
+    },
+    "2d": {
+     "zone_psnr": 14.14,
+     "near_psnr": 13.34,
+     "seam_found_pct": 32.84,
+     "seam_mm": 0.83,
+     "from_map_pct": null
+    },
+    "hdr_map": {
+     "zone_psnr": 25.12,
+     "near_psnr": 23.54,
+     "seam_found_pct": 57.94,
+     "seam_mm": 0.41,
+     "from_map_pct": 5.97
+    },
+    "maponly": {
+     "zone_psnr": 23.82,
+     "near_psnr": 21.99,
+     "seam_found_pct": 27.68,
+     "seam_mm": 0.99,
+     "from_map_pct": null
+    },
+    "none": {
+     "zone_psnr": 17.53,
+     "near_psnr": 16.1,
+     "seam_found_pct": 69.15,
+     "seam_mm": 0.26,
+     "from_map_pct": null
+    }
+   },
+   "중": {
+    "map": {
+     "zone_psnr": 23.6,
+     "near_psnr": 22.38,
+     "seam_found_pct": 47.64,
+     "seam_mm": 0.61,
+     "from_map_pct": 10.6
+    },
+    "2d": {
+     "zone_psnr": 10.48,
+     "near_psnr": 9.4,
+     "seam_found_pct": 36.84,
+     "seam_mm": 0.61,
+     "from_map_pct": null
+    },
+    "hdr_map": {
+     "zone_psnr": 23.74,
+     "near_psnr": 22.43,
+     "seam_found_pct": 49.67,
+     "seam_mm": 0.54,
+     "from_map_pct": 10.7
+    },
+    "maponly": {
+     "zone_psnr": 23.68,
+     "near_psnr": 21.85,
+     "seam_found_pct": 27.2,
+     "seam_mm": 1.01,
+     "from_map_pct": null
+    },
+    "none": {
+     "zone_psnr": 11.81,
+     "near_psnr": 11.12,
+     "seam_found_pct": 28.55,
+     "seam_mm": 0.55,
+     "from_map_pct": null
+    }
+   },
+   "강": {
+    "map": {
+     "zone_psnr": 22.91,
+     "near_psnr": 22.09,
+     "seam_found_pct": 35.08,
+     "seam_mm": 0.78,
+     "from_map_pct": 13.12
+    },
+    "2d": {
+     "zone_psnr": 9.03,
+     "near_psnr": 7.95,
+     "seam_found_pct": 28.5,
+     "seam_mm": 0.84,
+     "from_map_pct": null
+    },
+    "hdr_map": {
+     "zone_psnr": 23.03,
+     "near_psnr": 22.1,
+     "seam_found_pct": 39.9,
+     "seam_mm": 0.71,
+     "from_map_pct": 13.19
+    },
+    "maponly": {
+     "zone_psnr": 23.46,
+     "near_psnr": 21.63,
+     "seam_found_pct": 26.58,
+     "seam_mm": 1.01,
+     "from_map_pct": null
+    },
+    "none": {
+     "zone_psnr": 10.05,
+     "near_psnr": 9.93,
+     "seam_found_pct": 8.9,
+     "seam_mm": 0.69,
+     "from_map_pct": null
+    }
+   }
+  }
+ },
+ "seconds": {
+  "scan-spider-1-20261209-184019-1": 71.5,
+  "scan-spider-1-20261208-223144-6": 93.5,
+  "scan-spider-1-20261208-220956-5": 94.4
+ },
+ "train_s": {
+  "scan-spider-1-20261209-184019-1": 26.8,
+  "scan-spider-1-20261208-223144-6": 25.2,
+  "scan-spider-1-20261208-220956-5": 25.4
+ }
+}

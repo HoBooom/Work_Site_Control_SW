@@ -1,0 +1,63 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "world-splat",
+  "title": "WorldSplat",
+  "description": "innoworks/{site}/{cell}/world/splat. 지도 만드는 쪽→웹, QoS 1, retained. 둘러보기 시점들로 학습한 가우시안 스플랫(ADR 0023 B안): 어느 자리에서 봐도 사진처럼 보이게 그리는 작은 타원 덩어리들. 웹은 world의 같은 map_id일 때만 그린다. 형태까지 영상에 맞춰 다시 푼 것이라 인식(world)과 다를 수 있다: 화면용이다. 좌표는 사이트 좌표계(Z-up), mm",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "v",
+    "ts",
+    "map_id",
+    "format",
+    "count",
+    "data"
+  ],
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "ts": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "epoch ms"
+    },
+    "map_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "이 스플랫이 속한 world 지도의 id"
+    },
+    "format": {
+      "const": "splat32",
+      "description": "가우시안 하나 32바이트(리틀엔디언): 자리 Float32 × 3(mm), 크기 Float32 × 3(축마다 표준편차, mm), 색·불투명도 Uint8 × 4(RGBA), 방향 Uint8 × 4(사원수 w, x, y, z를 값 × 128 + 128로)"
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 300000,
+      "description": "가우시안 수. data는 count × 32바이트"
+    },
+    "data": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9+/]*={0,2}$",
+      "minLength": 44,
+      "description": "count × 32바이트를 base64로. 크고 불투명한 것부터"
+    },
+    "steps": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "학습 걸음 수"
+    },
+    "views": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "학습에 쓴 시점 수"
+    },
+    "seconds": {
+      "type": "number",
+      "minimum": 0,
+      "description": "학습에 걸린 시간"
+    }
+  }
+}

@@ -1,12 +1,16 @@
 import { Edges, Line, OrbitControls } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AdditiveBlending,
   BufferAttribute,
   BufferGeometry,
+  type Texture,
+  TextureLoader,
   CanvasTexture,
+  Color,
   type DirectionalLight,
+  DoubleSide,
   ExtrudeGeometry,
   Quaternion,
   Shape,
@@ -15,15 +19,74 @@ import {
   Vector2,
   Vector3,
 } from "three";
+import type { WorldPhoto, WorldSplat } from "../contracts/messages.gen";
+import type { V3 } from "../scene/frame";
+import {
+  APPROACH_OK_M,
+  ARM_REACH_M,
+  ARM_REST,
+  approachPose,
+  solveArm,
+} from "./live-arm";
+import {
+  CHASE_FOV_DEG,
+  chaseSide,
+  chaseView,
+  cutSplat,
+  DESK_SINK_M,
+  HAZE_FAR_M,
+  HAZE_NEAR_M,
+  hazeCenter,
+  hybridLayers,
+  parseDesk,
+  splatFloor,
+  insetShape,
+  photoMean,
+  splatColorIn,
+  towardTarget,
+} from "./live-hybrid";
+import { HazePad, LiveArm, useHazedSkin } from "./LiveHybrid3D";
+import {
+  decodeSplat,
+  type Look,
+  meanColor,
+  photoPlane,
+  photoUvs,
+  type ViewMode,
+  WRIST_VFOV_DEG,
+} from "./live-look";
+import {
+  PhotoDesk,
+  type PhotoSkin,
+  SplatCloud,
+  TargetRing,
+  SupportDesk,
+  usePhotoTexture,
+  useSupportTexture,
+} from "./LiveLook3D";
 import type { LiveWorld } from "./live-world";
+import {
+  greyColors,
+  greySplat,
+  removedObjects,
+  type Rewatch,
+  type RewatchChange,
+  type RewatchView,
+  viewMesh,
+} from "./live-rewatch";
+import { loadImage } from "./LiveLook3D";
 import {
   buildFogGround,
   buildShapeMesh,
   FOG_HEX,
+  fogVisibility,
   type ShapeGrid,
 } from "./live-shape";
 
 /** 테슬라 화면 색: 밝은 회색 세계, 흰 덩어리(주변 물체), 하나뿐인 파랑(경로·대상), 이음선 주황, 레이저 빨강 */
+/** 화각 칸 다시 보기(ADR 0028): 새로 생긴 것·없어진 것 */
+export const CHANGE_COLORS = { added: "#f59e0b", removed: "#e5484d" };
+
 export const COLORS = {
   background: FOG_HEX,
   ground: "#dfe2e6",
@@ -39,7 +102,13 @@ export const COLORS = {
   egoDark: "#393c41",
 };
 
-export type ViewMode = "chase" | "top" | "free";
+export type { ViewMode };
+
+/** 표식을 그리는 차례: 스플랫(LiveLook3D.SPLAT_ORDER)보다 뒤 */
+const OVERLAY_ORDER = 7;
+
+/** 화면 카메라의 세로 화각(도). 뒤 위에서 보기만 제 화각(live-hybrid.CHASE_FOV_DEG)을 쓴다 */
+const VIEW_FOV_DEG = 45;
 
 const UP = new Vector3(0, 0, 1);
 const ORIGIN: [number, number, number] = [0, 0, 0];
@@ -118,6 +187,10 @@ const TAG_GAP = 0.012;
 const TAG_CENTER = new Vector2(0.5, 0);
 /** 실제 모양으로 그린 대상의 불투명도. 제 색 점이 비쳐 보이게 파란 껍질로 */
 const TARGET_SHELL = 0.3;
+/** 혼합: 보이는 정도가 이보다 낮은(안개에 묻힌) 덩어리는 깊이를 쓰지 않는다 */
+const FADE_SOLID = 0.6;
+/** 사진을 입힌 물체의 옆벽: 윗면 평균 색을 이만큼 어둡게 */
+const WALL_SHADE = 0.62;
 
 /** 이름표 그림(알약 모양 바탕 + 글자)을 2D 캔버스에 그려 텍스처로. 화면 픽셀 크기(w, h)도 돌려준다 */
 function tagTexture(text: string, target: boolean) {
@@ -200,26 +273,97 @@ function Solid({
   target,
   label,
   fade = 1,
+  skin = null,
+  plain = false,
+  tint = null,
 }: {
   shape: ShapeGrid;
   height: number;
   target: boolean;
   label?: string | null;
   fade?: number;
+  /** 사진 입히기(ADR 0023 A안): 이 덩어리 겉에 사진 지도를 위에서 내려 비추듯 입힌다. 사진이 없는 곳은 흰 덩어리가 그대로 보인다 */
+  skin?: PhotoSkin | null;
+  /** 혼합: 대상도 불투명한 덩어리로 그린다(스플랫 뒤를 가려야 한다. 어느 것이 대상인지는 파란 고리가 알린다) */
+  plain?: boolean;
+  /** 혼합: 사진이 닿지 않은 곳의 덩어리 색(sRGB 0~1). 없으면 흰 덩어리 */
+  tint?: [number, number, number] | null;
 }) {
   const geom = useMemo(() => {
     const m = buildShapeMesh(shape);
     const g = new BufferGeometry();
     g.setAttribute("position", new BufferAttribute(m.positions, 3));
     g.setAttribute("normal", new BufferAttribute(m.normals, 3));
+    if (skin) {
+      // 윗면에는 사진을, 옆벽에는 그 물체 윗면의 평균 색을 어둡게(옆벽은 위에서 본 사진에 없다)
+      g.setAttribute(
+        "uv",
+        new BufferAttribute(photoUvs(skin.plane, m.positions), 2),
+      );
+      g.userData.top = m.topVertices;
+      g.addGroup(0, m.topTriangles * 3, 0);
+      g.addGroup(m.topTriangles * 3, m.wallTriangles * 3, 1);
+    }
     g.setIndex(new BufferAttribute(m.indices, 1));
     g.computeBoundingSphere();
     return g;
-  }, [shape]);
+  }, [shape, skin]);
   useEffect(() => () => geom.dispose(), [geom]);
+  const wall = useMemo(() => {
+    if (!skin) return null;
+    const uv = geom.getAttribute("uv");
+    const c = meanColor(
+      skin.pixels,
+      skin.plane.width,
+      skin.plane.height,
+      uv.array as Float32Array,
+      (geom.userData.top as number | undefined) ?? 0,
+    );
+    return c
+      ? new Color()
+          .setRGB(c[0], c[1], c[2], SRGBColorSpace)
+          .multiplyScalar(WALL_SHADE)
+      : null;
+  }, [geom, skin]);
+  const body = useMemo(
+    () =>
+      tint
+        ? new Color().setRGB(tint[0], tint[1], tint[2], SRGBColorSpace)
+        : COLORS.solid,
+    [tint],
+  );
+  // 혼합: 안개에 거의 묻힌 덩어리는 깊이를 쓰지 않고 그림자도 드리우지 않는다
+  // (옅은 덩어리가 깊이를 쓰면 그 뒤의 사진 판·스플랫이 지워져 덩어리 모양의 빈 자리가 보인다)
+  const solid = !plain || fade > FADE_SOLID;
   return (
-    <mesh geometry={geom} castShadow={!target}>
-      {target ? (
+    <mesh geometry={geom} castShadow={(!target || !!skin || plain) && solid}>
+      {skin && (
+        <mesh geometry={geom} renderOrder={2}>
+          <meshBasicMaterial
+            attach="material-0"
+            map={skin.texture}
+            transparent
+            opacity={fade}
+            toneMapped={false}
+            polygonOffset
+            polygonOffsetFactor={-2}
+            polygonOffsetUnits={-2}
+            depthWrite={solid}
+          />
+          <meshBasicMaterial
+            attach="material-1"
+            depthWrite={solid}
+            color={wall ?? COLORS.solid}
+            transparent={!wall || fade < 1}
+            opacity={wall ? fade : 0}
+            toneMapped={false}
+            polygonOffset
+            polygonOffsetFactor={-2}
+            polygonOffsetUnits={-2}
+          />
+        </mesh>
+      )}
+      {target && !skin && !plain ? (
         <meshStandardMaterial
           color={COLORS.target}
           roughness={0.85}
@@ -229,11 +373,12 @@ function Solid({
         />
       ) : (
         <meshStandardMaterial
-          color={COLORS.solid}
+          color={body}
           roughness={0.92}
           metalness={0}
           transparent={fade < 1}
           opacity={fade}
+          depthWrite={solid}
         />
       )}
       {label && (
@@ -253,10 +398,12 @@ function Thing({
   o,
   ghost,
   label,
+  skin,
 }: {
   o: LiveWorld["objects"][number];
   ghost?: boolean;
   label?: string | null;
+  skin?: PhotoSkin | null;
 }) {
   if (o.visibility <= 0.01) return null;
   return o.shape ? (
@@ -266,6 +413,7 @@ function Thing({
       target={o.kind === "target"}
       label={label}
       fade={o.visibility}
+      skin={skin}
     />
   ) : (
     <Blob
@@ -371,7 +519,17 @@ function Points({
 }
 
 /** 우리 도구(테슬라 화면의 내 차): 손목 카메라 함 + 보는 범위 사각뿔. 팔 자세는 모르니(쉬는 동안 관절 값이 없다) 팔은 그리지 않는다 */
-function Ego({ camera }: { camera: NonNullable<LiveWorld["camera"]> }) {
+function Ego({
+  camera,
+  bare,
+  order = 0,
+}: {
+  camera: NonNullable<LiveWorld["camera"]>;
+  /** 혼합: 팔 모델이 카메라가 달린 머리를 그린다. 상자는 빼고 보는 범위 사각뿔만 남긴다 */
+  bare?: boolean;
+  /** 그리는 차례(사진·스플랫에서는 스플랫 뒤) */
+  order?: number;
+}) {
   const d = 0.03;
   const h = d * Math.tan(((camera.fovDeg / 2) * Math.PI) / 180);
   const w = h * 1.6;
@@ -385,20 +543,28 @@ function Ego({ camera }: { camera: NonNullable<LiveWorld["camera"]> }) {
   for (let i = 0; i < 4; i++) segs.push([0, 0, 0], c[i], c[i], c[(i + 1) % 4]);
   return (
     <group>
-      <group position={camera.position} quaternion={camera.quaternion}>
-        <mesh position={[0, 0, 0.008]}>
-          <boxGeometry args={[0.03, 0.02, 0.016]} />
-          <meshStandardMaterial
-            color={COLORS.ego}
-            roughness={0.35}
-            transparent
-            opacity={0.85}
-          />
-        </mesh>
-        <mesh position={[0, 0, -0.0025]} rotation={[Math.PI / 2, 0, 0]}>
-          <cylinderGeometry args={[0.006, 0.006, 0.003, 20]} />
-          <meshStandardMaterial color={COLORS.egoDark} roughness={0.2} />
-        </mesh>
+      <group
+        position={camera.position}
+        quaternion={camera.quaternion}
+        renderOrder={order}
+      >
+        {!bare && (
+          <>
+            <mesh position={[0, 0, 0.008]}>
+              <boxGeometry args={[0.03, 0.02, 0.016]} />
+              <meshStandardMaterial
+                color={COLORS.ego}
+                roughness={0.35}
+                transparent
+                opacity={0.85}
+              />
+            </mesh>
+            <mesh position={[0, 0, -0.0025]} rotation={[Math.PI / 2, 0, 0]}>
+              <cylinderGeometry args={[0.006, 0.006, 0.003, 20]} />
+              <meshStandardMaterial color={COLORS.egoDark} roughness={0.2} />
+            </mesh>
+          </>
+        )}
         <Line
           points={segs}
           segments
@@ -435,7 +601,16 @@ export function viewFootprint(
   });
 }
 
-function ViewArea({ camera }: { camera: NonNullable<LiveWorld["camera"]> }) {
+function ViewArea({
+  camera,
+  outline,
+  order = 0,
+}: {
+  camera: NonNullable<LiveWorld["camera"]>;
+  /** 혼합: 흰 바탕은 빼고 테두리만(사진 판을 하얗게 덮지 않게) */
+  outline?: boolean;
+  order?: number;
+}) {
   const fp = useMemo(() => viewFootprint(camera), [camera]);
   const geom = useMemo(
     () => new ShapeGeometry(new Shape(fp.map(([x, y]) => new Vector2(x, y)))),
@@ -448,15 +623,17 @@ function ViewArea({ camera }: { camera: NonNullable<LiveWorld["camera"]> }) {
     0.0002,
   ]);
   return (
-    <group>
-      <mesh geometry={geom} position={[0, 0, -0.0001]}>
-        <meshBasicMaterial
-          color="#ffffff"
-          transparent
-          opacity={0.55}
-          depthWrite={false}
-        />
-      </mesh>
+    <group renderOrder={outline ? order : 0}>
+      {!outline && (
+        <mesh geometry={geom} position={[0, 0, -0.0001]}>
+          <meshBasicMaterial
+            color="#ffffff"
+            transparent
+            opacity={0.55}
+            depthWrite={false}
+          />
+        </mesh>
+      )}
       <Line
         points={ring}
         color={COLORS.target}
@@ -471,12 +648,14 @@ function ViewArea({ camera }: { camera: NonNullable<LiveWorld["camera"]> }) {
 function Laser({
   from,
   to,
+  order = 0,
 }: {
   from: [number, number, number];
   to: [number, number, number];
+  order?: number;
 }) {
   return (
-    <group>
+    <group renderOrder={order}>
       <Line
         points={[from, to]}
         color={COLORS.laser}
@@ -612,16 +791,20 @@ function Sun({ at }: { at: [number, number, number] }) {
   );
 }
 
-/** 뒤따라 보기: 도구 뒤 위에서 보는 쪽(카메라 광축이 작업판과 만나는 곳, 없으면 레이저 점)을 본다. 위에서 보기: 그 자리 바로 위.
- * 둘러보기 지도가 있으면 위에서 보기·돌려 보기는 팔 밑동을 가운데로 주변 전체를 본다 */
+/** 뒤따라 보기(follow): 도구 뒤 위에서 보는 쪽(카메라 광축이 작업판과 만나는 곳, 없으면 레이저 점)을 본다. 위에서 보기: 그 자리 바로 위.
+ * 둘러보기 지도가 있으면 위에서 보기·돌려 보기는 팔 밑동을 가운데로 주변 전체를 보고,
+ * 뒤 위에서 보기(chase)는 밑동 뒤 위에서 팔 너머로 대상 쪽을 내려다본다(live-hybrid.chaseView) */
 function Rig({
   world,
   mode,
   around,
+  preview = null,
 }: {
   world: LiveWorld;
   mode: ViewMode;
   around: LiveWorld | null;
+  /** 미리 보기(ADR 0025): 작업 자세에서의 손목 카메라(작업 자리 m). 미리 보기 보기에서 화면 카메라가 이 자리로 간다 */
+  preview?: { position: V3; forward: V3 } | null;
 }) {
   const { camera } = useThree();
   const goal = useRef({
@@ -631,6 +814,18 @@ function Rig({
   useEffect(() => {
     camera.up.copy(UP);
   }, [camera]);
+  // 뒤 위에서 볼 때만 화각이 다르다
+  const fov =
+    mode === "preview" && preview
+      ? WRIST_VFOV_DEG
+      : mode === "chase" && around?.base
+        ? CHASE_FOV_DEG
+        : VIEW_FOV_DEG;
+  useEffect(() => {
+    if (!("fov" in camera) || camera.fov === fov) return;
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+  }, [camera, fov]);
   useEffect(() => {
     const cam = world.camera;
     const at = new Vector3();
@@ -654,14 +849,36 @@ function Rig({
     } else if (world.laser) at.set(...world.laser);
     const span = Math.max(0.12, ((world.cameraHeightMm ?? 100) / 1000) * 1.8);
     goal.current.at.copy(at);
-    if (around?.base && mode !== "chase") {
+    if (mode === "preview" && preview) {
+      // 미리 보기: 작업 자세에서 손목 카메라가 볼 것(지도를 그 자리에서 그린다)
+      goal.current.eye.set(...preview.position);
+      goal.current.at
+        .set(...preview.position)
+        .addScaledVector(new Vector3(...preview.forward), 0.1);
+    } else if (around?.base && mode !== "follow") {
       // 주변 전체: 밑동을 가운데로, 둘러본 반지름(약 0.5m)이 다 들어오게
       goal.current.at.set(...around.base);
       if (mode === "top")
         goal.current.eye
           .set(...around.base)
           .add(new Vector3(0.0001, -0.0001, 1.25));
-      else {
+      else if (mode === "chase") {
+        // 뒤 위에서: '앞'은 밑동에서 대상 쪽(대상이 없으면 지도가 있는 쪽)
+        const side = mapSide(around);
+        const target = around.objects.find((o) => o.kind === "target");
+        const fwd = towardTarget(around.base, target?.center ?? null, [
+          side.x,
+          side.y,
+        ]);
+        const v = chaseView(
+          around.base,
+          fwd,
+          ARM_REACH_M,
+          chaseSide(fwd, [side.x, side.y]),
+        );
+        goal.current.eye.set(...v.eye);
+        goal.current.at.set(...v.at);
+      } else {
         // 돌려 보기: 지도가 있는 쪽(책상)을 팔 뒤에서 비스듬히 내려다본다
         const side = mapSide(around);
         goal.current.at.addScaledVector(side, 0.16);
@@ -677,13 +894,15 @@ function Rig({
         .copy(cam ? new Vector3(...cam.position) : at)
         .addScaledVector(back, span * 1.15)
         .add(new Vector3(0, 0, span * 0.9));
-  }, [world, mode, around]);
+  }, [world, mode, around, preview]);
   const look = useRef(new Vector3());
   // 처음 장면과 보기를 바꿀 때는 바로 그 자리로(화면이 숨겨져 프레임이 드물면 미끄러지는 중간이 오래 보인다), 그 뒤로는 부드럽게 따라간다
   const snap = useRef(true);
+  // 둘러보기 지도가 뒤늦게 오면(지금 장면이 먼저 왔을 때) 자리를 다시 잡는다: 돌려 보기는 한 번만 자리를 잡으므로 가까운 자리에 남는다
+  const hasBase = !!around?.base;
   useEffect(() => {
     snap.current = true;
-  }, [mode]);
+  }, [mode, hasBase]);
   useFrame(() => {
     if (mode === "free") {
       // 돌려 보기에 들어올 때 한 번만 자리를 잡고, 그 뒤로는 사람이 돌린다
@@ -706,29 +925,180 @@ function Rig({
   ) : null;
 }
 
+/** 혼합 모습의 물체 하나: 스플랫이 겉을 그리면 덩어리는 안쪽으로 줄여 속을 채우고, 너무 가는 것은 이름표만 남긴다 */
+function HybridThing({
+  o,
+  haze,
+  skin,
+  splat,
+}: {
+  o: LiveWorld["objects"][number];
+  /** 안개 가운데 */
+  haze: [number, number];
+  skin: PhotoSkin | null;
+  /** 그리는 가우시안(.splat 줄). 있으면 덩어리를 안쪽으로 줄이고 그 물체의 가우시안 색을 덩어리에 칠한다 */
+  splat: Uint8Array | null;
+}) {
+  const inset = !!splat;
+  const shape = useMemo(
+    () => (o.shape && inset ? insetShape(o.shape) : o.shape),
+    [o.shape, inset],
+  );
+  const tint = useMemo(
+    () => (splat ? splatColorIn(splat, o.footprint) : null),
+    [splat, o.footprint],
+  );
+  // 안개는 혼합의 범위로 다시 잰다(인식 그대로의 안개보다 조금 넓다)
+  const fade = fogVisibility(
+    Math.hypot(o.center[0] - haze[0], o.center[1] - haze[1]),
+    HAZE_NEAR_M,
+    HAZE_FAR_M,
+  );
+  if (fade <= 0.01) return null;
+  if (shape)
+    return (
+      <Solid
+        shape={shape}
+        height={o.height}
+        target={o.kind === "target"}
+        label={o.label}
+        fade={fade}
+        skin={skin}
+        tint={tint}
+        plain
+      />
+    );
+  if (!o.shape && !inset) return <Thing o={o} label={o.label} skin={skin} />;
+  return o.label ? (
+    <Tag
+      at={[
+        o.shape ? o.shape.top[0] : o.center[0],
+        o.shape ? o.shape.top[1] : o.center[1],
+        (o.shape ? o.shape.top[2] : o.height) + TAG_GAP,
+      ]}
+      target={o.kind === "target"}
+      fade={fade}
+      text={`${o.label} ${Math.round(o.height * 1000)}mm`}
+    />
+  ) : null;
+}
+
+declare global {
+  interface Window {
+    /** 작업 자세 미리 보기의 풀이(검사·개발용, ADR 0025) */
+    __liveApproach?: Record<string, unknown>;
+  }
+}
+
 /** 둘러보기 지도 층(ADR 0019): 작업판 점은 가라앉힌 색으로, 솟은 물체는 실제 모양의 흰 덩어리(대상은 파랑), 시점 사각뿔, 밑동. 먼 곳은 안개 */
-function AroundLayer({ around }: { around: LiveWorld }) {
+function AroundLayer({
+  around,
+  look,
+  skin,
+  splat,
+  arm,
+  sink,
+  haze,
+  ghost = null,
+}: {
+  /** 혼합의 안개 가운데(밑동이 있을 때) */
+  haze: [number, number] | null;
+  around: LiveWorld;
+  /** 보이는 모습(ADR 0023). 인식(점·덩어리)은 같고 그리는 법만 다르다 */
+  look: Look;
+  skin: PhotoSkin | null;
+  /** 그릴 가우시안(.splat 줄, 작업 자리 m). 혼합이면 책상 가까이를 거른 것 */
+  splat: Uint8Array | null;
+  /** 혼합에서 세울 팔: 셀이 돌아 있는 각(도)과 관절 각(rad) */
+  /** 혼합에서 그릴 팔. null이면 밑동 원판만(손목을 따라 볼 때: 눈이 팔 머리 바로 뒤라 팔이 화면을 다 가린다) */
+  arm: { yawDeg: number; joints: number[] } | null;
+  /** 혼합에서 스플랫이 책상을 그린다: 깔개와 사진 판을 내려 둔다 */
+  sink: boolean;
+  /** 미리 보기 팔(ADR 0025): 작업 자세의 관절 각(rad). null이면 그리지 않는다 */
+  ghost?: number[] | null;
+}) {
+  const real = look !== "shape";
+  const hybrid = look === "hybrid" && !!around.base && !!haze;
+  const layers = hybridLayers({ photo: !!skin, splat: !!splat });
+  const hazed = useHazedSkin(hybrid ? skin : null, haze);
+  const padColor = useMemo(
+    () => (hybrid && skin ? photoMean(skin.pixels) : null),
+    [hybrid, skin],
+  );
   return (
     <group>
-      <Points
-        positions={around.ground.positions}
-        colors={around.ground.colors}
-        size={around.scaleSource === "arm" ? 0.0046 : 0.0022}
-      />
-      <Points
-        positions={around.target.positions}
-        colors={around.target.colors}
-        size={around.scaleSource === "arm" ? 0.0046 : 0.0024}
-      />
-      {around.objects.map((o) => (
-        <Thing
-          key={`w-${o.id}`}
-          o={o}
-          label={o.label}
-          ghost={around.scaleSource === "arm"}
-        />
-      ))}
-      <ViewPoses poses={around.viewPoses} />
+      {/* 인식 그대로: 지도 점. 사진·스플랫에서는 책상과 대상의 점을 사진이 대신한다 */}
+      {!real && (
+        <>
+          <Points
+            positions={around.ground.positions}
+            colors={around.ground.colors}
+            size={around.scaleSource === "arm" ? 0.0046 : 0.0022}
+          />
+          <Points
+            positions={around.target.positions}
+            colors={around.target.colors}
+            size={around.scaleSource === "arm" ? 0.0046 : 0.0024}
+          />
+        </>
+      )}
+      {look === "photo" && skin && <PhotoDesk skin={skin} />}
+      {/* 혼합: 깔개 위에 안개를 구운 사진 판, 그 위에 책상 위로 솟은 스플랫 */}
+      {/* 스플랫이 책상을 그릴 때는 깔개와 사진 판을 조금 내려 둔다(스플랫이 없는 곳만 비쳐 보인다) */}
+      <group position={[0, 0, hybrid && splat && sink ? -DESK_SINK_M : 0]}>
+        {hybrid && haze && <HazePad at={haze} color={padColor} />}
+        {hybrid && hazed && <PhotoDesk skin={hazed} />}
+      </group>
+      {(look === "splat" || hybrid) && splat && <SplatCloud bytes={splat} />}
+      {hybrid && haze
+        ? around.objects.map((o) => (
+            <HybridThing
+              key={`h-${o.id}`}
+              o={o}
+              haze={haze}
+              skin={skin}
+              splat={layers.inset ? splat : null}
+            />
+          ))
+        : look === "splat"
+          ? around.objects.map(
+              (o) =>
+                o.label &&
+                o.visibility > 0.01 && (
+                  <Tag
+                    key={`t-${o.id}`}
+                    at={[
+                      o.shape ? o.shape.top[0] : o.center[0],
+                      o.shape ? o.shape.top[1] : o.center[1],
+                      (o.shape ? o.shape.top[2] : o.height) + TAG_GAP,
+                    ]}
+                    target={o.kind === "target"}
+                    fade={o.visibility}
+                    text={`${o.label} ${Math.round(o.height * 1000)}mm`}
+                  />
+                ),
+            )
+          : around.objects.map((o) => (
+              <Thing
+                key={`w-${o.id}`}
+                o={o}
+                label={o.label}
+                ghost={around.scaleSource === "arm"}
+                skin={look === "photo" ? skin : null}
+              />
+            ))}
+      {real &&
+        around.objects
+          .filter((o) => o.kind === "target")
+          .map((o) => (
+            <TargetRing
+              key={`r-${o.id}`}
+              footprint={o.footprint}
+              color={COLORS.target}
+            />
+          ))}
+      {/* 시점 사각뿔은 인식을 따질 때 보는 것이다. 사진·스플랫에서는 뺀다 */}
+      {!real && <ViewPoses poses={around.viewPoses} />}
       {around.base && (
         // 그림자만 받는 면: 작업대 점(그림자를 못 받는다) 바로 위에 깔아, 흰 덩어리의 그림자가 점 위에도 진다
         <mesh
@@ -740,7 +1110,26 @@ function AroundLayer({ around }: { around: LiveWorld }) {
           <shadowMaterial transparent opacity={0.28} depthWrite={false} />
         </mesh>
       )}
-      {around.base && <Base at={around.base} />}
+      {around.base &&
+        (hybrid && arm ? (
+          <LiveArm
+            at={around.base}
+            yawDeg={arm.yawDeg}
+            joints={arm.joints}
+            fallback={<Base at={around.base} />}
+          />
+        ) : (
+          <Base at={around.base} />
+        ))}
+      {around.base && hybrid && ghost && arm && (
+        <LiveArm
+          at={around.base}
+          yawDeg={arm.yawDeg}
+          joints={ghost}
+          fallback={null}
+          ghost
+        />
+      )}
     </group>
   );
 }
@@ -750,7 +1139,29 @@ export function LiveWorld3D({
   mode,
   around = null,
   showLive = true,
+  look = "shape",
+  photo = null,
+  splat = null,
+  armYawDeg = 0,
+  armJoints = null,
+  trust = false,
+  preview = false,
+  rewatch = null,
+  rewatchLive = false,
 }: {
+  /** 화각 칸 다시 보기(ADR 0028): 있으면 지도는 회색, 지금 화각 칸만 컬러, 바뀐 곳은 윤곽으로 */
+  rewatch?: Rewatch | null;
+  /** 화각을 지금 그릴 수 있나(새 것이고 칸을 다시 봤다). 거짓이면 바뀜만 남긴다 */
+  rewatchLive?: boolean;
+  /** 작업 자세 미리 보기(ADR 0025): 대상 위로 갈 팔을 파랗게 비쳐 그린다. 보는 방법이 '미리 보기'면 그 손목 카메라로 본다 */
+  preview?: boolean;
+  /** 출처 겹(ADR 0025): 책상 위에 덜 본 곳·메운 곳·생성한 곳·못 본 곳을 칠한다(사진 지도에 support_png가 있을 때) */
+  trust?: boolean;
+  /** 보이는 모습(ADR 0023): 인식 그대로 · 사진 입히기(world/photo) · 스플랫(world/splat) · 혼합. 둘러보기 지도에만 쓴다 */
+  look?: Look;
+  /** 지금 둘러보기 지도에 붙는 사진 지도·스플랫(map_id가 같은 것만 넘긴다) */
+  photo?: WorldPhoto | null;
+  splat?: WorldSplat | null;
   /** 화면 기준(카메라를 따라갈) 장면: 지금 장면, 없으면 둘러보기 지도 */
   world: LiveWorld;
   mode: ViewMode;
@@ -758,8 +1169,113 @@ export function LiveWorld3D({
   around?: LiveWorld | null;
   /** world를 지금 장면으로 그린다(둘러보기 지도만 있을 때는 false) */
   showLive?: boolean;
+  /** 혼합의 팔 모델: 셀이 사이트에서 돌아 있는 각(도, site-config의 cell pose) */
+  armYawDeg?: number;
+  /** 팔이 알려 준 관절 각(rad, live-arm.ARM_JOINTS 순서). 없으면 인식한 손목 카메라 자세에 팔을 맞춘다 */
+  armJoints?: number[] | null;
 }) {
   const wide = !!around;
+  const greyMode = !!rewatch && !!around;
+  const texture = usePhotoTexture(around ? photo : null, greyMode);
+  const skin = useMemo<PhotoSkin | null>(
+    () =>
+      around && photo && texture
+        ? { plane: photoPlane(photo, around.origin), ...texture }
+        : null,
+    [around, photo, texture],
+  );
+  const support = useSupportTexture(around && trust ? photo : null);
+  const supportPlane = useMemo(
+    () =>
+      around && photo && support ? photoPlane(photo, around.origin) : null,
+    [around, photo, support],
+  );
+  const splatBytes = useMemo(() => {
+    const b = around && splat ? decodeSplat(splat, around.origin) : null;
+    return b && greyMode ? greySplat(b) : b;
+  }, [around, splat, greyMode]);
+  // 지도는 '한 번 본 기억': 회색 점, 없어진 물체는 감춘다(ADR 0028)
+  const gone = useMemo(() => removedObjects(rewatch), [rewatch]);
+  const goneKey = [...gone].sort().join(",");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: goneKey가 gone의 내용이다
+  const aroundShown = useMemo(() => {
+    if (!around || !greyMode) return around;
+    return {
+      ...around,
+      ground: { ...around.ground, colors: greyColors(around.ground.colors) },
+      target: { ...around.target, colors: greyColors(around.target.colors) },
+      objects: around.objects.filter((o) => !gone.has(o.id)),
+    };
+  }, [around, greyMode, goneKey]);
+  // 재료가 아직 없으면 인식 그대로 그린다. 혼합은 온 재료만으로 그린다(밑동은 알아야 한다: 안개와 팔의 자리)
+  const shown: Look =
+    look === "photo" && skin
+      ? "photo"
+      : look === "splat" && splatBytes
+        ? "splat"
+        : look === "hybrid" && around?.base
+          ? "hybrid"
+          : "shape";
+  const hybrid = shown === "hybrid";
+  // 혼합: 책상 가까이·아래의 가우시안은 감추고(책상은 사진 판이 맡는다) 먼 것은 안개로 옅게
+  const base = around?.base ?? null;
+  const haze = useMemo(() => {
+    if (!around?.base) return null;
+    const side = mapSide(around);
+    return hazeCenter(around.base, [side.x, side.y]);
+  }, [around]);
+  // 책상을 스플랫으로 그릴지 사진 판으로 그릴지(기본 스플랫. 견주기용 `?desk=photo`)
+  const deskFrom = useMemo(
+    () => parseDesk(new URLSearchParams(window.location.search).get("desk")),
+    [],
+  );
+  const hybridSplat = useMemo(
+    () =>
+      hybrid && splatBytes && haze
+        ? cutSplat(splatBytes, {
+            minZ: splatFloor(deskFrom),
+            haze: { center: haze, near: HAZE_NEAR_M, far: HAZE_FAR_M },
+          })
+        : null,
+    [hybrid, splatBytes, haze, deskFrom],
+  );
+  // 팔 자세: 팔이 관절 각을 알려 주면 그대로, 아니면 인식한 손목 카메라 자세에 맞춘다(둘 다 없으면 쉬는 자세)
+  const eye = hybrid ? (world.camera ?? around?.camera ?? null) : null;
+  const armQ = useMemo(() => {
+    if (armJoints) return armJoints;
+    if (!eye || !base) return ARM_REST;
+    // 카메라 자세를 팔 밑동 좌표로(밑동 자리를 빼고 셀이 돈 만큼 되돌린다)
+    const back = new Quaternion().setFromAxisAngle(
+      UP,
+      (-armYawDeg * Math.PI) / 180,
+    );
+    const p = new Vector3(...eye.position)
+      .sub(new Vector3(...base))
+      .applyQuaternion(back);
+    const f = new Vector3(0, 0, -1)
+      .applyQuaternion(new Quaternion(...eye.quaternion))
+      .applyQuaternion(back);
+    const s = solveArm([p.x, p.y, p.z], [f.x, f.y, f.z]);
+    // 팔이 닿지 않는 카메라 자세(다른 팔의 지도)면 맞추지 않는다
+    return s.errorM < 0.03 ? s.q : ARM_REST;
+  }, [armJoints, eye, base, armYawDeg]);
+  const arm = useMemo(
+    () => ({ yawDeg: armYawDeg, joints: armQ }),
+    [armYawDeg, armQ],
+  );
+  // 작업 자세 미리 보기(ADR 0025): 대상 윗면을 손목 카메라가 내려다볼 팔 자세. 닿지 않으면 내지 않는다
+  const approach = useMemo(() => {
+    if (!hybrid || !base || !preview) return null;
+    const t = around?.objects.find((o) => o.kind === "target");
+    if (!t) return null;
+    const top: V3 = t.shape
+      ? t.shape.top
+      : [t.center[0], t.center[1], t.height];
+    const p = approachPose(base, armYawDeg, top, armQ);
+    // 검사·개발용: 미리 보기 자세가 어디로 풀렸는지
+    window.__liveApproach = { base, target: top, yawDeg: armYawDeg, ...p };
+    return p.errorM < APPROACH_OK_M ? p : null;
+  }, [hybrid, base, preview, around, armYawDeg, armQ]);
   const laserFrom = useMemo<[number, number, number] | null>(() => {
     if (!world.camera) return null;
     // 레이저는 카메라 옆(약 28mm)에서 나간다. 방향은 모르니 카메라 아래쪽(-y, 영상 아래)으로 둔다
@@ -772,12 +1288,20 @@ export function LiveWorld3D({
       world.camera.position[2] + off.z,
     ];
   }, [world.camera]);
+  // 화면 카메라가 멀리 물러나는 보기(뒤 위에서)와 혼합에서는 거리 안개를 뒤로 민다: 혼합의 안개는 밑동에서의 수평 거리로 따로 낸다
+  const far = hybrid || (mode === "chase" && !!base);
+  // three.js는 묶음(group)의 차례를 그 안의 것들에 준다: 표식을 담은 묶음마다 이 값을 건다
+  const order = shown === "shape" ? 0 : OVERLAY_ORDER;
   return (
     <>
       <color attach="background" args={[COLORS.background]} />
       <fog
         attach="fog"
-        args={[COLORS.background, wide ? 0.9 : 0.35, wide ? 2.6 : 1.1]}
+        args={[
+          COLORS.background,
+          far ? 2.2 : wide ? 0.9 : 0.35,
+          far ? 4.5 : wide ? 2.6 : 1.1,
+        ]}
       />
       {/* 하늘 빛은 위(z)에서: 윗면은 밝게, 옆벽은 조금 어둡게 */}
       <hemisphereLight
@@ -785,8 +1309,8 @@ export function LiveWorld3D({
         position={[0, 0, 1]}
       />
       <Sun at={around?.base ?? ORIGIN} />
-      <Rig world={world} mode={mode} around={around} />
-      {around?.base ? (
+      <Rig world={world} mode={mode} around={around} preview={approach} />
+      {hybrid ? null : around?.base ? (
         <FogGround at={around.base} />
       ) : (
         <>
@@ -805,14 +1329,43 @@ export function LiveWorld3D({
           />
         </>
       )}
-      {around && <AroundLayer around={around} />}
-      {showLive && world.camera && <ViewArea camera={world.camera} />}
-      {showLive && (
-        <LiveLayer world={world} outline={around?.scaleSource === "arm"} />
+      {aroundShown && (
+        <AroundLayer
+          around={aroundShown}
+          look={shown}
+          skin={skin}
+          splat={hybrid ? hybridSplat : splatBytes}
+          arm={mode === "follow" || mode === "preview" ? null : arm}
+          haze={haze}
+          sink={deskFrom === "splat"}
+          ghost={mode === "preview" ? null : (approach?.q ?? null)}
+        />
       )}
-      {world.camera && <Ego camera={world.camera} />}
+      {trust && support && supportPlane && shown !== "shape" && (
+        <SupportDesk plane={supportPlane} texture={support.texture} />
+      )}
+      {/* 표식(보는 범위·이음선·카메라·레이저)은 스플랫 뒤에 그려 늘 또렷하게 얹는다. 값은 어느 모습에서나 인식 값이다 */}
+      {rewatch && (
+        <RewatchLayer r={rewatch} live={rewatchLive} order={order} />
+      )}
+      {showLive && world.camera && !rewatchLive && (
+        <ViewArea camera={world.camera} outline={hybrid} order={order} />
+      )}
+      {showLive && !rewatchLive && (
+        <LiveLayer
+          world={world}
+          outline={around?.scaleSource === "arm"}
+          bare={shown !== "shape"}
+          order={order}
+        />
+      )}
+      {rewatchLive && rewatch?.camera ? (
+        <Ego camera={rewatch.camera} bare={hybrid} order={order} />
+      ) : (
+        world.camera && <Ego camera={world.camera} bare={hybrid} order={order} />
+      )}
       {showLive && world.laser && laserFrom && (
-        <Laser from={laserFrom} to={world.laser} />
+        <Laser from={laserFrom} to={world.laser} order={order} />
       )}
     </>
   );
@@ -822,41 +1375,52 @@ export function LiveWorld3D({
 function LiveLayer({
   world,
   outline,
+  bare,
+  order = 0,
 }: {
   world: LiveWorld;
+  /** 사진·스플랫으로 볼 때: 지금 장면의 점과 윤곽은 빼고 이음선만 그린다(사진 위에 점이 덮이지 않게) */
+  bare?: boolean;
+  /** 이음선을 그리는 차례(사진·스플랫에서는 스플랫 뒤: 가우시안에 덮이지 않게) */
+  order?: number;
   /** 둘러보기 지도(2판)가 물체 모양을 이미 안다: 한 장으로 어림한 덩어리는 바닥 윤곽선만 그린다(흰 형태를 가리지 않게) */
   outline?: boolean;
 }) {
   return (
     <>
-      <Points
-        positions={world.ground.positions}
-        colors={world.ground.colors}
-        size={0.0016}
-      />
-      <Points
-        positions={world.target.positions}
-        colors={world.target.colors}
-        size={0.0022}
-      />
-      {world.objects.map((o) =>
-        outline ? (
-          <Line
-            key={o.id}
-            points={[...o.footprint, o.footprint[0]].map(
-              ([x, y]) => [x, y, 0.0006] as [number, number, number],
-            )}
-            color={o.kind === "target" ? COLORS.target : COLORS.objectEdge}
-            lineWidth={1.2}
-            transparent
-            opacity={0.55}
+      {!bare && (
+        <>
+          <Points
+            positions={world.ground.positions}
+            colors={world.ground.colors}
+            size={0.0016}
           />
-        ) : (
-          <Thing key={o.id} o={o} />
-        ),
+          <Points
+            positions={world.target.positions}
+            colors={world.target.colors}
+            size={0.0022}
+          />
+        </>
       )}
+      {!bare &&
+        world.objects.map((o) =>
+          outline ? (
+            <Line
+              key={o.id}
+              points={[...o.footprint, o.footprint[0]].map(
+                ([x, y]) => [x, y, 0.0006] as [number, number, number],
+              )}
+              color={o.kind === "target" ? COLORS.target : COLORS.objectEdge}
+              lineWidth={1.2}
+              transparent
+              opacity={0.55}
+            />
+          ) : (
+            <Thing key={o.id} o={o} />
+          ),
+        )}
       {world.seams.map((s) => (
-        <group key={s.id}>
+        <group key={s.id} renderOrder={order}>
           <Line
             points={s.points}
             color={COLORS.target}
@@ -870,9 +1434,159 @@ function LiveLayer({
             color={COLORS.seam}
             lineWidth={4}
             toneMapped={false}
+            // 비치는 것으로 쳐야 스플랫 뒤에 그려진다(불투명한 것은 늘 먼저 그려져 가우시안에 덮인다)
+            transparent={order > 0}
           />
         </group>
       ))}
     </>
+  );
+}
+
+/**
+ * 화각 칸 다시 보기(ADR 0028). 지금 화각 칸: 손목 카메라가 지금 본 색을 그 칸의 높이에 입힌 격자(지도의 회색 위에 컬러로).
+ * 화각 테두리, 바뀐 곳(새로 생김 = 주황 덩어리, 없어짐 = 빨간 점선 윤곽)과 이름표. 바뀜은 화각 밖에서도 남는다(회색으로)
+ */
+function RewatchLayer({
+  r,
+  live,
+  order = 0,
+}: {
+  r: Rewatch;
+  live: boolean;
+  order?: number;
+}) {
+  return (
+    <group renderOrder={order}>
+      {live && r.view && <ViewPatch view={r.view} />}
+      {live && r.footprint && r.footprint.length >= 3 && (
+        <Line
+          points={[...r.footprint, r.footprint[0]].map(
+            ([x, y]) => [x, y, 0.0006] as [number, number, number],
+          )}
+          color={COLORS.target}
+          lineWidth={1.5}
+          transparent
+          opacity={0.7}
+          depthTest={false}
+        />
+      )}
+      {r.changes.map((c) => (
+        <ChangeMark key={c.id} c={c} live={live} />
+      ))}
+    </group>
+  );
+}
+
+function ViewPatch({ view }: { view: RewatchView }) {
+  const [made, setMade] = useState<{
+    geom: BufferGeometry;
+    tex: Texture;
+  } | null>(null);
+  useEffect(() => {
+    let dead = false;
+    let mine: { geom: BufferGeometry; tex: Texture } | null = null;
+    Promise.all([
+      loadImage(`data:image/png;base64,${view.heightPng}`),
+      new TextureLoader().loadAsync(`data:image/jpeg;base64,${view.jpeg}`),
+    ])
+      .then(([hImg, tex]) => {
+        if (dead) {
+          tex.dispose();
+          return;
+        }
+        const c = document.createElement("canvas");
+        c.width = view.width;
+        c.height = view.height;
+        const g = c.getContext("2d", { willReadFrequently: true });
+        if (!g) return;
+        g.drawImage(hImg, 0, 0);
+        const px = g.getImageData(0, 0, view.width, view.height).data;
+        const h = new Uint8Array(view.width * view.height);
+        for (let i = 0; i < h.length; i++) h[i] = px[i * 4];
+        const m = viewMesh(view, h);
+        if (!m) {
+          tex.dispose();
+          return;
+        }
+        const geom = new BufferGeometry();
+        geom.setAttribute("position", new BufferAttribute(m.positions, 3));
+        geom.setAttribute("uv", new BufferAttribute(m.uvs, 2));
+        geom.setIndex(new BufferAttribute(m.index, 1));
+        tex.colorSpace = SRGBColorSpace;
+        mine = { geom, tex };
+        setMade((old) => {
+          old?.geom.dispose();
+          old?.tex.dispose();
+          return mine;
+        });
+      })
+      .catch((e) => console.warn("[live] 화각 칸:", e));
+    return () => {
+      dead = true;
+    };
+  }, [view]);
+  useEffect(
+    () => () => {
+      made?.geom.dispose();
+      made?.tex.dispose();
+    },
+    // 지울 때만(새 격자는 setMade 안에서 옛 것을 지운다)
+    // biome-ignore lint/correctness/useExhaustiveDependencies: 지울 때만
+    [],
+  );
+  if (!made) return null;
+  return (
+    <mesh geometry={made.geom} position={[0, 0, 0.0012]} renderOrder={6}>
+      <meshBasicMaterial map={made.tex} toneMapped={false} side={DoubleSide} />
+    </mesh>
+  );
+}
+
+function ChangeMark({ c, live }: { c: RewatchChange; live: boolean }) {
+  const color = CHANGE_COLORS[c.kind];
+  const shown = live && c.inView;
+  const geom = useMemo(() => {
+    if (c.kind !== "added" || c.polygon.length < 3) return null;
+    const g = new ExtrudeGeometry(
+      new Shape(c.polygon.map(([x, y]) => new Vector2(x, y))),
+      { depth: Math.max(c.height, 0.004), bevelEnabled: false },
+    );
+    return g;
+  }, [c.kind, c.polygon, c.height]);
+  useEffect(() => () => geom?.dispose(), [geom]);
+  const ring = [...c.polygon, c.polygon[0]].map(
+    ([x, y]) => [x, y, 0.0015] as [number, number, number],
+  );
+  const top = c.kind === "added" ? c.height : 0.004;
+  return (
+    <group>
+      {geom && (
+        <mesh geometry={geom} castShadow>
+          <meshStandardMaterial
+            color={shown ? color : COLORS.solid}
+            transparent
+            opacity={shown ? 0.55 : 0.85}
+            roughness={0.9}
+          />
+          <Edges color={color} threshold={20} />
+        </mesh>
+      )}
+      <Line
+        points={ring}
+        color={color}
+        lineWidth={2}
+        dashed={c.kind === "removed"}
+        dashSize={0.006}
+        gapSize={0.004}
+        depthTest={false}
+      />
+      <Tag
+        at={[c.center[0], c.center[1], top + TAG_GAP]}
+        target={false}
+        fade={1}
+        text={`${c.kind === "added" ? "새로 생김" : "없어짐"} ${Math.round(c.height * 1000)}mm`}
+      />
+    </group>
   );
 }

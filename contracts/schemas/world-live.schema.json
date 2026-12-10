@@ -1,0 +1,317 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "world-live",
+  "title": "WorldLive",
+  "description": "innoworks/{site}/{cell}/world/live. 실물 인식(reality/live.py)→웹, QoS 0, retained. 둘러보기 지도(world)를 한 번 세운 뒤, 손목 카메라가 지금 보는 칸만 새 영상으로 다시 본 결과(ADR 0028). view = 지금 화각 안 칸의 색과 높이(웹은 이것만 컬러로, 나머지 지도는 회색으로 그린다). changes = 지도와 달라진 곳(새로 생김·없어짐). 카메라가 떠난 뒤에도 남는다. world와 map_id가 같을 때만 쓴다. 둘러보기를 새로 하면 map_id가 바뀌고 changes는 비워진다. 좌표는 사이트 좌표계(Z-up), mm",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "v",
+    "ts",
+    "map_id",
+    "status",
+    "table_z_mm",
+    "changes"
+  ],
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "ts": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "이 장면의 영상을 받은 시각, epoch ms"
+    },
+    "map_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "바탕이 된 world 지도의 id"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "ok",
+        "no_world",
+        "no_pose",
+        "pose_mismatch",
+        "no_depth"
+      ],
+      "description": "ok 화각 칸을 다시 봤다, no_world 지도를 아직 못 받음, no_pose 카메라 자세를 모름(관절 각이 없고 둘러보기 시작 자세도 아님), pose_mismatch 둘러보기 시작 자세로 봤는데 영상이 그때와 달라 팔이 움직인 것으로 봄(칸을 고치지 않는다), no_depth 깊이를 지도에 맞추지 못함(색만 칠하고 바뀜은 세지 않는다)"
+    },
+    "message": {
+      "type": "string",
+      "maxLength": 300,
+      "description": "status가 ok가 아닐 때 사람이 읽을 까닭"
+    },
+    "pose_source": {
+      "type": "string",
+      "enum": [
+        "joints",
+        "home",
+        "sim"
+      ],
+      "description": "카메라 자세를 어디서: joints 팔이 알려 준 관절 각, home 둘러보기 시작 자세(실물이 쉬는 자세로 선 찾는 중), sim 가상 팔의 진짜 자세"
+    },
+    "depth_source": {
+      "type": "string",
+      "maxLength": 64,
+      "description": "깊이를 어디서. 예: map-anything-apache(모델 깊이를 지도에 맞춤), sim-render"
+    },
+    "table_z_mm": {
+      "type": "number",
+      "description": "작업대 면의 사이트 z(mm). footprint_mm·changes 윤곽이 놓이는 높이"
+    },
+    "camera": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "position_mm",
+        "orientation_xyzw",
+        "fov_deg"
+      ],
+      "description": "이 장면을 찍은 손목 카메라 자세(사이트 좌표). map.camera와 같은 규약: 카메라는 자기 -z를 보고 +y가 화면 위다",
+      "properties": {
+        "position_mm": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "orientation_xyzw": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4,
+          "description": "단위 쿼터니언 [x, y, z, w]"
+        },
+        "fov_deg": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 180,
+          "description": "세로 화각"
+        },
+        "aspect": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 4,
+          "description": "영상 너비 ÷ 높이"
+        }
+      }
+    },
+    "footprint_mm": {
+      "type": "array",
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "minItems": 2,
+        "maxItems": 2
+      },
+      "minItems": 3,
+      "maxItems": 8,
+      "description": "화각이 작업대에 닿는 범위 [x, y](사이트 mm). 너무 먼 곳은 자른다"
+    },
+    "view": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "origin_mm",
+        "u_mm",
+        "v_mm",
+        "width",
+        "height",
+        "jpeg",
+        "height_png",
+        "h_step_mm"
+      ],
+      "description": "지금 화각 안 칸들: 위에서 내려다본 격자 한 장. 칸 (c, r)의 가운데 = origin + (c + 0.5)·u + (r + 0.5)·v, 높이는 작업대에서",
+      "properties": {
+        "origin_mm": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "u_mm": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "v_mm": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 512
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 512
+        },
+        "jpeg": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/]*={0,2}$",
+          "minLength": 4,
+          "description": "칸마다 지금 영상의 색: JPEG를 base64로. width × height"
+        },
+        "height_png": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/]*={0,2}$",
+          "minLength": 4,
+          "description": "칸마다 높이: 8비트 회색 PNG를 base64로. 0 = 이번 장면에서 못 봄(화각 밖·가려짐), 그 밖 = 1 + 높이 ÷ h_step_mm(작업대 아래는 1)"
+        },
+        "h_step_mm": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 4,
+          "description": "height_png 한 눈금의 높이(mm)"
+        },
+        "seen": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "이번에 본 칸 수"
+        }
+      }
+    },
+    "changes": {
+      "type": "array",
+      "maxItems": 32,
+      "description": "지도와 달라진 곳. 같은 자리를 여러 장 연달아 다르게 봐야 올리고(한 장의 깊이 흔들림은 무시), 다시 지도대로 보이면 뺀다",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "kind",
+          "polygon_mm",
+          "height_mm",
+          "area_mm2",
+          "first_ts",
+          "last_ts",
+          "in_view"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "added",
+              "removed"
+            ],
+            "description": "added 지도에 없던 것이 솟았다, removed 지도의 물체가 있던 자리가 비었다"
+          },
+          "polygon_mm": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "minItems": 3,
+            "maxItems": 64,
+            "description": "바닥 윤곽 [x, y](사이트 mm, 작업대 면)"
+          },
+          "height_mm": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 600,
+            "description": "added: 지금 본 꼭대기 높이, removed: 지도에 있던 높이(작업대에서)"
+          },
+          "area_mm2": {
+            "type": "number",
+            "minimum": 0
+          },
+          "first_ts": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "처음 달라졌다고 올린 시각"
+          },
+          "last_ts": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "마지막으로 다르게 본 시각"
+          },
+          "in_view": {
+            "type": "boolean",
+            "description": "지금 화각 안에 있나(화면이 이것만 컬러로)"
+          },
+          "object_id": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "removed: 비어 버린 world 물체의 id(웹이 그 덩어리를 감춘다)"
+          }
+        }
+      }
+    },
+    "stats": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "검사·화면 숫자용",
+      "properties": {
+        "align_scale": {
+          "type": "number",
+          "description": "모델 깊이에 곱한 배율(지도에 맞춘 것)"
+        },
+        "align_err_mm": {
+          "type": "number",
+          "minimum": 0,
+          "description": "맞춘 뒤 바뀌지 않은 칸의 높이 차 중앙값"
+        },
+        "pose_score": {
+          "type": "number",
+          "minimum": -1,
+          "maximum": 1,
+          "description": "시작 자세 영상과의 닮음(조각마다 정규 상관의 중앙값)"
+        },
+        "changed_cells": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "ms": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "이 장면 계산 시간"
+        },
+        "judged": {
+          "type": "boolean",
+          "description": "이 장면으로 바뀜을 판단했나(깊이가 지도와 너무 어긋난 장면은 색만 칠하고 판단하지 않는다)"
+        },
+        "rise_mm": {
+          "type": "number",
+          "minimum": 0,
+          "description": "이 장면에서 쓴 솟음·꺼짐 기준(장면의 깊이 오차에 맞춰 올린다)"
+        },
+        "tiles": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "배율을 따로 맞춘 화면 조각 수"
+        }
+      }
+    }
+  }
+}

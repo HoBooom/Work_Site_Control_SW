@@ -525,7 +525,7 @@ class WorldBuilder:
             ps = self.place.to_site(v["T"][:3, 3] - np.array([0.0, 0.0, dz]))[0]
             poses.append({"position_mm": [round(float(x), 1) for x in ps], "orientation_xyzw": quat_xyzw(Rs), "fov_deg": round(v["fov"], 2)})
         if poses:
-            body["view_poses"] = poses[:64]
+            body["view_poses"] = poses[:96]  # chase 둘러보기는 67곳(계약 maxItems 96)
             body["camera"] = poses[-1]
         objs = []
         for k, b in enumerate(blobs[:64]):
@@ -565,6 +565,15 @@ def save_view(out: Path, view: dict) -> None:
         f.write(json.dumps(meta, ensure_ascii=False) + "\n")
 
 
+def frozen_frame(prev: dict | None, view: dict, moved_deg: float = 3.0) -> bool:
+    """팔은 움직였는데(관절 각이 moved_deg 넘게 변함) 영상이 앞 시점과 바이트까지 같은가 = 카메라가 멈춰 옛 영상을 보낸다.
+    2026-12-09 둘러보기 7번: MIC 카메라가 멈춘 채 59시점이 모두 같은 한 장이었고, 빈 지도가 나갔다"""
+    if not prev or prev.get("scan_id") != view.get("scan_id") or prev.get("jpeg") != view.get("jpeg"):
+        return False
+    a, b = prev.get("joints_deg") or {}, view.get("joints_deg") or {}
+    return any(abs(float(b[k]) - float(a[k])) > moved_deg for k in b if k in a)
+
+
 def load_scan(d: Path) -> list[dict]:
     views = []
     for ln in (d / "views.jsonl").read_text().splitlines():
@@ -601,6 +610,17 @@ def make_builder(a, place: "BasePlace"):
                         camera_roll_deg=a.camera_roll_deg)
 
 
+def make_looks(a, wb, place, publish):
+    """보이는 모습(ADR 0023: 사진 지도 world/photo, 스플랫 world/splat)을 뒤에서 만드는 쪽. 2판 지도(recon)에서만"""
+    kinds = [k for k in (a.looks or "").split(",") if k]
+    if not kinds or not hasattr(wb, "keep_look"):
+        return None
+    import looks as LK  # noqa: PLC0415
+
+    wb.keep_look = True
+    return LK.Looks(publish, place, kinds=kinds, steps=a.splat_steps, log=log)
+
+
 def make_depth(name: str):
     if name == "none":
         return None, "sim-render"
@@ -616,6 +636,8 @@ def run(a) -> None:
     wb = make_builder(a, place)
     base = TOPIC.format(site=a.site, cell=a.cell)
     inbox: list = []
+    looks = make_looks(a, wb, place, lambda suffix, body: c.publish(base + suffix, json.dumps(dict(v=1, ts=int(time.time() * 1000), **body)),
+                                                                  qos=1, retain=True))
     c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"world-{a.cell}-{int(time.time()) % 10000}")
     c.on_connect = lambda cl, *_: (cl.subscribe(base + "arm/view", qos=1), log("MQTT 연결:", a.broker, base + "arm/view"))
     c.on_message = lambda _c, _u, m: inbox.append(m.payload)
@@ -623,6 +645,7 @@ def run(a) -> None:
     c.connect(host, int(port or 1883), keepalive=30)
     c.loop_start()
     log("둘러보기 지도 대기:", a.site, a.cell, "깊이", a.depth)
+    prev, frozen = None, 0  # 앞 시점(같은 영상 되풀이를 알아채려고), 되풀이된 횟수
     while True:
         if not inbox:
             time.sleep(0.05)
@@ -635,9 +658,21 @@ def run(a) -> None:
         t0 = time.time()
         if a.save_dir:
             save_view(ROOT / a.save_dir / view["scan_id"], view)
+        if looks and view["scan_id"] != wb.scan_id:
+            looks.cancel()  # 새 둘러보기: 앞 지도의 보이는 모습 만들기는 그만둔다
+        if frozen_frame(prev, view):
+            frozen += 1
+            if frozen in (1, 5, 20):
+                log(f"⚠ 시점 {view.get('seq')}: 팔은 움직였는데 영상이 앞 시점과 똑같다({frozen}번째). MIC 카메라가 멈췄을 수 있다"
+                    "(MIC 기록의 select() timeout, `systemctl --user restart weld-arm-bridge`). 이 지도는 믿을 수 없다")
+        elif prev and prev.get("scan_id") != view.get("scan_id"):
+            frozen = 0
+        prev = {k: view.get(k) for k in ("scan_id", "jpeg", "joints_deg")}
         info = wb.add(view)
         body = wb.message("ready" if wb.done else "scanning")
         c.publish(base + "world", json.dumps(dict(v=1, ts=int(time.time() * 1000), **body)), qos=1, retain=True)
+        if looks and wb.done:
+            looks.start(getattr(wb, "look", None), body["map_id"])  # 지도는 나갔다. 사진 지도·스플랫은 뒤에서 만들어 따로 낸다
         log(f"시점 {info['seq']}({info['ring']}) 카메라 높이 {info['cam_height_mm']}mm 배율 {info['how']} {info['scale']} "
             f"점 {info['points']} → 칸 {info['cells']}  {int((time.time() - t0) * 1000)}ms  {wb.last_summary}")
         if wb.done:
@@ -661,6 +696,10 @@ def main() -> None:
     ap.add_argument("--radius-mm", type=float, default=520.0, help="밑동에서 이만큼 안의 점만 쌓는다")
     ap.add_argument("--baseline-mm", type=float, default=28.0)
     ap.add_argument("--save-dir", default="data/scans", help="받은 시점을 여기에 남긴다(빈 값이면 안 남긴다)")
+    ap.add_argument("--looks", default="photo",
+                    help="지도가 끝난 뒤 만들 보이는 모습(쉼표로): photo = 사진 지도(world/photo), splat = 가우시안 스플랫(world/splat, Spark에서만). "
+                         "빈 값이면 안 만든다(ADR 0023)")
+    ap.add_argument("--splat-steps", type=int, default=2000, help="스플랫 학습 걸음 수")
     ap.add_argument("--replay", help="저장한 둘러보기 폴더를 다시 계산해 요약을 찍는다(--out으로 world 몸통)")
     ap.add_argument("--out")
     ap.add_argument("--cache", action="store_true",
@@ -678,6 +717,8 @@ def main() -> None:
         place = BasePlace.load(a.site, a.cell)
         wb = make_builder(a, place)
         wb.keep_diag = bool(a.report)
+        sent: list = []
+        looks = make_looks(a, wb, place, lambda suffix, b: sent.append((suffix, b))) if a.publish or a.out else None
         for v in load_scan(Path(a.replay)):
             if a.as_real:
                 v.pop("depth_png", None)
@@ -700,8 +741,20 @@ def main() -> None:
             c.loop_start()
             topic = TOPIC.format(site=a.site, cell=a.cell) + "world"
             c.publish(topic, json.dumps(dict(v=1, ts=int(time.time() * 1000), **body)), qos=1, retain=True).wait_for_publish(10)
-            c.loop_stop()
             print("냈다:", topic)
+            if looks:
+                looks.start(getattr(wb, "look", None), body["map_id"])
+                looks.wait()
+                for suffix, b in sent:
+                    raw = json.dumps(dict(v=1, ts=int(time.time() * 1000), **b))
+                    c.publish(TOPIC.format(site=a.site, cell=a.cell) + suffix, raw, qos=1, retain=True).wait_for_publish(60)
+                    print("냈다:", suffix, f"{len(raw) / 1e6:.2f}MB")
+            c.loop_stop()
+        elif looks and a.out:
+            looks.start(getattr(wb, "look", None), body["map_id"])
+            looks.wait()
+            for suffix, b in sent:
+                Path(a.out).with_suffix("." + suffix.split("/")[-1] + ".json").write_text(json.dumps(dict(v=1, ts=int(time.time() * 1000), **b)))
         return
     run(a)
 

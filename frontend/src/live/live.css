@@ -7,6 +7,16 @@
   font-size: 14px;
   overflow: hidden;
 }
+.live-nav {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 5;
+}
+.live.has-nav {
+  top: 56px;
+}
 .live-canvas {
   position: absolute;
   inset: 0;
@@ -176,6 +186,14 @@
   background: #3e6ae1;
   color: #fff;
 }
+.live-modes button:disabled {
+  color: #9aa0a8;
+  cursor: default;
+}
+/* 보이는 모습(ADR 0023)과 보는 방법: 두 묶음이 나란히 놓인다 */
+.live-modes + .live-modes {
+  margin-left: 0;
+}
 
 /* 둘러보기(ADR 0019): 단추 하나와 짧은 알림 */
 .live-scan {
@@ -207,3 +225,64 @@
 
 /* 둘러보기 지도 2판: 인식 모델이 붙인 물체 이름표(ADR 0020) */
 
+/* 출처 겹의 범례(ADR 0025): 아래 막대 위 왼쪽. 색 견본 + 이름 + 몫, 생성·못 본 곳은 빗금 */
+.live-trust {
+  position: absolute;
+  left: 24px;
+  bottom: 128px;
+  width: 248px;
+  z-index: 2;
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(8px);
+  border-radius: 12px;
+  padding: 10px 12px;
+  font-size: 12px;
+  pointer-events: none;
+}
+.live-trust-title {
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.live-trust-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  line-height: 22px;
+}
+.live-trust-chip {
+  width: 16px;
+  height: 12px;
+  border-radius: 3px;
+  border: 1px solid rgba(23, 26, 32, 0.25);
+  background: transparent;
+  flex: none;
+}
+.live-trust-chip.striped {
+  background-image: repeating-linear-gradient(
+    45deg,
+    rgba(255, 255, 255, 0.55) 0 2px,
+    transparent 2px 4px
+  );
+}
+.live-trust-name {
+  flex: 1;
+}
+.live-trust-pct {
+  font-variant-numeric: tabular-nums;
+  color: #393c41;
+}
+.live-trust-note {
+  margin-top: 6px;
+  color: #5c5e62;
+  line-height: 1.4;
+}
+
+/* 화각 칸 다시 보기(ADR 0028): 범례 칩. 지금 화각 = 컬러 반 · 회색 반, 없어짐 = 빨간 점선 */
+.live-legend i.live-chip-fov {
+  background: linear-gradient(90deg, #d79a5b 0 50%, #b9bdc3 50% 100%);
+}
+.live-legend i.live-chip-dash {
+  background: transparent;
+  border: 2px dashed;
+  box-sizing: border-box;
+}

@@ -75,8 +75,9 @@ export const percent = (v: number) => `${Math.round(v * 100)}%`;
 export const EMPTY: Filters = { tab: 'all', site: '', cell: '', model: '', from: '', to: '', q: '', page: 1 };
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-/** 화면: 목록(기본)과 분석(3단계, ADR 0016) */
-export type View = 'list' | 'analysis';
+/** 화면: 목록(기본), 분석(3단계, ADR 0016), 실시간 디버그·개발 기록(ADR 0026) */
+export type View = 'list' | 'analysis' | 'debug' | 'devlog' | 'weldfx';
+const VIEWS: View[] = ['list', 'analysis', 'debug', 'devlog', 'weldfx'];
 
 export function parseSearch(search: string): { filters: Filters; ep: string | null; view: View } {
   const q = new URLSearchParams(search);
@@ -95,14 +96,14 @@ export function parseSearch(search: string): { filters: Filters; ep: string | nu
       page: Math.max(1, Math.floor(Number(q.get('page'))) || 1),
     },
     ep: ep && /^\d{4}-\d{2}-\d{2}\/[A-Za-z0-9._-]+$/.test(ep) ? ep : null,
-    view: q.get('view') === 'analysis' ? 'analysis' : 'list',
+    view: VIEWS.includes(q.get('view') as View) ? (q.get('view') as View) : 'list',
   };
 }
 
 export function toSearch(f: Filters, ep: string | null = null, lab: string | null = null, view: View = 'list'): string {
   const q = new URLSearchParams();
   if (lab) q.set('lab', lab);
-  if (view === 'analysis' && !ep) q.set('view', 'analysis');
+  if (view !== 'list' && !ep) q.set('view', view);
   if (f.tab !== 'all') q.set('tab', f.tab);
   for (const k of ['site', 'cell', 'model', 'from', 'to', 'q'] as const) if (f[k]) q.set(k, f[k]);
   if (f.page > 1) q.set('page', String(f.page));

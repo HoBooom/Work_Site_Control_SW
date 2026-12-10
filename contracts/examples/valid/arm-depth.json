@@ -1,0 +1,27 @@
+{
+  "schema": "arm-depth",
+  "why": "가상 팔만: arm/frame 짝의 렌더러 깊이와 진짜 자세(ADR 0028)",
+  "payload": {
+    "v": 1,
+    "ts": 1796900000000,
+    "frame_size": [
+      3,
+      2
+    ],
+    "depth_png": "iVBORw0KGgoAAAANSUhEUgAAAAMAAAACEAAAAADoj+WFAAAAE0lEQVR4nGNk1GFgYGBgAhEMDAACRwAx9lNjjQAAAABJRU5ErkJggg==",
+    "camera": {
+      "position_mm": [
+        -880,
+        1190,
+        640
+      ],
+      "orientation_xyzw": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "fov_deg": 58
+    }
+  }
+}

@@ -9,6 +9,8 @@
 #   infra/edge.sh [사이트]            기본 ship-block. 팔 = 사이트의 첫 로봇(arm/*), 비전·카메라는 Mock
 #   MOCK=vision,camera,robot …       Mock으로 쓸 것(robot을 넣으면 팔 없이 전부 Mock)
 #   WELD_ROBOT_CELL=spider-1         팔이 맡는 로봇 id
+#   WELD_SCAN_PRESET=chase           둘러보기에 높은 줄 10곳을 더한다(ADR 0024. 기본 around)
+#   WELD_SCAN_OUTER_PAN=-90,30       바깥·높은 줄은 이 밑동 범위만 돈다(한쪽에 의자 등이 가까울 때)
 # 끝낼 때는 Ctrl+C(ssh가 끊겨도 같이 내려간다. 팔 서비스는 그대로 돈다).
 set -eu
 cd "$(dirname "$0")/.."

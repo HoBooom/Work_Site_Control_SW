@@ -1,5 +1,10 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+// 저장소 맨 위(개발 기록 화면이 그림을 /@fs로 읽는다, ADR 0026)
+const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 // 영상·프레임을 받을 서버. 맥 개발은 이 맥의 8090, ./init.sh edge는 엣지(MIC-711D)의 8090
 const media = process.env.WELD_MEDIA_URL || 'http://localhost:8090';
@@ -11,7 +16,10 @@ const remoteBroker = /^wss?:\/\//.test(process.env.VITE_BROKER_URL ?? '') ? proc
 
 export default defineConfig(({ command }) => ({
   plugins: [react()],
-  define: command === 'serve' && remoteBroker ? { 'import.meta.env.VITE_BROKER_URL': JSON.stringify('/mqtt') } : {},
+  define: {
+    __REPO_ROOT__: JSON.stringify(repoRoot),
+    ...(command === 'serve' && remoteBroker ? { 'import.meta.env.VITE_BROKER_URL': JSON.stringify('/mqtt') } : {}),
+  },
   server: {
     // digital-twin/fixtures, digital-twin/site-config, contracts/를 직접 읽는다
     fs: { allow: ['..'] },

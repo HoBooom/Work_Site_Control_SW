@@ -1012,6 +1012,8 @@ class ReconWorld:
         self._gen = 0
         self.Zs: dict = {}
         self.keep_diag = False
+        self.keep_look = False  # 끝난 뒤 사진 지도·스플랫을 만들 재료를 남긴다(world.py --looks)
+        self.look: dict | None = None
         self.last_summary: dict = {}
         self.reset(None, 0)
 
@@ -1034,6 +1036,7 @@ class ReconWorld:
         self.S = Surface(0.0, 0.0, 1.0, np.zeros((1, 1)))  # 작업대 면의 느린 휨(끝난 뒤에 잰다)
         self.diag: list[dict] = []
         self.report: dict = {}
+        self.look = None               # 끝난 뒤: 사진 지도·스플랫을 만들 재료(keep_look일 때)
 
     # ── 시점 하나 ──
     def _frame(self, view: dict) -> dict:
@@ -1368,6 +1371,9 @@ class ReconWorld:
                 ensure_ascii=False, indent=1))
             if self._mhit < len(self.M):
                 RC.save_matches(d / "matches.npz", frames, self.M)
+        # 보이는 모습(사진 지도·스플랫, ADR 0023)을 만들 재료: 시점마다의 깊이·자세는 여기서만 남긴다(다음 둘러보기가 시작되면 버린다)
+        self.look = {"scan_id": self.scan_id, "rig": rig, "frames": frames, "Zs": self.Zs, "S": self.S, "objects": objs, "P": P, "C": C,
+                     "fill_max_mm": self.fill_max_mm} if self.keep_look and self.Zs else None
         if not self.keep_diag:
             self.Zs, self._masks, self._sparse = {}, {}, {}
         self.pre = {}
@@ -1576,7 +1582,7 @@ class ReconWorld:
                 poses.append({"position_mm": [round(float(x), 1) for x in self.place.to_site(T[:3, 3])[0]],
                               "orientation_xyzw": quat_xyzw(self.place.R @ T[:3, :3] @ GL_TO_CV), "fov_deg": round(fov, 2)})
         if poses:
-            body["view_poses"] = poses[:64]
+            body["view_poses"] = poses[:96]  # chase 둘러보기는 67곳(계약 maxItems 96)
             body["camera"] = poses[-1]
         if self.homes and self.rig is not None:  # 끝나면 팔은 시작 자세에 있다: 웹이 지금 장면(live)을 이 카메라에 맞춰 겹친다
             T = self.A @ self.rig.pose(self.homes[-1]["joints_deg"])

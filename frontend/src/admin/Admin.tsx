@@ -9,7 +9,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import 'pretendard/dist/web/static/Pretendard-Regular.css';
 import 'pretendard/dist/web/static/Pretendard-Medium.css';
+import { ModeNav, type NavKey } from '../app/ModeNav';
 import { Analysis } from './Analysis';
+import { Debug } from './Debug';
+import { DevLog } from './DevLog';
+import { WeldFxResearch } from '../weldfx/WeldFx';
 import { getMeta, type Filters, type Meta } from './api';
 import { Detail } from './Detail';
 import { List } from './List';
@@ -28,7 +32,6 @@ export default function Admin() {
   }, []);
 
   useEffect(() => {
-    document.title = '작업 기록 · 용접 관제';
     const ctl = new AbortController();
     getMeta(ctl.signal)
       .then((data) => setMeta({ data, error: null }))
@@ -47,46 +50,64 @@ export default function Admin() {
   const reload = useCallback(() => setTick((n) => n + 1), []);
 
   const m = meta.data;
+  // 위쪽 탭 줄(ADR 0026): 연구자 대시보드 안의 탭은 다시 불러오지 않고 바꾼다
+  const navKey: NavKey = loc.ep ? 'records' : loc.view === 'list' ? 'records' : loc.view;
+  const pick = (key: NavKey) => {
+    if (key === 'records') go(loc.filters);
+    else if (key === 'analysis') go({ ...loc.filters, q: '', page: 1 }, null, false, 'analysis');
+    else if (key === 'debug' || key === 'devlog' || key === 'weldfx') go(loc.filters, null, false, key);
+    else return false;
+    return true;
+  };
+  const records = loc.ep || loc.view === 'list' || loc.view === 'analysis';
+  const TITLE: Record<View, string> = {
+    list: '작업 기록',
+    analysis: '작업 기록',
+    debug: '실시간 디버그',
+    devlog: '개발 기록',
+    weldfx: '용접 외란',
+  };
+  const pageTitle = TITLE[loc.ep ? 'list' : loc.view];
+  useEffect(() => {
+    document.title = `${pageTitle} · 용접 관제`;
+  }, [pageTitle]);
   return (
-    <div className="admin" data-testid="admin">
+    <div className="admin" data-testid="admin" data-view={loc.ep ? 'detail' : loc.view}>
+      <ModeNav current={navKey} onPick={pick} />
       <header className="ad-head">
         <div>
-          <h1>작업 기록</h1>
+          <h1>{TITLE[loc.ep ? 'list' : loc.view]}</h1>
           <p className="ad-sub" data-testid="admin-sub">
-            {meta.error ?? (m ? `현장에서 가져온 기록 ${m.total.toLocaleString()}건 · ${clock(m.scanned_ts)}에 읽음` : '읽는 중')}
+            {records
+              ? (meta.error ?? (m ? `현장에서 가져온 기록 ${m.total.toLocaleString()}건 · ${clock(m.scanned_ts)}에 읽음` : '읽는 중'))
+              : loc.view === 'debug'
+                ? '브로커에 오는 토픽을 그대로 받아 본다. 인식·팔·작업 상태가 어디서 막혔는지 가르는 화면'
+                : loc.view === 'weldfx'
+                  ? '실물 둘러보기 영상에 가상 아크광·연기·불꽃을 3D로 입히고, 영상만 보정한 것과 지도로 되살린 것을 같은 자로 잰다'
+                  : '큰 작업마다 남긴 개발 기록과 설계 결정(ADR). 그림은 개발 서버에서 저장소 파일을 그대로 읽는다'}
           </p>
         </div>
         <div className="ad-head-side">
-          <div className="ad-views" role="tablist" aria-label="화면">
-            <button type="button" role="tab" className="ad-chip" aria-selected={!loc.ep && loc.view === 'list'} onClick={() => go(loc.filters)} data-testid="admin-view-list">
-              목록
+          {records && (
+            <button type="button" className="ad-btn" onClick={reload} data-testid="admin-reload">
+              새로 읽기
             </button>
-            <button
-              type="button"
-              role="tab"
-              className="ad-chip"
-              aria-selected={!loc.ep && loc.view === 'analysis'}
-              onClick={() => go({ ...loc.filters, q: '', page: 1 }, null, false, 'analysis')}
-              data-testid="admin-view-analysis"
-            >
-              분석
-            </button>
-          </div>
-          <button type="button" className="ad-btn" onClick={reload} data-testid="admin-reload">
-            새로 읽기
-          </button>
-          <a className="ad-btn" href="/">
-            관제 화면
-          </a>
+          )}
         </div>
       </header>
-      {m && m.bad.length > 0 && (
+      {records && m && m.bad.length > 0 && (
         <p className="ad-note" data-testid="admin-bad">
           형식에 맞지 않아 목록에서 뺀 기록 {m.bad.length}건: {m.bad[0].dir} ({m.bad[0].why})
         </p>
       )}
       {loc.ep ? (
         <Detail key={`${loc.ep}#${tick}`} dir={loc.ep} causes={m?.causes ?? []} onBack={() => go(loc.filters)} onChanged={reload} />
+      ) : loc.view === 'debug' ? (
+        <Debug site={loc.filters.site} />
+      ) : loc.view === 'devlog' ? (
+        <DevLog />
+      ) : loc.view === 'weldfx' ? (
+        <WeldFxResearch />
       ) : loc.view === 'analysis' ? (
         <Analysis filters={loc.filters} meta={m} tick={tick} onFilters={(f, replace) => go(f, null, replace, 'analysis')} />
       ) : (

@@ -98,7 +98,7 @@ if [ "$mode" = edge ]; then
 
     step "5. 엣지 실행 (브로커 + 서버 + 실제 로봇)"
     remote_env=""
-    for v in MOCK WELD_ROBOT_CELL WELD_ARM_TRAVEL_S; do
+    for v in MOCK WELD_ROBOT_CELL WELD_ARM_TRAVEL_S WELD_SCAN_PRESET WELD_SCAN_OUTER_PAN; do
       if [ -n "${!v:-}" ]; then remote_env+="$v=$(printf %q "${!v}") "; fi
     done
     # -tt: 이 창에서 Ctrl+C하거나 ssh가 끊기면 엣지 쪽도 내려간다(infra/edge.sh가 HUP을 받는다)

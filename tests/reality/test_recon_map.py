@@ -188,6 +188,27 @@ def test_recon_world_on_sim_scan_matches_scene_and_contract():
     assert math.isclose(wb.home_drift()[0], 0.0, abs_tol=0.01)
 
 
+def test_recon_world_takes_the_high_ring_of_a_chase_scan():
+    """chase 둘러보기(높은 줄 10곳을 더한 69장, ADR 0024)도 끝까지 간다: 높은 시점들이 짝지어지고, 지도의 작업대·물체가 그대로다"""
+    pytest.importorskip("mujoco")
+    pytest.importorskip("scipy")
+    import test_world as TW  # noqa: PLC0415
+    views, place = TW.sim_views("chase")
+    assert sum(v["ring"] == "high" for v in views) == 10
+    wb = RM.ReconWorld(place, RM.SimMatcher(), mono=RM.SimDepth(), log=lambda *a: None)
+    for v in views:
+        wb.add(v)
+    body = wb.message("ready")
+    rep = wb.report
+    assert wb.done and len(body["view_poses"]) == 67
+    hi = {i for i, f in enumerate(wb.frames) if f["ring"] == "high"}
+    assert sum(1 for a, b in wb.M if a in hi or b in hi) >= 10        # 높은 줄이 far 줄·이웃과 짝지어졌다
+    assert rep["sampson_px"] < 0.5 and abs(rep["table"]["z_mm"]) < 1.5 and rep["table"]["tilt_deg"] < 0.5
+    cents = [np.mean(place.to_base(np.array(o["footprint_mm"]))[:, :2], axis=0) for o in body["objects"]]
+    for _kind, _size, pos in TW.CLUTTER:
+        assert min(np.linalg.norm(c - np.array(pos[:2]) * 1000.0) for c in cents) < 25, pos
+
+
 def test_align_segments_fits_a_desk_and_the_chair_below_it_separately():
     """책상(가깝다)과 그 아래 의자(멀다)의 거리 비율을 한 장 깊이가 1.6배 틀리면, 화면 전체 식 하나는 점이 많은 의자를 따르고 책상이 꺼진다.
     깊이가 끊긴 조각마다 따로 맞추면 둘 다 2% 안으로 맞는다"""

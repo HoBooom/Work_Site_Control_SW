@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT / "sim"))
 mujoco = pytest.importorskip("mujoco")
 import arm_scan as S  # noqa: E402
 from PIL import Image  # noqa: E402
-from world import BasePlace, WorldBuilder, encode_depth_mm  # noqa: E402
+from world import BasePlace, WorldBuilder, encode_depth_mm, frozen_frame  # noqa: E402
 
 from perceive import quat_xyzw  # noqa: E402
 
@@ -136,3 +136,15 @@ def test_model_depth_path_with_wrong_scale_and_noise():
         assert d[i] < 35, (pos, d[i], cents[i].round(), objs[i]["height_mm"], len(objs))
         assert abs(objs[i]["height_mm"] - size[2 if _k == "box" else 1] * 2000.0) < 20, (pos, objs[i]["height_mm"])
     assert len(objs) <= 8  # 흔들린 깊이가 만든 가짜 덩어리를 깎았다
+
+
+def test_frozen_frame_is_flagged_only_when_the_arm_moved():
+    """카메라가 멈춰 옛 영상을 되풀이 보내는 것을 알아챈다: 팔은 움직였는데 영상이 바이트까지 같을 때만"""
+    q0 = {"shoulder_pan": 0.0, "wrist_flex": 90.0}
+    q1 = {"shoulder_pan": 10.0, "wrist_flex": 90.0}
+    a = {"scan_id": "s", "jpeg": "AAAA", "joints_deg": q0}
+    assert frozen_frame(a, {"scan_id": "s", "jpeg": "AAAA", "joints_deg": q1})
+    assert not frozen_frame(a, {"scan_id": "s", "jpeg": "BBBB", "joints_deg": q1})      # 영상이 다르다
+    assert not frozen_frame(a, {"scan_id": "s", "jpeg": "AAAA", "joints_deg": q0})      # 팔이 안 움직였다(가짜 영상·멈춘 시연)
+    assert not frozen_frame(a, {"scan_id": "t", "jpeg": "AAAA", "joints_deg": q1})      # 다른 둘러보기
+    assert not frozen_frame(None, {"scan_id": "s", "jpeg": "AAAA", "joints_deg": q1})

@@ -1,0 +1,882 @@
+{
+ "views": {
+  "scan-spider-1-20261208-191601-3": [
+   {
+    "seq": 1,
+    "judged": null,
+    "err": null,
+    "rise": null,
+    "changes": []
+   },
+   {
+    "seq": 13,
+    "judged": false,
+    "err": 142.65,
+    "rise": 356.6,
+    "changes": [
+     [
+      "removed",
+      42.0,
+      2496.0
+     ],
+     [
+      "removed",
+      43.0,
+      1392.0
+     ],
+     [
+      "removed",
+      39.0,
+      640.0
+     ],
+     [
+      "added",
+      64.3,
+      144.0
+     ]
+    ]
+   },
+   {
+    "seq": 25,
+    "judged": null,
+    "err": null,
+    "rise": null,
+    "changes": [
+     [
+      "removed",
+      42.0,
+      2496.0
+     ],
+     [
+      "removed",
+      43.0,
+      1392.0
+     ],
+     [
+      "added",
+      124.1,
+      1216.0
+     ],
+     [
+      "added",
+      121.4,
+      992.0
+     ],
+     [
+      "removed",
+      39.0,
+      640.0
+     ],
+     [
+      "added",
+      121.2,
+      304.0
+     ],
+     [
+      "added",
+      52.1,
+      144.0
+     ],
+     [
+      "added",
+      61.7,
+      144.0
+     ],
+     [
+      "added",
+      69.2,
+      144.0
+     ],
+     [
+      "added",
+      67.3,
+      144.0
+     ],
+     [
+      "added",
+      109.2,
+      144.0
+     ],
+     [
+      "added",
+      64.3,
+      144.0
+     ],
+     [
+      "added",
+      104.1,
+      128.0
+     ],
+     [
+      "added",
+      23.5,
+      112.0
+     ],
+     [
+      "added",
+      91.2,
+      96.0
+     ]
+    ]
+   },
+   {
+    "seq": 37,
+    "judged": false,
+    "err": 21.95,
+    "rise": 54.9,
+    "changes": [
+     [
+      "removed",
+      42.0,
+      2496.0
+     ],
+     [
+      "added",
+      0.0,
+      2304.0
+     ],
+     [
+      "removed",
+      43.0,
+      1392.0
+     ],
+     [
+      "removed",
+      40.0,
+      1232.0
+     ],
+     [
+      "added",
+      124.1,
+      1216.0
+     ],
+     [
+      "added",
+      121.4,
+      992.0
+     ],
+     [
+      "removed",
+      39.0,
+      640.0
+     ],
+     [
+      "added",
+      9.4,
+      576.0
+     ],
+     [
+      "added",
+      121.2,
+      304.0
+     ],
+     [
+      "added",
+      52.1,
+      144.0
+     ],
+     [
+      "added",
+      61.7,
+      144.0
+     ],
+     [
+      "added",
+      69.2,
+      144.0
+     ],
+     [
+      "added",
+      67.3,
+      144.0
+     ],
+     [
+      "added",
+      109.2,
+      144.0
+     ],
+     [
+      "added",
+      115.7,
+      144.0
+     ],
+     [
+      "added",
+      64.3,
+      144.0
+     ],
+     [
+      "added",
+      104.1,
+      128.0
+     ],
+     [
+      "added",
+      0.0,
+      128.0
+     ],
+     [
+      "added",
+      0.0,
+      128.0
+     ],
+     [
+      "added",
+      23.5,
+      112.0
+     ]
+    ]
+   }
+  ],
+  "scan-spider-1-20261209-005931-8": [
+   {
+    "seq": 1,
+    "judged": true,
+    "err": 11.87,
+    "rise": 34.0,
+    "changes": []
+   },
+   {
+    "seq": 13,
+    "judged": null,
+    "err": null,
+    "rise": null,
+    "changes": [
+     [
+      "removed",
+      46.0,
+      5936.0
+     ],
+     [
+      "removed",
+      40.0,
+      1600.0
+     ],
+     [
+      "added",
+      0.0,
+      192.0
+     ],
+     [
+      "added",
+      73.4,
+      128.0
+     ]
+    ]
+   },
+   {
+    "seq": 25,
+    "judged": null,
+    "err": null,
+    "rise": null,
+    "changes": [
+     [
+      "removed",
+      46.0,
+      5936.0
+     ],
+     [
+      "removed",
+      40.0,
+      1600.0
+     ],
+     [
+      "added",
+      122.2,
+      480.0
+     ],
+     [
+      "added",
+      0.0,
+      192.0
+     ],
+     [
+      "added",
+      87.6,
+      160.0
+     ],
+     [
+      "added",
+      58.4,
+      144.0
+     ],
+     [
+      "added",
+      76.5,
+      144.0
+     ],
+     [
+      "added",
+      105.5,
+      144.0
+     ],
+     [
+      "added",
+      73.4,
+      128.0
+     ],
+     [
+      "added",
+      32.3,
+      112.0
+     ],
+     [
+      "added",
+      126.6,
+      112.0
+     ]
+    ]
+   },
+   {
+    "seq": 37,
+    "judged": false,
+    "err": 19.18,
+    "rise": 47.9,
+    "changes": [
+     [
+      "removed",
+      46.0,
+      5936.0
+     ],
+     [
+      "added",
+      0.0,
+      2096.0
+     ],
+     [
+      "removed",
+      40.0,
+      1600.0
+     ],
+     [
+      "added",
+      5.1,
+      1264.0
+     ],
+     [
+      "added",
+      122.2,
+      480.0
+     ],
+     [
+      "added",
+      87.6,
+      160.0
+     ],
+     [
+      "added",
+      58.4,
+      144.0
+     ],
+     [
+      "added",
+      76.5,
+      144.0
+     ],
+     [
+      "added",
+      105.5,
+      144.0
+     ],
+     [
+      "added",
+      127.8,
+      144.0
+     ],
+     [
+      "added",
+      73.4,
+      128.0
+     ],
+     [
+      "added",
+      32.3,
+      112.0
+     ],
+     [
+      "added",
+      126.6,
+      112.0
+     ]
+    ]
+   }
+  ],
+  "scan-spider-1-20261209-184019-1": [
+   {
+    "seq": 1,
+    "judged": null,
+    "err": null,
+    "rise": null,
+    "changes": []
+   },
+   {
+    "seq": 13,
+    "judged": false,
+    "err": 18.87,
+    "rise": 47.2,
+    "changes": [
+     [
+      "removed",
+      48.0,
+      3328.0
+     ],
+     [
+      "added",
+      15.5,
+      2048.0
+     ],
+     [
+      "removed",
+      28.0,
+      1584.0
+     ],
+     [
+      "added",
+      7.9,
+      384.0
+     ]
+    ]
+   },
+   {
+    "seq": 25,
+    "judged": true,
+    "err": 5.02,
+    "rise": 20.1,
+    "changes": [
+     [
+      "removed",
+      48.0,
+      3328.0
+     ],
+     [
+      "added",
+      15.5,
+      2048.0
+     ],
+     [
+      "removed",
+      77.0,
+      1728.0
+     ],
+     [
+      "removed",
+      28.0,
+      1584.0
+     ],
+     [
+      "added",
+      7.9,
+      384.0
+     ],
+     [
+      "added",
+      140.7,
+      144.0
+     ],
+     [
+      "added",
+      105.8,
+      144.0
+     ]
+    ]
+   },
+   {
+    "seq": 37,
+    "judged": false,
+    "err": 15.29,
+    "rise": 38.2,
+    "changes": [
+     [
+      "removed",
+      48.0,
+      3328.0
+     ],
+     [
+      "added",
+      8.2,
+      2336.0
+     ],
+     [
+      "removed",
+      28.0,
+      1648.0
+     ],
+     [
+      "removed",
+      40.0,
+      1600.0
+     ],
+     [
+      "added",
+      0.9,
+      656.0
+     ],
+     [
+      "added",
+      6.0,
+      528.0
+     ],
+     [
+      "added",
+      140.7,
+      144.0
+     ],
+     [
+      "added",
+      105.8,
+      144.0
+     ]
+    ]
+   }
+  ]
+ },
+ "cross": {
+  "scan-spider-1-20261209-005931-8": {
+   "world": "scan-spider-1-20261208-191601-3",
+   "score": {
+    "hit_end": false,
+    "first_hit": null,
+    "fp_area_end_mm2": 22528.0,
+    "fp_area_max_mm2": 22528.0,
+    "loc_err_mm": null,
+    "height_est_mm": null
+   },
+   "changes": [
+    [
+     "added",
+     6608.0,
+     75.7
+    ],
+    [
+     "removed",
+     6032.0,
+     43.0
+    ],
+    [
+     "added",
+     3232.0,
+     120.8
+    ],
+    [
+     "added",
+     1968.0,
+     144.9
+    ],
+    [
+     "added",
+     1264.0,
+     157.6
+    ],
+    [
+     "added",
+     704.0,
+     147.7
+    ],
+    [
+     "added",
+     192.0,
+     154.0
+    ],
+    [
+     "added",
+     192.0,
+     158.7
+    ],
+    [
+     "added",
+     144.0,
+     58.4
+    ],
+    [
+     "added",
+     144.0,
+     169.7
+    ],
+    [
+     "added",
+     144.0,
+     167.3
+    ],
+    [
+     "added",
+     144.0,
+     76.5
+    ],
+    [
+     "added",
+     144.0,
+     158.2
+    ],
+    [
+     "added",
+     144.0,
+     151.3
+    ],
+    [
+     "added",
+     144.0,
+     106.1
+    ],
+    [
+     "added",
+     144.0,
+     105.5
+    ],
+    [
+     "added",
+     144.0,
+     12.5
+    ],
+    [
+     "added",
+     144.0,
+     98.8
+    ],
+    [
+     "added",
+     144.0,
+     126.8
+    ],
+    [
+     "added",
+     144.0,
+     51.1
+    ],
+    [
+     "added",
+     128.0,
+     2.5
+    ],
+    [
+     "added",
+     128.0,
+     1.4
+    ],
+    [
+     "added",
+     128.0,
+     72.8
+    ],
+    [
+     "added",
+     128.0,
+     135.4
+    ],
+    [
+     "added",
+     96.0,
+     132.0
+    ]
+   ]
+  },
+  "scan-spider-1-20261209-184019-1": {
+   "world": "scan-spider-1-20261209-005931-8",
+   "score": {
+    "hit_end": false,
+    "first_hit": null,
+    "fp_area_end_mm2": 12160.0,
+    "fp_area_max_mm2": 12160.0,
+    "loc_err_mm": null,
+    "height_est_mm": null
+   },
+   "changes": [
+    [
+     "added",
+     5872.0,
+     140.7
+    ],
+    [
+     "removed",
+     3232.0,
+     46.0
+    ],
+    [
+     "added",
+     1328.0,
+     34.9
+    ],
+    [
+     "removed",
+     896.0,
+     39.0
+    ],
+    [
+     "added",
+     192.0,
+     17.5
+    ],
+    [
+     "added",
+     144.0,
+     226.6
+    ],
+    [
+     "added",
+     144.0,
+     15.6
+    ],
+    [
+     "added",
+     144.0,
+     59.9
+    ],
+    [
+     "added",
+     112.0,
+     233.0
+    ],
+    [
+     "added",
+     96.0,
+     196.2
+    ]
+   ]
+  }
+ },
+ "timeline": {
+  "scan-spider-1-20261208-191601-3": {
+   "frames": 57,
+   "judged_share": 0.56,
+   "fp_end_mm2": 25440.0,
+   "err_median_mm": 7.655,
+   "runs": [
+    {
+     "run": "remove-obj-9",
+     "hit_end": false,
+     "first_hit": null,
+     "loc_err_mm": null,
+     "height_est_mm": null,
+     "fp_area_end_mm2": 25520.0
+    },
+    {
+     "run": "remove-obj-8",
+     "hit_end": false,
+     "first_hit": null,
+     "loc_err_mm": null,
+     "height_est_mm": null,
+     "fp_area_end_mm2": 25440.0
+    },
+    {
+     "run": "inject-fake-1",
+     "hit_end": true,
+     "first_hit": 30,
+     "loc_err_mm": 4.5,
+     "height_est_mm": 40.0,
+     "fp_area_end_mm2": 23296.0
+    },
+    {
+     "run": "inject-fake-2",
+     "hit_end": true,
+     "first_hit": 29,
+     "loc_err_mm": 0.0,
+     "height_est_mm": 40.0,
+     "fp_area_end_mm2": 21456.0
+    },
+    {
+     "run": "inject-fake-3",
+     "hit_end": true,
+     "first_hit": 20,
+     "loc_err_mm": 0.0,
+     "height_est_mm": 40.0,
+     "fp_area_end_mm2": 24992.0
+    }
+   ]
+  },
+  "scan-spider-1-20261209-005931-8": {
+   "frames": 57,
+   "judged_share": 0.53,
+   "fp_end_mm2": 22160.0,
+   "err_median_mm": 9.39,
+   "runs": [
+    {
+     "run": "remove-obj-10",
+     "hit_end": true,
+     "first_hit": 45,
+     "loc_err_mm": 174.3,
+     "height_est_mm": 0.0,
+     "fp_area_end_mm2": 22528.0
+    },
+    {
+     "run": "remove-obj-7",
+     "hit_end": false,
+     "first_hit": null,
+     "loc_err_mm": null,
+     "height_est_mm": null,
+     "fp_area_end_mm2": 22336.0
+    },
+    {
+     "run": "inject-fake-1",
+     "hit_end": true,
+     "first_hit": 10,
+     "loc_err_mm": 0.0,
+     "height_est_mm": 40.0,
+     "fp_area_end_mm2": 21136.0
+    },
+    {
+     "run": "inject-fake-2",
+     "hit_end": true,
+     "first_hit": 30,
+     "loc_err_mm": 2.8,
+     "height_est_mm": 40.0,
+     "fp_area_end_mm2": 21792.0
+    },
+    {
+     "run": "inject-fake-3",
+     "hit_end": true,
+     "first_hit": 17,
+     "loc_err_mm": 0.0,
+     "height_est_mm": 40.0,
+     "fp_area_end_mm2": 22064.0
+    }
+   ]
+  },
+  "scan-spider-1-20261209-184019-1": {
+   "frames": 58,
+   "judged_share": 0.47,
+   "fp_end_mm2": 15872.0,
+   "err_median_mm": 7.58,
+   "runs": [
+    {
+     "run": "remove-obj-5",
+     "hit_end": true,
+     "first_hit": 22,
+     "loc_err_mm": 32.4,
+     "height_est_mm": 46.8,
+     "fp_area_end_mm2": 13104.0
+    },
+    {
+     "run": "remove-obj-6",
+     "hit_end": false,
+     "first_hit": null,
+     "loc_err_mm": null,
+     "height_est_mm": null,
+     "fp_area_end_mm2": 15872.0
+    },
+    {
+     "run": "inject-fake-1",
+     "hit_end": true,
+     "first_hit": 26,
+     "loc_err_mm": 0.0,
+     "height_est_mm": 40.0,
+     "fp_area_end_mm2": 15488.0
+    },
+    {
+     "run": "inject-fake-2",
+     "hit_end": true,
+     "first_hit": 5,
+     "loc_err_mm": 0.7,
+     "height_est_mm": 40.0,
+     "fp_area_end_mm2": 15936.0
+    },
+    {
+     "run": "inject-fake-3",
+     "hit_end": true,
+     "first_hit": 26,
+     "loc_err_mm": 1.6,
+     "height_est_mm": 40.0,
+     "fp_area_end_mm2": 15808.0
+    }
+   ]
+  }
+ }
+}

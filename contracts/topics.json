@@ -71,6 +71,27 @@
       "dir": "arm->web",
       "qos": 1,
       "retained": true
+    },
+    {
+      "suffix": "world/photo",
+      "schema": "world-photo",
+      "dir": "arm->web",
+      "qos": 1,
+      "retained": true
+    },
+    {
+      "suffix": "world/splat",
+      "schema": "world-splat",
+      "dir": "arm->web",
+      "qos": 1,
+      "retained": true
+    },
+    {
+      "suffix": "world/live",
+      "schema": "world-live",
+      "dir": "arm->web",
+      "qos": 0,
+      "retained": true
     }
   ],
   "command_topics": [
@@ -232,6 +253,13 @@
       "schema": "arm-view",
       "dir": "arm->map",
       "qos": 1,
+      "retained": false
+    },
+    {
+      "suffix": "arm/depth",
+      "schema": "arm-depth",
+      "dir": "arm->map",
+      "qos": 0,
       "retained": false
     }
   ],

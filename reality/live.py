@@ -12,6 +12,12 @@ MIC의 팔 브리지(weld-arm-bridge)는 건드리지 않는다. 영상과 경�
 
 토픽(contracts/docs/README.md): 받는 것 innoworks/{site}/{cell}/arm/frame(JPEG), arm/plan(JSON)
                                내는 것 innoworks/{site}/{cell}/map(JSON, retain). ts는 영상을 받은 시각이다(화면이 지연을 잰다)
+
+화각 칸 다시 보기(ADR 0028, reality/live_world.py): 둘러보기 지도(world, retained)를 받아 두고, 장마다 카메라 자세를 정해
+그 화각 안 칸만 새 영상으로 다시 본 결과를 world/live(retain)로 함께 낸다. 자세는 차례로
+  관절 각(arm/status.joints_deg가 모델 관절 이름일 때) → 둘러보기 시작 자세(data/scans/<map_id>/views.jsonl 첫 시점 + 그때 영상과 견줌)
+  → 가상 팔 진짜 자세(arm/depth, --depth sim: 렌더러 깊이도 이것을 쓴다)
+  uv run --project sim python reality/live.py --broker localhost --site weld-lab --cell so101-1 --depth sim   # 맥, 가상 팔(./init.sh sim)
 """
 
 from __future__ import annotations
@@ -34,6 +40,9 @@ sys.path.insert(0, str(HERE))
 
 from pipeline import Config, LiveScene  # noqa: E402
 from perceive import SitePlace  # noqa: E402
+import live_world as LW  # noqa: E402
+
+MODEL_JOINTS = ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll")
 
 
 def log(*a) -> None:
@@ -67,14 +76,120 @@ def plan_px(plan: dict | None, wh: tuple[int, int], now: float, hold_s: float) -
     return p * np.array([wh[0] / fw, wh[1] / fh])
 
 
+class Rewatch:
+    """화각 칸 다시 보기(ADR 0028)의 바깥쪽: 지도·자세·깊이를 모아 LiveWorld에 넘긴다"""
+
+    def __init__(self, a, log=print):
+        from world import BasePlace  # noqa: PLC0415
+        self.a, self.log = a, log
+        self.place = BasePlace.load(a.site, a.cell)
+        self.lw = LW.LiveWorld(self.place)
+        self.lock = threading.Lock()
+        self.world: dict | None = None
+        self.status: dict | None = None      # 마지막 arm/status(+ _t 받은 시각)
+        self.sim: list[tuple[float, dict]] = []  # 가상 팔 arm/depth(받은 시각, 메시지) 최근 몇 개
+        self.home: dict | None = None        # {joints, rgb, rig}
+        self.last_note = ""
+
+    def on_world(self, msg: dict) -> None:
+        with self.lock:
+            if not self.lw.set_world(msg):
+                return
+            self.home = self._load_home(str(msg.get("map_id") or ""))
+        self.log("지도 받음(화각 다시 보기):", msg.get("map_id"), f"물체 {len(msg.get('objects') or [])}",
+                 "시작 자세 있음" if self.home else "시작 자세 없음(관절 각·가상 팔 자세로만)")
+
+    def _load_home(self, map_id: str) -> dict | None:
+        d = ROOT / self.a.scans / map_id
+        if not (d / "views.jsonl").exists():
+            return None
+        views = [json.loads(x) for x in (d / "views.jsonl").read_text().splitlines() if x.strip()]
+        home = next((v for v in views if v.get("ring") == "home" and (d / f"{int(v.get('seq') or 0):03d}.jpg").exists()), None)
+        if home is None or not home.get("joints_deg"):
+            return None
+        import recon as RC  # noqa: PLC0415
+        rig = None
+        mp = d / "map_v2.json"
+        if mp.exists():
+            try:
+                rj = json.loads(mp.read_text()).get("rig")
+                rig = RC.Rig.from_json(rj) if rj and "params" in rj else None
+            except (ValueError, KeyError):
+                rig = None
+        rig = rig or RC.real_rig(d)
+        rgb = np.array(Image.open(d / f"{int(home.get('seq') or 0):03d}.jpg").convert("RGB"))
+        return {"joints": home["joints_deg"], "rgb": rgb, "rig": rig}
+
+    def on_status(self, msg: dict) -> None:
+        with self.lock:
+            self.status = dict(msg, _t=time.time())
+
+    def on_sim(self, msg: dict) -> None:
+        with self.lock:
+            self.sim = (self.sim + [(time.time(), msg)])[-6:]
+
+    def sim_for(self, t_frame: float) -> dict | None:
+        """영상 짝의 가상 팔 깊이·자세(받은 시각이 가장 가까운 것, 0.4초 안)"""
+        with self.lock:
+            best = min(self.sim, key=lambda x: abs(x[0] - t_frame), default=None)
+        return best[1] if best and abs(best[0] - t_frame) < 0.4 else None
+
+    def pose(self, rgb: np.ndarray, t_frame: float, sim: dict | None):
+        """(T 카메라→밑동, 카메라, 자세 출처, 덧붙일 숫자) 또는 (None, 상태, 까닭)"""
+        h, w = rgb.shape[:2]
+        if sim is not None:
+            from kinematics import GL_TO_CV, quat_to_R  # noqa: PLC0415
+            c = sim["camera"]
+            x, y, z, ww = c["orientation_xyzw"]
+            T = np.eye(4)
+            T[:3, :3] = self.place.R.T @ quat_to_R([ww, x, y, z]) @ GL_TO_CV
+            T[:3, 3] = self.place.to_base(np.array(c["position_mm"], float))[0]
+            return T, LW.Pinhole(w, h, float(c["fov_deg"])), "sim", {}
+        with self.lock:
+            st, home = self.status, self.home
+        q = (st or {}).get("joints_deg") or {}
+        if st and time.time() - st["_t"] < 1.5 and all(k in q for k in MODEL_JOINTS) and home is not None:
+            rig = home["rig"]
+            return rig.pose(q), LW.RigCam(rig, w, h), "joints", {}
+        if home is None:
+            return None, "no_pose", "관절 각이 없고 이 지도의 둘러보기 시작 자세도 모른다"
+        if st and st.get("phase") in ("running", "scanning") and time.time() - st["_t"] < 3:
+            return None, "no_pose", f"팔이 움직이는 중({st.get('phase')})인데 관절 각을 모델 각으로 받지 못했다"
+        score, shift = LW.pose_score(rgb, home["rgb"])
+        extra = {"pose_score": round(max(-1.0, min(1.0, score)), 3)}
+        if score < self.a.pose_min or shift > 6:
+            return None, "pose_mismatch", f"시작 자세 영상과 다르다(닮음 {score:.2f}, 어긋남 {shift:.0f}px): 팔이 움직였다고 보고 칸을 고치지 않는다"
+        rig = home["rig"]
+        return rig.pose(home["joints"]), LW.RigCam(rig, w, h), "home", extra
+
+    def step(self, rgb: np.ndarray, depth: np.ndarray | None, t_frame: float, depth_source: str, sim: dict | None) -> dict:
+        ts = int(t_frame * 1000)
+        if self.lw.grid is None:
+            return self.lw.base_body(ts, "no_world", "둘러보기 지도(world)를 아직 받지 못했다")
+        got = self.pose(rgb, t_frame, sim)
+        if got[0] is None:
+            body = self.lw.base_body(ts, got[1], got[2])
+            for c in body["changes"]:
+                c["in_view"] = False
+            return body
+        T, cam, src, extra = got
+        if sim is not None:
+            depth = np.asarray(Image.open(io.BytesIO(__import__("base64").b64decode(sim["depth_png"]))), np.float32)
+            depth[depth <= 0] = np.nan
+            return self.lw.step(rgb, depth, cam, T, ts, scaled=True, pose_source=src, depth_source="sim-render", stats=extra)
+        return self.lw.step(rgb, depth, cam, T, ts, pose_source=src, depth_source=depth_source, stats=extra)
+
+
 class Live:
     def __init__(self, a):
         import depth as D
         self.a = a
-        self.model = D.make(a.depth, a.fov)
+        self.model = None if a.depth == "sim" else D.make(a.depth, a.fov)
+        self.rw = Rewatch(a, log) if a.rewatch else None
+        self.last_depth = None
         self.ks = KSmooth()
         self.scene = LiveScene(cell_place(a.site, a.cell), Config(baseline_mm=a.baseline_mm),
-                               depth_source="mono-depth" if a.depth != "flat" else "mock")
+                               depth_source={"flat": "mock", "sim": "sim-render"}.get(a.depth, "mono-depth"))
         self.base = f"innoworks/{a.site}/{a.cell}/"
         self.lock = threading.Lock()
         self.frame: tuple[bytes, float] | None = None
@@ -91,6 +206,9 @@ class Live:
             log("브로커 연결" if rc == 0 else f"브로커 연결 실패 {rc}", self.a.broker)
             c.subscribe(self.base + "arm/frame", qos=0)
             c.subscribe(self.base + "arm/plan", qos=0)
+            if self.rw is not None:
+                for t in ("world", "arm/status", "arm/depth"):
+                    c.subscribe(self.base + t, qos=0)
 
         def on_message(_c, _u, m):
             name = m.topic[len(self.base):]
@@ -103,12 +221,26 @@ class Live:
                         self.plan = dict(json.loads(m.payload), _t=time.time())
                     except ValueError:
                         pass
+            if self.rw is not None and name in ("world", "arm/status", "arm/depth"):
+                try:
+                    msg = json.loads(m.payload)
+                except ValueError:
+                    return
+                if name == "world" and msg.get("phase") == "ready":
+                    threading.Thread(target=self.rw.on_world, args=(msg,), daemon=True).start()  # 큰 지도는 받는 줄을 막지 않게
+                elif name == "arm/status":
+                    self.rw.on_status(msg)
+                elif name == "arm/depth":
+                    self.rw.on_sim(msg)
 
         c.on_connect, c.on_message = on_connect, on_message
         c.reconnect_delay_set(1, 5)
         c.connect_async(host, int(port or 1883), keepalive=15)
         c.loop_start()
         self.c = c
+
+    def publish_live(self, body: dict) -> None:
+        self.c.publish(self.base + "world/live", json.dumps(body, ensure_ascii=False), qos=0, retain=True)
 
     def publish(self, body: dict, t_frame: float) -> None:
         payload = dict(v=1, ts=int(t_frame * 1000), **body)
@@ -117,12 +249,23 @@ class Live:
     # ── 한 장 ──
     def process(self, jpg: bytes, t_frame: float, plan: dict | None):
         rgb = np.array(Image.open(io.BytesIO(jpg)).convert("RGB"))
+        self.last_rgb = rgb
         t0 = time.time()
-        d, K = self.model(rgb)
+        if self.model is None:  # 가상 팔: 렌더러 깊이(mm → m)
+            sim = self.rw.sim_for(t_frame) if self.rw else None
+            self.last_sim = sim
+            if sim is None:
+                return None
+            d = np.asarray(Image.open(io.BytesIO(__import__("base64").b64decode(sim["depth_png"]))), np.float32) / 1000.0
+            from depth import K_from_fov  # noqa: PLC0415
+            K = K_from_fov(rgb.shape[1], rgb.shape[0], float(sim["camera"]["fov_deg"]))
+        else:
+            d, K = self.model(rgb)
+            K = self.ks(K)
+        self.last_depth = d
         t1 = time.time()
-        K = self.ks(K)
         path = plan_px(plan, (rgb.shape[1], rgb.shape[0]), time.time(), self.a.plan_hold_s)
-        r = self.scene.step(rgb, d, K, path, now=t_frame, model_version=self.model.version)
+        r = self.scene.step(rgb, d, K, path, now=t_frame, model_version=getattr(self.model, "version", "sim-render"))
         t2 = time.time()
         if r is not None:
             r.info.update(depth_ms=round(1000 * (t1 - t0)), scene_ms=round(1000 * (t2 - t1)))
@@ -162,6 +305,21 @@ class Live:
                 log("장면 실패:", repr(e))
                 time.sleep(0.5)
                 continue
+            sim_missing = self.model is None and getattr(self, "last_sim", None) is None
+            if self.rw is not None and getattr(self, "last_rgb", None) is not None and not sim_missing:
+                try:
+                    sim = getattr(self, "last_sim", None) if self.model is None else None
+                    wl = self.rw.step(self.last_rgb, None if self.model is None else self.last_depth, fr[1],
+                                      getattr(self.model, "version", "sim-render"), sim)
+                    self.publish_live(wl)
+                    if time.time() - getattr(self, "_wl_log", 0) > 5:
+                        self._wl_log = time.time()
+                        stt = wl.get("stats") or {}
+                        log(f"화각 다시 보기 {wl['status']} 자세 {wl.get('pose_source', '-')} 본 칸 {(wl.get('view') or {}).get('seen', 0)} "
+                            f"바뀜 {[(c['kind'], round(c['area_mm2'])) for c in wl['changes']]} 배율 {stt.get('align_scale')} "
+                            f"오차 {stt.get('align_err_mm')}mm 닮음 {stt.get('pose_score')} {stt.get('ms')}ms {wl.get('message', '')}")
+                except Exception as e:  # 다시 보기가 깨져도 장면(map)은 이어 간다
+                    log("화각 다시 보기 실패:", repr(e))
             if r is not None:
                 self.publish(r.body, fr[1])
                 done += 1
@@ -179,7 +337,11 @@ def main() -> None:
     ap.add_argument("--broker", default="localhost:1883", help="host[:port]. 실물은 MIC 브로커")
     ap.add_argument("--site", default="ship-block")
     ap.add_argument("--cell", default="spider-1")
-    ap.add_argument("--depth", default="mapanything", choices=["mapanything", "da3-mono", "flat"])
+    ap.add_argument("--depth", default="mapanything", choices=["mapanything", "da3-mono", "flat", "sim"],
+                    help="sim = 가상 팔이 arm/depth로 주는 렌더러 깊이(맥 Mock, ./init.sh sim)")
+    ap.add_argument("--no-rewatch", dest="rewatch", action="store_false", help="화각 칸 다시 보기(world/live, ADR 0028)를 끈다")
+    ap.add_argument("--scans", default="data/scans", help="둘러보기 저장 폴더(저장소 기준). 시작 자세 관절·영상을 여기서 읽는다")
+    ap.add_argument("--pose-min", type=float, default=0.25, help="시작 자세 영상과의 닮음이 이보다 낮으면 팔이 움직였다고 본다")
     ap.add_argument("--fov", type=float, default=63.0, help="세로 화각(도). K를 내지 않는 모델(da3-mono, flat)에만")
     ap.add_argument("--baseline-mm", type=float, default=28.0, help="레이저-카메라 간격(mm). 실물 보정 뒤 바꾼다")
     ap.add_argument("--rate", type=float, default=3.0, help="초당 장면 수(모델이 느리면 그만큼만)")

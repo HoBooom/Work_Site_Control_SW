@@ -9,6 +9,7 @@
 npm run demo                                    # 같은 것(준비 점검 없이)
 SIM_ARGS="--scene pin" npm run demo             # 핀만. pipe·pin·alternate(기본)
 SIM_ARGS="--smoke 0.4 --glare 0.6" npm run demo # 연기·아크 빛 외란을 입힌다
+SIM_ARGS="--change-after-scan 25" npm run demo # 둘러보기 25초 뒤 원기둥을 옮겨 현장 바뀜을 만든다(화각 칸 다시 보기, ADR 0028). arm/depth는 기본으로 낸다(--no-arm-depth로 끔)
 SIM_ARGS="--oracle" npm run demo                # 학습 모델 대신 정답 마스크(인식이 흔들릴 때의 대비)
 ```
 

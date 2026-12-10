@@ -39,6 +39,7 @@ function payloadRules(schemaId, p) {
   if (schemaId === 'site-config') {
     for (const s of p.surfaces ?? []) if (!quatOk(s.pose.orientation_xyzw)) out.push(`surface ${s.id}: 단위 쿼터니언이 아니다`);
   }
+  if (schemaId === 'world-splat' && Buffer.from(p.data, 'base64').length !== p.count * 32) out.push('data 길이가 count × 32바이트가 아니다');
   return out;
 }
 

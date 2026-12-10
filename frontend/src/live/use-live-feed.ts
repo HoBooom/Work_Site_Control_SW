@@ -1,0 +1,333 @@
+import mqtt from "mqtt";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  TOPIC_PREFIX,
+  type LiveMap,
+  type WorldPhoto,
+  type WorldLive,
+  type WorldSplat,
+} from "../contracts/messages.gen";
+import { defaultBrokerUrl } from "../bus/mqtt-bus";
+import { defaultSite, loadSiteConfig } from "../scene/site-configs";
+import { validatePayload } from "../bus/validate";
+import { decodeMap } from "../scene/live-map";
+import {
+  alignToCamera,
+  buildWorld,
+  latency,
+  STALE_MS,
+  worldBase,
+} from "./live-world";
+import { forMap } from "./live-look";
+import { statusJoints } from "./live-arm";
+import { buildRewatch, viewLive } from "./live-rewatch";
+
+/**
+ * 실시간 인식 피드(ADR 0018~0026). /live(인식 실험)와 /field(현장 대시보드)가 같이 쓴다.
+ * 받는 것: innoworks/{site}/{cell}/map(지금 장면), world(둘러보기 지도), world/photo·world/splat(보이는 모습),
+ * world/live(화각 칸 다시 보기와 지도 바뀜, ADR 0028), arm/frame(원본 영상), arm/status(팔 단계), alarm(둘러보기 거부).
+ * 보내는 것은 '주변 둘러보기'(cmd/scan) 하나다. 서버에만 보내고, 화면은 팔·지도가 보낸 것을 받은 뒤에 바뀐다.
+ */
+export interface Received {
+  map: LiveMap;
+  at: number;
+}
+
+/**
+ * ?site=&cell= . 없으면 기본 사이트와 그 첫 셀(site-config에서 읽는다).
+ * yawDeg: 그 셀이 사이트에서 돌아 있는 각(cell pose). 지도 쪽(reality/perceive.py SitePlace)이 팔 밑동 좌표를 이만큼 돌려 사이트에 놓는다
+ */
+export function useLiveParams(): {
+  site: string;
+  cell: string | null;
+  yawDeg: number;
+} {
+  const q = useMemo(() => new URLSearchParams(window.location.search), []);
+  const site = q.get("site") ?? defaultSite() ?? "";
+  const [cell, setCell] = useState<string | null>(q.get("cell"));
+  const [yawDeg, setYawDeg] = useState(0);
+  useEffect(() => {
+    if (!site) return;
+    loadSiteConfig(site)
+      .then((c) => {
+        const mine = c.cells.find((x) => x.id === cell) ?? c.cells[0];
+        if (!cell) setCell(mine?.id ?? null);
+        setYawDeg(mine?.pose.yaw_deg ?? 0);
+      })
+      .catch(() => {
+        if (!cell) setCell(null);
+      });
+  }, [site, cell]);
+  return { site, cell, yawDeg };
+}
+
+export function useLiveFeed() {
+  const { site, cell, yawDeg } = useLiveParams();
+  const [rx, setRx] = useState<Received | null>(null);
+  const [worldRx, setWorldRx] = useState<Received | null>(null);
+  // 보이는 모습(ADR 0023): 지도 뒤에 따로 오는 사진 지도와 스플랫, 그리고 무엇으로 볼지
+  const [photoRx, setPhotoRx] = useState<WorldPhoto | null>(null);
+  const [splatRx, setSplatRx] = useState<WorldSplat | null>(null);
+  // 화각 칸 다시 보기(ADR 0028)
+  const [liveRx, setLiveRx] = useState<{ msg: WorldLive; at: number } | null>(
+    null,
+  );
+  // 팔이 알려 준 관절 각(rad). 혼합 모습의 팔 모델에 쓴다. 쓸 수 없는 값이면 null(그러면 손목 카메라 자세에 맞춘다)
+  const [armJoints, setArmJoints] = useState<number[] | null>(null);
+  const [armStep, setArmStep] = useState<{
+    progress: number | null;
+    step: string | null;
+  }>({ progress: null, step: null });
+  const [notice, setNotice] = useState<{ text: string; at: number } | null>(
+    null,
+  );
+  const lastMove = useRef(0);
+  const client = useRef<mqtt.MqttClient | null>(null);
+  const operator = useMemo(
+    () => `op-live-${Math.random().toString(16).slice(2, 8)}`,
+    [],
+  );
+  const [frameUrl, setFrameUrl] = useState<string | null>(null);
+  const [frameAt, setFrameAt] = useState(0);
+  const [armPhase, setArmPhase] = useState<string | null>(null);
+  const [conn, setConn] = useState<"connecting" | "connected" | "reconnecting">(
+    "connecting",
+  );
+  const [now, setNow] = useState(Date.now());
+  const rate = useRef<number[]>([]);
+  const lastUrl = useRef<string | null>(null);
+  const brokerUrl = useMemo(defaultBrokerUrl, []);
+
+  useEffect(() => {
+    if (!cell) return;
+    const base = `${TOPIC_PREFIX}/${site}/${cell}/`;
+    const c = mqtt.connect(brokerUrl, {
+      clientId: `live-web-${Math.random().toString(16).slice(2, 10)}`,
+      reconnectPeriod: 1000,
+      connectTimeout: 5000,
+    });
+    c.on("connect", () => {
+      setConn("connected");
+      c.subscribe(
+        [
+          base + "map",
+          base + "world",
+          base + "world/photo",
+          base + "world/splat",
+          base + "world/live",
+          base + "arm/frame",
+          base + "arm/status",
+          base + "alarm",
+        ],
+        {
+          qos: 0,
+        },
+      );
+    });
+    c.on("reconnect", () => setConn("reconnecting"));
+    client.current = c;
+    c.on("message", (topic, buf) => {
+      const name = topic.slice(base.length);
+      const at = Date.now();
+      if (name === "arm/frame") {
+        const url = URL.createObjectURL(
+          new Blob([buf as BlobPart], { type: "image/jpeg" }),
+        );
+        if (lastUrl.current) URL.revokeObjectURL(lastUrl.current);
+        lastUrl.current = url;
+        setFrameUrl(url);
+        setFrameAt(at);
+        return;
+      }
+      if (!buf.length) return;
+      let p: unknown;
+      try {
+        p = JSON.parse(new TextDecoder().decode(buf));
+      } catch {
+        return;
+      }
+      if (
+        name === "map" ||
+        name === "world" ||
+        name === "world/photo" ||
+        name === "world/splat" ||
+        name === "world/live"
+      ) {
+        const err = validatePayload(name, p);
+        if (err) {
+          console.warn(`[live] ${name} 형식 오류 → 버림:`, err);
+          return;
+        }
+        if (name === "world/photo") {
+          setPhotoRx(p as WorldPhoto);
+          return;
+        }
+        if (name === "world/splat") {
+          setSplatRx(p as WorldSplat);
+          return;
+        }
+        if (name === "world/live") {
+          setLiveRx({ msg: p as WorldLive, at });
+          return;
+        }
+        if (name === "world") {
+          setWorldRx({ map: p as LiveMap, at });
+          return;
+        }
+        rate.current = [...rate.current.filter((t) => at - t < 5000), at];
+        setRx({ map: p as LiveMap, at });
+      } else if (name === "arm/status") {
+        const st = p as {
+          phase?: string;
+          progress?: number;
+          step?: string;
+          joints_deg?: Record<string, number>;
+        };
+        const q = statusJoints(st.joints_deg, st.phase);
+        // 같은 자세가 0.5초마다 온다: 값이 바뀔 때만 새로 넣는다
+        setArmJoints((prev) =>
+          q && prev && q.every((v, i) => Math.abs(v - prev[i]) < 1e-4)
+            ? prev
+            : q,
+        );
+        // 팔이 움직이면(용접·둘러보기) 지금 장면의 카메라는 둘러보기 시작 자세가 아니다
+        if (st.phase === "running" || st.phase === "scanning")
+          lastMove.current = at;
+        setArmPhase(st.phase ?? null);
+        setArmStep({ progress: st.progress ?? null, step: st.step ?? null });
+      } else if (name === "alarm") {
+        const al = p as { code?: string; message?: string };
+        if (al.code === "CMD_REJECTED" && al.message?.startsWith("scan"))
+          setNotice({ text: al.message, at });
+      }
+    });
+    return () => {
+      client.current = null;
+      c.end(true);
+      if (lastUrl.current) URL.revokeObjectURL(lastUrl.current);
+    };
+  }, [brokerUrl, site, cell]);
+
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(t);
+  }, []);
+
+  // 둘러보기 지도(ADR 0019)가 있으면 그것을 바탕으로 깔고, 팔 밑동을 작업 자리 원점으로 둔다.
+  // 둘러보기가 끝난 뒤 팔이 움직이지 않았으면 팔은 시작 자세에 있다: 지금 장면을 그 카메라에 맞춰 겹친다
+  const around = useMemo(() => {
+    if (!worldRx) return null;
+    const b = worldBase(worldRx.map);
+    return buildWorld(
+      worldRx.map,
+      decodeMap(worldRx.map),
+      b ? { origin: b } : {},
+    );
+  }, [worldRx]);
+  // 실물의 지금 장면(phase live)은 카메라 기준으로 놓인다(사이트 좌표의 셀 자리). 가상 팔 지도(scanning·tracking)는 이미 사이트 좌표다
+  const camRelative = rx?.map.phase === "live";
+  const aligned =
+    !!worldRx &&
+    !!rx &&
+    camRelative &&
+    worldRx.map.phase === "ready" &&
+    lastMove.current < worldRx.at &&
+    !!worldRx.map.camera &&
+    !!rx.map.camera;
+  const world = useMemo(() => {
+    if (!rx) return null;
+    if (!worldRx) return buildWorld(rx.map);
+    const b = worldBase(worldRx.map) ?? undefined;
+    const live = decodeMap(rx.map);
+    if (!camRelative) return buildWorld(rx.map, live, { origin: b });
+    if (!aligned) return null;
+    const home = decodeMap(worldRx.map).camera;
+    return buildWorld(rx.map, live, {
+      origin: b,
+      xf: live.camera && home ? alignToCamera(live.camera, home) : undefined,
+    });
+  }, [rx, worldRx, aligned, camRelative]);
+  const scene = world ?? around;
+  // 화각 칸 다시 보기: 지금 둘러보기 지도의 것만(map_id가 같을 때), 작업 자리 좌표로
+  const rewatch = useMemo(
+    () =>
+      liveRx && around && worldRx && liveRx.msg.map_id === worldRx.map.map_id
+        ? buildRewatch(liveRx.msg, around.origin)
+        : null,
+    [liveRx, around, worldRx],
+  );
+  const rewatchAt = liveRx?.at ?? 0;
+  const photo = forMap(photoRx, worldRx?.map.map_id);
+  const splat = forMap(splatRx, worldRx?.map.map_id);
+  const scanning = armPhase === "scanning";
+  const scan = () => {
+    const c = client.current;
+    if (!c || !cell) return;
+    const cmd_id = crypto.randomUUID();
+    c.publish(
+      `${TOPIC_PREFIX}/${site}/${cell}/cmd/scan`,
+      JSON.stringify({ v: 1, ts: Date.now(), cmd_id, operator }),
+      { qos: 1 },
+    );
+    setNotice({ text: "둘러보기를 요청했다(서버 → 팔)", at: Date.now() });
+  };
+  const lat = rx ? latency(rx.map.ts, rx.at, now) : null;
+  const stale = !rx || (lat?.ageMs ?? 0) > STALE_MS;
+  const recent = rate.current.filter((t) => now - t < 5000);
+  const fps =
+    recent.length >= 2
+      ? (recent.length - 1) / ((recent[recent.length - 1] - recent[0]) / 1000)
+      : 0;
+  const objs = [
+    ...(around?.objects ?? []),
+    ...(world && around ? [] : (world?.objects ?? [])),
+  ];
+  const targets = objs.filter((o) => o.kind === "target").length;
+  const others = objs.length - targets;
+  // 인식 모델이 이름을 붙인 물체(둘러보기 지도 2판): "의자 2 · 전선 1"처럼 모아 보여 준다
+  const named = new Map<string, number>();
+  for (const o of objs)
+    if (o.label && o.kind !== "target")
+      named.set(o.label, (named.get(o.label) ?? 0) + 1);
+  const namedText = [...named].map(([k, v]) => `${k} ${v}`).join(" · ");
+  const targetName = objs.find((o) => o.kind === "target")?.label ?? null;
+
+  return {
+    rewatch,
+    rewatchAt,
+    rewatchLive: viewLive(rewatch, rewatchAt, now),
+    site,
+    cell,
+    yawDeg,
+    rx,
+    worldRx,
+    armJoints,
+    armStep,
+    notice,
+    setNotice,
+    frameUrl,
+    frameAt,
+    armPhase,
+    conn,
+    now,
+    brokerUrl,
+    around,
+    aligned,
+    world,
+    scene,
+    photo,
+    splat,
+    scanning,
+    scan,
+    lat,
+    stale,
+    fps,
+    objs,
+    targets,
+    others,
+    namedText,
+    targetName,
+  };
+}
+
+export type LiveFeed = ReturnType<typeof useLiveFeed>;

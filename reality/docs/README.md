@@ -1,4 +1,4 @@
-# reality: 실물 카메라 실시간 인식(ADR 0018)과 작업 전 둘러보기 지도(ADR 0019, 2판 ADR 0020, 다듬기 ADR 0021, 시점 자세 다듬기 ADR 0022)
+# reality: 실물 카메라 실시간 인식(ADR 0018)과 작업 전 둘러보기 지도(ADR 0019, 2판 ADR 0020, 다듬기 ADR 0021, 시점 자세 다듬기 ADR 0022, 보이는 모습 두 안 ADR 0023, 뒤 위에서 보는 혼합 장면 ADR 0024, 월드 모델 접목 ADR 0025)
 
 팔 카메라 영상 한 장 한 장에서 '지금 보이는 세계'를 세워 관제 화면 `/live`에 Tesla 자율주행 화면처럼 띄운다. 용접할 자리는 정확히(제 색 점, 이음선) 그리고, 주변 물체는 대충 모양(회색 덩어리)만 그린다.
 
@@ -189,3 +189,109 @@ python reality/devfig_pose.py reality/docs/img/v4 data/scans/<id> [data/scans/<i
 - `live.py`·`world.py`는 MIC 브리지(`weld-arm-bridge`)를 건드리지 않는다. 영상·시점을 구독만 한다. 카메라를 직접 열지 않는다(한 프로세스만 열 수 있다).
 - `--feed`(가짜 영상)는 맥 브로커에서만 쓴다(코드가 막는다).
 - 모델은 Spark에만 둔다. 맥은 관제 서버·화면만 맡는다.
+
+### 보이는 모습 두 안(ADR 0023)
+
+인식(`world`)은 그대로 두고, 그 위에 **보이는 모습**을 둘 만든다. 둘 다 `world`가 나간 뒤 뒤쪽 스레드에서 만들어 따로 보낸다. 채택은 사용자가 정한다.
+
+| 일 | 코드 | 무엇을 하나 |
+| --- | --- | --- |
+| 뒤에서 만들기 | `looks.Looks` | `world` 뒤에 사진 → 스플랫 순서로 만들어 낸다. 새 둘러보기가 시작되면 그만둔다 |
+| 재료 넘기기 | `ReconWorld.look`(`keep_look`) | 영상·다듬은 자세·시점별 깊이·휨 면·물체·지도 점 |
+| A 사진 지도 | `photo.build`, `photo.encode` | 윗면(작업대 0 + 물체 높이 격자)의 1mm 칸마다 그 칸을 본 시점의 색. 가림은 깊이로, 무게⁴으로 섞기, 시점 밝기 배율, 같은 종류끼리 메우기 |
+| B 스플랫 | `splat.prepare`, `splat.train`, `splat.encode` | gsplat 2000걸음. 깊이에서 촘촘히 시작(ADR 0024. 전에는 지도 점에서 시작해 늘렸다), 자세 고정, 깊이 정답, 구역 밖은 비어야 함, 시점 밝기 배율, 바늘 누르기. `splat32`(하나 32바이트) |
+| 견주기 | `devfig_look.py` | 여덟 시점마다 하나를 빼고 만든 뒤 그 시점을 다시 그려 실제 영상과 견준다(같은 픽셀) |
+
+```bash
+python reality/world.py --replay data/scans/<id> --depth recon --cache --looks photo,splat --broker <MIC>:1883 --publish   # 지도 + 두 모습
+python reality/devfig_look.py reality/docs/img/v5 data/scans/<id> [data/scans/<id> …]                                  # 그림과 표(data.json)
+```
+
+- 스플랫은 GPU와 gsplat이 필요하다(Spark `~/env_depth`, `PATH`에 `/usr/local/cuda/bin`). 맥 Mock은 `--looks photo`만.
+- 토픽 `world/photo`(약 0.1MB), `world/splat`(약 4MB). 둘 다 retained이고 `map_id`가 `world`와 같을 때만 화면이 쓴다.
+- 실물 셋: 남겨 둔 시점(같은 픽셀) A 25.1dB · B 27.8~28.1dB, 시간 4초 · 40초. B는 둘러보지 않은 각도에서 얼룩지고 형태가 인식과 2~6mm 어긋난다.
+- 숫자·그림·틀렸던 것은 [devlog/2026-12-09-보이는-모습-두-안.md](devlog/2026-12-09-보이는-모습-두-안.md).
+
+### 월드 모델 평가와 출처(ADR 0025)
+
+생성 월드 모델이 지도를 이기는지 같은 자로 잰다. 지도 자체가 명시적 월드 모델이다.
+
+| 일 | 코드 | 무엇을 하나 |
+| --- | --- | --- |
+| 에피소드 | `wm_bench.episodes` | 먼 고리·높은 줄을 통째로 빼고 찍은 순서대로: 첫 장 = 문맥, 카메라 자세 = 행동, 실제 영상 = 정답 |
+| 기준선 | `wm_bench.warp`, `lowres` | copy(첫 장 그대로) · warp(첫 장 깊이로 옮기기) · map(뺀 고리 없이 배운 스플랫) · map320 · real320(생성 모델과 같은 320px) |
+| 출처 등급 | `wm_bench.support_classes` | 정답 픽셀마다 배운 시점 몇이 봤나: 못 봄 · 한두 시점 · 셋 넘게 |
+| 내보내기 | `wm_bench.one_scan --export` | 문맥 영상, 길 위 자세 12fps(`ep.json`), 지도를 길 따라 그린 rgb·alpha·depth 영상, 뒤 위로 넘어가는 길 |
+| 출처 칸 | `photo.support_grid` | 사진 지도 칸마다 255 셋 넘게 봄 · 192 한두 시점 · 128 메움 · 64 생성 · 0 못 봄 → `world/photo.support_png` |
+| Cosmos3-Edge | `wm_cosmos.py`(Spark `~/env_cosmos`) | 첫 장 + camera_pose 9D(묶음 기준 상대 자세, rot6d, asinh 정규화) → 생성 영상, 가드레일 끔. 대조군 제자리·거꾸로·섞기 |
+| Sim-Transfer | `wm_transfer.py`(Spark cosmos-framework 환경) | 지도를 길 따라 그린 영상 → 흐림·윤곽 조건으로 사진처럼. 16:9로 채워 넣고 잘라 되돌림, GB10 메모리 물음은 띄울 때 바꿔 끼움 |
+| ArtiFixer | `wm_bench.py --export … --artifixer`, `wm_artifixer.py`(`~/env_af`) | 우리 둘러보기에서 ArtiFixer 장면(실제 사진 = 참조, 지도 그림 = 고칠 것, OpenGL 축)을 바로 만들고 1.3B로 고친다 |
+| NeoVerse | `wm_bench.py --export … --context=16`, `wm_neoverse.py`(`~/env_neo`, NeoVerse 저장소 안에서, `--context 16 --prior`) | 첫 장(+ 뺀 고리 밖의 실제 영상 16장)으로 NeoVerse가 3D를 짓고 우리 길을 따라 생성. 한 장은 깊이 비로 배율, 여러 장은 닮음 변환으로 자세를 맞춘다. 버림(지도보다 7~10dB 낮음) |
+| 그림 | `devfig_wm.py`(맥) | 출처별 PSNR, 모델별 PSNR, 걸음마다 화면 이동, 고치는 모델 둘 → `docs/img/v8/` |
+
+```bash
+python reality/wm_bench.py reality/docs/img/v7 data/scans/<id> … [--export data/wm/s1] [--pred 이름=폴더]
+HF_HUB_OFFLINE=1 ~/env_cosmos/bin/python reality/wm_cosmos.py data/wm/s1 data/wm/cosmos --rings far,high --variants true,zero
+```
+
+- 실물: 지도 그림은 셋 넘게 본 곳 23.2~25.7dB, 못 본 곳 18.8~21.9dB(다섯 에피소드 모두 3.8~4.9dB 차이).
+- Cosmos3-Edge(학습 없이): 9.9~12.9dB = 첫 장 그대로와 같다. Sim-Transfer 흐림 21.2~22.7 · 윤곽 7.2~11.5dB, ArtiFixer 22.2~23.6dB(지도 23.2~25.7dB). 숫자·그림은 [devlog/2026-12-09-월드-모델-접목.md](devlog/2026-12-09-월드-모델-접목.md).
+
+### 화각 칸 다시 보기와 지도 바뀜(ADR 0028)
+
+| 무엇 | 코드 | 하는 일 |
+| --- | --- | --- |
+| 자세 | `live.Rewatch.pose` | 관절 각(`arm/status.joints_deg`, 모델 이름, 1.5초 안) → 둘러보기 시작 자세(`views.jsonl` 첫 시점 + `map_v2.json`의 `rig`, `000.jpg`와 조각 닮음 0.25 · 어긋남 6px) → 가상 팔 `arm/depth.camera`. 일하는 중(running·scanning)이면 `no_pose` |
+| 지도 깊이 | `live_world.world_grid`, `march` | world 물체 높이 격자(4mm) + 작업대 0, 4픽셀마다 빛줄기 행진 |
+| 맞추기 | `fit_scale`, `tile_scale` | 비의 중앙값 → 8% 밖 빼고 다시 → 화면 4×3 조각마다(지도대로 맞은 점 40개 넘을 때), 조각 사이 겹선형 |
+| 바뀜 | `LiveWorld.step`, `_regions` | 카메라 70mm 안·카메라 높이 40mm 안쪽 점 버림, 칸마다 중앙값, 이웃 5×5와 견줌, 기준 max(15, 2.5e), e > 15mm면 판단 쉼, 밑동 480mm 너머 판단 안 함, 3장 연달음 / 3장 되돌림, 6칸 넘는 덩어리, 없어짐은 물체 단위 60% |
+| 화각 칸 | `_view`, `_footprint` | 본 칸의 높이(`height_png`)와 지금 색(`jpeg`), 화각 테두리 |
+| 실물 평가 | `eval_rewatch.py`(Spark) · `devfig_rewatch.py`(맥) | 지도 그대로 · 물체 빼기 · 가짜 상자 넣기, 둘러보기 차례로 → `docs/img/v10/` |
+
+```bash
+# 맥 Mock: 가상 팔이 둘러보기 25초 뒤 원기둥을 옮긴다
+SIM_ARGS="--change-after-scan 25" ./init.sh sim
+uv run --project sim --with scipy python reality/world.py --broker localhost --site weld-lab --cell arm-1 --depth recon-sim
+uv run --project sim --with scipy python reality/live.py --broker localhost --site weld-lab --cell arm-1 --depth sim --rate 3
+# Spark 실물 평가(깊이를 한 번 재면 다음부터 --depth cache)
+~/env_depth/bin/python reality/eval_rewatch.py --depth mapanything --cross
+```
+
+- `live.py`는 기본으로 화각 칸을 다시 본다(`--no-rewatch`로 끔, 시작 자세 기준 `--pose-min 0.25`, 둘러보기 폴더 `--scans data/scans`). 가상 팔 깊이는 `--depth sim`(렌더러 깊이를 `arm/depth`에서 받는다).
+- 실물 셋(172장, MapAnything): 가짜 상자 40mm 9/9(자리 0~4.5mm, 높이 40mm), 지도 그대로의 거짓 경보 1.6만~2.5만 mm², 판단한 장 47~56%, 장면 190~220ms. 숫자·그림은 [devlog/2026-12-10-화각-칸-다시-보기.md](devlog/2026-12-10-화각-칸-다시-보기.md).
+
+### 용접 외란과 지도 복원(ADR 0027)
+
+| 무엇 | 코드 | 하는 일 |
+| --- | --- | --- |
+| 외란 생성 | `weld_fx.render_fx`, `Weld`, `Noise3` | 아크(대상 핀 밑동 둘레 한 점, 법선·거리²·높이 칸 그림자·번짐) · 연기(밀도장 40번 행진, 앞 산란 g 0.55) · 불꽃 · 자동 노출·광자 잡음. 짧은·긴(×4) 노출 |
+| 되살리기 | `r_2d`, `hdr_merge`, `r_map` | 영상만(포화 메우기·Dark Channel·CLAHE) · 노출 합치기 · 지도 길잡이(배율 두 크기, 결이 눌린 곳만 지도) |
+| 이음선 | `Seam`, `seam_score` | 핀 밑동 둘레 2mm마다 투영, 원본 경계 ±6px 안에서 찾기, 0.5mm(2px) 안 + 세기 35% |
+| 그림 | `devfig_weldfx.py`(맥) | 띠 그림, 세기별 화질·이음선, 맞바꿈 → `docs/img/v9/` |
+
+```bash
+python reality/weld_fx.py data/wm/weldfx data/scans/<id> … --views 8 --export data/wm/weldfx-export   # Spark ~/env_depth
+```
+
+- 실물 셋(시점 20), 보통 세기: 외란 그대로 13.8dB · 이음선 36%, 영상만 보정 11.6 · 34%, 지도로 복원 24.0 · 45%, 노출 둘 + 지도 24.2 · 50%, 지도 그림만 24.4 · 27%. 세게는 모두 24~28%. 숫자·그림은 [devlog/2026-12-10-용접-외란과-지도-복원.md](devlog/2026-12-10-용접-외란과-지도-복원.md).
+
+
+보고 싶은 화면(팔 뒤 위)은 둘러보기 바깥이다. 그래서 '여덟마다 하나'(보간) 대신 **통째로 빼고** 잰다.
+
+| 일 | 코드 | 무엇을 하나 |
+| --- | --- | --- |
+| 조건 | `devfig_chase.conditions` | 보간 · 먼 고리 통째 · 부채꼴 통째(밑동 +29° 너머) · 높은 줄 통째(chase 둘러보기) |
+| 잴 자리 | `splat.seen_masks` | 뺀 시점의 픽셀 가운데 배운 시점 둘 이상이 본 표면만 |
+| 뒤 위 시점 | `devfig_chase.chase_cams`, `chase_metrics`, `support_share` | 정답 사진 없이 인식한 지도와 견준다: 구멍, 형태 차이, 책상에서 뜬 정도, 떠다님, 둘러보기가 받치는 몫 |
+| 화면 점수 | `devfig_chase.screen_eval`(`--screen`) | 못 그린 픽셀을 깔개 색으로 채우고 구역 안 전부에서: 사진만 · 스플랫 · 사진 책상 혼합 · 사진을 스플랫 위에 |
+| 스플랫 시작 | `splat.dense_init`, `looks.SPLAT_OPTS` | 시점마다의 깊이를 되쏘아 2.5mm 칸마다 한 점, 면에 누운 원판 11만 개에서 시작, 늘리기 끔 |
+| 다른 시작과 견주기 | `chase_ff.py`, `chase_export.py` | 밖에서 만든 가우시안(`--init-npz`)·깊이·지도 점에서 시작해 걸음마다 잰다. 바깥 모델에 넘길 자료 내보내기 |
+
+```bash
+python reality/devfig_chase.py reality/docs/img/v6 data/scans/<id> [data/scans/<id> …]            # 조건 셋 × 안 여섯(data.json, 그림 01~04)
+python reality/devfig_chase.py reality/docs/img/v6 data/scans/<id> … --screen [--conds=high,ring]   # 화면 점수(screen.json, 그림 05·06)
+```
+
+- 실물 셋: 전 스플랫 보간 24.6 → 먼 고리 21.7 · 부채꼴 20.5dB. 손질 뒤 24.0 · 22.1 · 21.0dB, 뒤 위 형태 3.5 → 1.7mm, 보내는 크기 3.2MB(11만 개), 46초.
+- 뒤 위 카메라가 보는 책상의 34~43%만 둘러보기가 받친다. 높은 줄(`arm_scan.py` `preset chase`)을 더해도 +0.4~0.8%p.
+- 재 보고 버린 것(면에 눕히기, 받침 없는 것 지우기, 한 걸음 보정기, 물체 뒷면 만들기, 한 번에 내는 모델)과 숫자는 [devlog/2026-12-09-뒤-위에서-보는-혼합-장면.md](devlog/2026-12-09-뒤-위에서-보는-혼합-장면.md).

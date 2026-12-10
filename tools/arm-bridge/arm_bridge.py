@@ -52,6 +52,7 @@ DARK_MEAN = 4.0  # 평균 밝기가 이보다 낮으면(0~255) 빛이 안 들어
 PLAN_LOST_S = 5.0  # 보낸 경로(선)가 이만큼 안 보이면 거둔다
 STABLE_S = 1.0  # 같은 선이 이만큼 이어져야 경로를 고정한다
 FRAME_EVERY_S = 0.2
+CAMERA_STALL_S = 6.0  # 새 영상이 이만큼 안 오면 카메라가 멈춘 것으로 본다
 
 
 def log(*a):
@@ -279,6 +280,7 @@ class Bridge:
             return
         read, close = cam
         last_frame, prev_path, t_path, t_check, vis = 0.0, None, 0.0, 0.0, None
+        t_got, got_any = time.time(), False  # 마지막으로 새 영상을 받은 때, 이번에 한 장이라도 받았나
         try:
             while not STOP:
                 if time.time() - t_check >= 0.2:
@@ -292,8 +294,20 @@ class Bridge:
                 self.ensure_pose()
                 frame = read()
                 if frame is None:
+                    stalled = time.time() - t_got
+                    if stalled >= CAMERA_STALL_S:
+                        self.set_phase("searching", "카메라 영상이 %d초째 멈췄다(%s)" % (stalled, "다시 띄운다" if got_any else "USB·전원을 본다"))
+                        if got_any and not self.a.video:
+                            # 잘 오다가 멈춘 것: 읽기 스레드가 장치 안에서 막혀 있어 여기서 닫으면 OpenCV가 죽을 수 있다.
+                            # 프로세스를 끝내고 서비스(Restart=on-failure)가 카메라를 새로 열게 한다. 처음부터 안 오면 되풀이하지 않는다
+                            log("카메라 영상이 %.0f초째 멈췄다: 브리지를 끝내고 서비스가 다시 띄우게 한다" % stalled)
+                            close = lambda: None  # noqa: E731
+                            time.sleep(0.3)  # 위의 상태 메시지가 나가게
+                            sys.stdout.flush()
+                            os._exit(3)  # 정리 없이 끝낸다: 막힌 읽기 스레드를 기다리거나 장치를 놓다가 멈추지 않게
                     continue
                 t = time.time()
+                t_got, got_any = t, True
                 fresh = t - t_path >= 0.5  # 선 순서 잇기는 0.5초마다(젯슨에서 무겁다)
                 det = AP.detect(frame, None if fresh else prev_path)
                 if fresh:
@@ -447,7 +461,7 @@ class Bridge:
             bus.open()
             sc = SC.Scanner(bus, SC.Calib(), read, publish, status, stop_requested, log=log, beat=lambda: self.status(),
                             laser_state=lambda: self.laser.state)
-            ok, why = sc.run(scan_id, preset)
+            ok, why = sc.run(scan_id, preset, msg.get("outer_pan_deg"))
         except Exception as e:  # noqa: BLE001  서보 연결 실패 등
             why = "둘러보기 실패: %s" % e
             log(why)
@@ -485,7 +499,19 @@ class Bridge:
             time.sleep(0.15)
             cam.cap.release()
 
-        return (lambda: cam.read(timeout=2.0)[1]), close
+        seen = {"seq": None}
+
+        def read():
+            # 팀원 Camera.read()는 읽기 스레드가 멈춰도(V4L2 select() timeout) 마지막 영상을 그대로 돌려준다.
+            # 그대로 믿으면 멈춘 영상이 새 영상인 척 나간다(2026-12-09 둘러보기 7번: 59시점이 모두 같은 한 장이었다).
+            # 그래서 번호(seq)가 오른 영상만 받는다. 2초 안에 새 영상이 없으면 None
+            try:
+                seen["seq"], f = cam.read(newer_than=seen["seq"], timeout=2.0)
+            except TimeoutError:
+                return None
+            return f
+
+        return read, close
 
     def ensure_pose(self):
         """--observe일 때만 관측 자세로(종이를 보게). 한 번만 해 본다: 서보 포트(CH343)는 여닫기를 되풀이하면 멈춘다"""

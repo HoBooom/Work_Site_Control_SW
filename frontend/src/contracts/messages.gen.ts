@@ -306,6 +306,43 @@ export interface ArmDecision {
 }
 
 /**
+ * innoworks/{site}/{cell}/arm/depth. 가상 팔만(sim/bridge.py)→실물 인식 Mock, QoS 0, retained 금지. arm/frame을 낼 때마다 같은 장면의 렌더러 깊이와 진짜 카메라 자세(ADR 0028). 실물에는 없다(실물은 깊이 모델과 관절 각·둘러보기 시작 자세로 낸다)
+ */
+export interface ArmDepth {
+  v: 1;
+  /**
+   * 짝이 되는 arm/frame을 낸 시각, epoch ms
+   */
+  ts: number;
+  /**
+   * [너비, 높이] 픽셀
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  frame_size: [number, number];
+  /**
+   * 렌더러 깊이(카메라 z축 거리, mm, 16비트 PNG)를 base64로. arm/view.depth_png와 같다
+   */
+  depth_png: string;
+  camera: {
+    /**
+     * @minItems 3
+     * @maxItems 3
+     */
+    position_mm: [number, number, number];
+    /**
+     * 단위 쿼터니언 [x, y, z, w]
+     *
+     * @minItems 4
+     * @maxItems 4
+     */
+    orientation_xyzw: [number, number, number, number];
+    fov_deg: number;
+  };
+}
+
+/**
  * innoworks/{site}/{cell}/arm/plan. 젯슨 팔→서버, QoS 1, retained 금지. 팔이 찾은 용접 경로. 결정(arm/decision)을 받을 때까지 팔은 움직이지 않고 2초마다 같은 plan_id로 다시 보낸다.
  */
 export interface ArmPlan {
@@ -395,10 +432,17 @@ export interface ArmScan {
    */
   scan_id: string;
   /**
-   * around 기본(밑동 ±90°, 세 줄), quick 시험용(가운데 줄 3곳)
+   * around 기본(밑동 ±90°, 세 줄 57곳), chase = around + 높은 줄 10곳(뒤 위에서 보는 화면용, ADR 0024), quick 시험용(가운데 줄 3곳)
    */
-  preset?: 'around' | 'quick';
+  preset?: 'around' | 'chase' | 'quick';
   message?: string;
+  /**
+   * 바깥 줄(far)과 높은 줄(high)에서 밑동을 돌릴 범위 [작은 각, 큰 각](deg). 한쪽에 가까운 물체(의자 등)가 있어 레이저 근접 감시가 멈출 때 그쪽을 뺀다. 없으면 전부(−90~+90). near·mid 줄은 그대로 돈다
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  outer_pan_deg?: [number, number];
 }
 
 /**
@@ -483,9 +527,9 @@ export interface ArmView {
    */
   last?: boolean;
   /**
-   * 어느 줄의 시점인가: home 시작 자세, near 아래·가까이, mid 그 사이, far 멀리, up 수평·위
+   * 어느 줄의 시점인가: home 시작 자세, near 아래·가까이, mid 그 사이, far 멀리, up 수평·위, high 팔을 세워 더 높이서(chase 둘러보기)
    */
-  ring?: 'home' | 'near' | 'mid' | 'far' | 'up';
+  ring?: 'home' | 'near' | 'mid' | 'far' | 'up' | 'high';
   /**
    * 모델 관절 이름(shoulder_pan, shoulder_lift, elbow_flex, wrist_flex, wrist_roll) → deg
    */
@@ -1215,7 +1259,7 @@ export interface LiveMap {
   /**
    * 둘러보기 시점마다 카메라 자세(사이트 좌표, world 전용). 웹이 어디서 봤는지 작은 사각뿔로 그린다
    *
-   * @maxItems 64
+   * @maxItems 96
    */
   view_poses?: {
     /**
@@ -1598,6 +1642,328 @@ export interface VisionMetrics {
   disturbance: number;
 }
 
+/**
+ * innoworks/{site}/{cell}/world/live. 실물 인식(reality/live.py)→웹, QoS 0, retained. 둘러보기 지도(world)를 한 번 세운 뒤, 손목 카메라가 지금 보는 칸만 새 영상으로 다시 본 결과(ADR 0028). view = 지금 화각 안 칸의 색과 높이(웹은 이것만 컬러로, 나머지 지도는 회색으로 그린다). changes = 지도와 달라진 곳(새로 생김·없어짐). 카메라가 떠난 뒤에도 남는다. world와 map_id가 같을 때만 쓴다. 둘러보기를 새로 하면 map_id가 바뀌고 changes는 비워진다. 좌표는 사이트 좌표계(Z-up), mm
+ */
+export interface WorldLive {
+  v: 1;
+  /**
+   * 이 장면의 영상을 받은 시각, epoch ms
+   */
+  ts: number;
+  /**
+   * 바탕이 된 world 지도의 id
+   */
+  map_id: string;
+  /**
+   * ok 화각 칸을 다시 봤다, no_world 지도를 아직 못 받음, no_pose 카메라 자세를 모름(관절 각이 없고 둘러보기 시작 자세도 아님), pose_mismatch 둘러보기 시작 자세로 봤는데 영상이 그때와 달라 팔이 움직인 것으로 봄(칸을 고치지 않는다), no_depth 깊이를 지도에 맞추지 못함(색만 칠하고 바뀜은 세지 않는다)
+   */
+  status: 'ok' | 'no_world' | 'no_pose' | 'pose_mismatch' | 'no_depth';
+  /**
+   * status가 ok가 아닐 때 사람이 읽을 까닭
+   */
+  message?: string;
+  /**
+   * 카메라 자세를 어디서: joints 팔이 알려 준 관절 각, home 둘러보기 시작 자세(실물이 쉬는 자세로 선 찾는 중), sim 가상 팔의 진짜 자세
+   */
+  pose_source?: 'joints' | 'home' | 'sim';
+  /**
+   * 깊이를 어디서. 예: map-anything-apache(모델 깊이를 지도에 맞춤), sim-render
+   */
+  depth_source?: string;
+  /**
+   * 작업대 면의 사이트 z(mm). footprint_mm·changes 윤곽이 놓이는 높이
+   */
+  table_z_mm: number;
+  /**
+   * 이 장면을 찍은 손목 카메라 자세(사이트 좌표). map.camera와 같은 규약: 카메라는 자기 -z를 보고 +y가 화면 위다
+   */
+  camera?: {
+    /**
+     * @minItems 3
+     * @maxItems 3
+     */
+    position_mm: [number, number, number];
+    /**
+     * 단위 쿼터니언 [x, y, z, w]
+     *
+     * @minItems 4
+     * @maxItems 4
+     */
+    orientation_xyzw: [number, number, number, number];
+    /**
+     * 세로 화각
+     */
+    fov_deg: number;
+    /**
+     * 영상 너비 ÷ 높이
+     */
+    aspect?: number;
+  };
+  /**
+   * 화각이 작업대에 닿는 범위 [x, y](사이트 mm). 너무 먼 곳은 자른다
+   *
+   * @minItems 3
+   * @maxItems 8
+   */
+  footprint_mm?:
+    | [[number, number], [number, number], [number, number]]
+    | [[number, number], [number, number], [number, number], [number, number]]
+    | [[number, number], [number, number], [number, number], [number, number], [number, number]]
+    | [
+        [number, number],
+        [number, number],
+        [number, number],
+        [number, number],
+        [number, number],
+        [number, number]
+      ]
+    | [
+        [number, number],
+        [number, number],
+        [number, number],
+        [number, number],
+        [number, number],
+        [number, number],
+        [number, number]
+      ]
+    | [
+        [number, number],
+        [number, number],
+        [number, number],
+        [number, number],
+        [number, number],
+        [number, number],
+        [number, number],
+        [number, number]
+      ];
+  /**
+   * 지금 화각 안 칸들: 위에서 내려다본 격자 한 장. 칸 (c, r)의 가운데 = origin + (c + 0.5)·u + (r + 0.5)·v, 높이는 작업대에서
+   */
+  view?: {
+    /**
+     * @minItems 3
+     * @maxItems 3
+     */
+    origin_mm: [number, number, number];
+    /**
+     * @minItems 3
+     * @maxItems 3
+     */
+    u_mm: [number, number, number];
+    /**
+     * @minItems 3
+     * @maxItems 3
+     */
+    v_mm: [number, number, number];
+    width: number;
+    height: number;
+    /**
+     * 칸마다 지금 영상의 색: JPEG를 base64로. width × height
+     */
+    jpeg: string;
+    /**
+     * 칸마다 높이: 8비트 회색 PNG를 base64로. 0 = 이번 장면에서 못 봄(화각 밖·가려짐), 그 밖 = 1 + 높이 ÷ h_step_mm(작업대 아래는 1)
+     */
+    height_png: string;
+    /**
+     * height_png 한 눈금의 높이(mm)
+     */
+    h_step_mm: number;
+    /**
+     * 이번에 본 칸 수
+     */
+    seen?: number;
+  };
+  /**
+   * 지도와 달라진 곳. 같은 자리를 여러 장 연달아 다르게 봐야 올리고(한 장의 깊이 흔들림은 무시), 다시 지도대로 보이면 뺀다
+   *
+   * @maxItems 32
+   */
+  changes: {
+    id: string;
+    /**
+     * added 지도에 없던 것이 솟았다, removed 지도의 물체가 있던 자리가 비었다
+     */
+    kind: 'added' | 'removed';
+    /**
+     * 바닥 윤곽 [x, y](사이트 mm, 작업대 면)
+     *
+     * @minItems 3
+     * @maxItems 64
+     */
+    polygon_mm: [[number, number], [number, number], [number, number], ...[number, number][]];
+    /**
+     * added: 지금 본 꼭대기 높이, removed: 지도에 있던 높이(작업대에서)
+     */
+    height_mm: number;
+    area_mm2: number;
+    /**
+     * 처음 달라졌다고 올린 시각
+     */
+    first_ts: number;
+    /**
+     * 마지막으로 다르게 본 시각
+     */
+    last_ts: number;
+    /**
+     * 지금 화각 안에 있나(화면이 이것만 컬러로)
+     */
+    in_view: boolean;
+    /**
+     * removed: 비어 버린 world 물체의 id(웹이 그 덩어리를 감춘다)
+     */
+    object_id?: string;
+  }[];
+  /**
+   * 검사·화면 숫자용
+   */
+  stats?: {
+    /**
+     * 모델 깊이에 곱한 배율(지도에 맞춘 것)
+     */
+    align_scale?: number;
+    /**
+     * 맞춘 뒤 바뀌지 않은 칸의 높이 차 중앙값
+     */
+    align_err_mm?: number;
+    /**
+     * 시작 자세 영상과의 닮음(조각마다 정규 상관의 중앙값)
+     */
+    pose_score?: number;
+    changed_cells?: number;
+    /**
+     * 이 장면 계산 시간
+     */
+    ms?: number;
+    /**
+     * 이 장면으로 바뀜을 판단했나(깊이가 지도와 너무 어긋난 장면은 색만 칠하고 판단하지 않는다)
+     */
+    judged?: boolean;
+    /**
+     * 이 장면에서 쓴 솟음·꺼짐 기준(장면의 깊이 오차에 맞춰 올린다)
+     */
+    rise_mm?: number;
+    /**
+     * 배율을 따로 맞춘 화면 조각 수
+     */
+    tiles?: number;
+  };
+}
+
+/**
+ * innoworks/{site}/{cell}/world/photo. 지도 만드는 쪽→웹, QoS 1, retained. 둘러보기 시점들의 실제 사진을 지도의 윗면(작업대와 물체 꼭대기)에 위에서 내려 비춘 한 장(사진 지도, ADR 0023 A안). 웹은 world의 같은 map_id일 때만 책상 면과 물체 덩어리에 입힌다. 형태는 world 그대로다: 인식이 틀린 곳은 사진이 어긋나 보인다. 좌표는 사이트 좌표계(Z-up), mm
+ */
+export interface WorldPhoto {
+  v: 1;
+  /**
+   * epoch ms
+   */
+  ts: number;
+  /**
+   * 이 사진이 입혀질 world 지도의 id
+   */
+  map_id: string;
+  /**
+   * 사진의 왼쪽 위 모서리(픽셀 (0, 0)의 바깥 모서리)가 놓이는 자리. 높이는 작업대 면
+   *
+   * @minItems 3
+   * @maxItems 3
+   */
+  origin_mm: [number, number, number];
+  /**
+   * 픽셀 한 칸 오른쪽으로 갈 때의 이동. 픽셀 (c, r)의 가운데 = origin + (c + 0.5)·u + (r + 0.5)·v
+   *
+   * @minItems 3
+   * @maxItems 3
+   */
+  u_mm: [number, number, number];
+  /**
+   * 픽셀 한 칸 아래로 갈 때의 이동
+   *
+   * @minItems 3
+   * @maxItems 3
+   */
+  v_mm: [number, number, number];
+  width: number;
+  height: number;
+  /**
+   * 색: JPEG를 base64로. width × height
+   */
+  jpeg: string;
+  /**
+   * 불투명도: 회색 8비트 PNG를 base64로(255 = 사진 있음, 0 = 아무 시점도 못 봄, 가장자리는 흐려진다)
+   */
+  mask_png: string;
+  /**
+   * 출처(ADR 0025): 회색 8비트 PNG를 base64로, 칸마다 그 면이 어디서 왔나. 0 = 아무 시점도 못 봄, 64 = 생성(월드 모델이 채움. 본 것이 아니다), 128 = 메움(가까운 본 칸의 색. 본 것이 아니다), 192 = 한두 시점이 봄, 255 = 세 시점 넘게 봄. 크기는 width × height. 웹은 255가 아닌 칸을 '덜 믿을 곳'으로 칠한다
+   */
+  support_png?: string;
+  /**
+   * 쓴 시점 수
+   */
+  views?: number;
+  /**
+   * 사진 네모 가운데 어느 시점이든 실제로 본 칸의 몫(%)
+   */
+  seen_pct?: number;
+  /**
+   * 못 봐서 가까운 본 칸의 색으로 메운 칸의 몫(%). 본 것이 아니다
+   */
+  filled_pct?: number;
+  /**
+   * 사진 네모 가운데 세 시점 넘게 본 칸의 몫(%)
+   */
+  seen3_pct?: number;
+  /**
+   * 월드 모델이 채운 칸의 몫(%). 본 것이 아니다(ADR 0025)
+   */
+  generated_pct?: number;
+  /**
+   * 만드는 데 걸린 시간
+   */
+  seconds?: number;
+}
+
+/**
+ * innoworks/{site}/{cell}/world/splat. 지도 만드는 쪽→웹, QoS 1, retained. 둘러보기 시점들로 학습한 가우시안 스플랫(ADR 0023 B안): 어느 자리에서 봐도 사진처럼 보이게 그리는 작은 타원 덩어리들. 웹은 world의 같은 map_id일 때만 그린다. 형태까지 영상에 맞춰 다시 푼 것이라 인식(world)과 다를 수 있다: 화면용이다. 좌표는 사이트 좌표계(Z-up), mm
+ */
+export interface WorldSplat {
+  v: 1;
+  /**
+   * epoch ms
+   */
+  ts: number;
+  /**
+   * 이 스플랫이 속한 world 지도의 id
+   */
+  map_id: string;
+  /**
+   * 가우시안 하나 32바이트(리틀엔디언): 자리 Float32 × 3(mm), 크기 Float32 × 3(축마다 표준편차, mm), 색·불투명도 Uint8 × 4(RGBA), 방향 Uint8 × 4(사원수 w, x, y, z를 값 × 128 + 128로)
+   */
+  format: 'splat32';
+  /**
+   * 가우시안 수. data는 count × 32바이트
+   */
+  count: number;
+  /**
+   * count × 32바이트를 base64로. 크고 불투명한 것부터
+   */
+  data: string;
+  /**
+   * 학습 걸음 수
+   */
+  steps?: number;
+  /**
+   * 학습에 쓴 시점 수
+   */
+  views?: number;
+  /**
+   * 학습에 걸린 시간
+   */
+  seconds?: number;
+}
+
 export const TOPIC_PREFIX = 'innoworks';
 
 /** 셀 토픽 접미사 → payload 타입 */
@@ -1612,11 +1978,14 @@ export interface CellTopicPayloads {
   'vision/metrics': VisionMetrics;
   'map': LiveMap;
   'world': LiveMap;
+  'world/photo': WorldPhoto;
+  'world/splat': WorldSplat;
+  'world/live': WorldLive;
 }
 
 export type CellTopicSuffix = keyof CellTopicPayloads;
 
-export const CELL_TOPIC_SUFFIXES: readonly CellTopicSuffix[] = ['robot/state', 'task/state', 'task/proposal', 'task/snap', 'task/progress', 'alarm', 'status', 'vision/metrics', 'map', 'world'];
+export const CELL_TOPIC_SUFFIXES: readonly CellTopicSuffix[] = ['robot/state', 'task/state', 'task/proposal', 'task/snap', 'task/progress', 'alarm', 'status', 'vision/metrics', 'map', 'world', 'world/photo', 'world/splat', 'world/live'];
 
 /** 명령 토픽 접미사(cmd/…) → payload 타입. 웹→서버 */
 export interface CommandPayloads {

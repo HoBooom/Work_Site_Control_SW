@@ -852,3 +852,9 @@ flowchart TD
 - 지도 다시 계산해 화면에 내기: `~/env_depth/bin/python reality/world.py --replay data/scans/<id> --depth recon --cache --broker <MIC>:1883 --publish`
 - 이 기록의 그림·표(앞뒤 비교, 첫 둘러보기가 그림의 주인공): `~/env_depth/bin/python reality/devfig_pose.py reality/docs/img/v4 data/scans/<id2> data/scans/<id1> data/scans/<id3> data/scans/<id4>`
 - 다듬기 끄고 견주기: `ReconWorld(..., refine_views=False)`
+
+---
+
+## 이어지는 기록
+
+2026-12-09부터 개발 기록은 **큰 작업마다 새 파일**로 쓴다(이 파일에는 더 쓰지 않는다). 목록: [devlog/README.md](devlog/README.md)

@@ -50,6 +50,33 @@ def test_laser_off_scan_skips_laser_guard_and_marks_views():
     assert all(b["laser"] == "off" and b["laser_px"] is None for b in sent)
 
 
+def test_chase_plan_adds_a_high_ring_on_top_of_around():
+    """chase = around 그대로 + 높은 줄 10곳(20°마다, far 줄이 끝난 +90°에서 되짚어 온다). 높은 줄의 카메라가 far 줄보다 높다"""
+    q0 = [0.0, -100.0, 90.0, 60.0, 0.0]
+    a, c = S.plan(q0, "around"), S.plan(q0, "chase")
+    assert [x for x in c if x[0] != "high" and x[2]] == [x for x in a if x[2]]
+    high = [q for r, q, v in c if r == "high" and v]
+    assert len(high) == 10 and [q[0] for q in high] == [90.0 - 20.0 * k for k in range(10)]
+    assert sum(1 for _, _, v in c if v) == 69
+    sys.path.insert(0, str(ROOT / "reality"))
+    from kinematics import Arm
+    arm = Arm()
+    z = lambda q: arm.camera_from_deg(dict(zip(S.JOINTS, q)))[2, 3]  # noqa: E731
+    far = next(q for r, q, v in c if r == "far")
+    assert z(high[0]) > z(far) + 0.06
+
+
+def test_outer_pan_limits_only_the_far_and_high_rings():
+    """한쪽에 가까운 물체가 있으면 바깥·높은 줄만 그쪽을 뺀다: near·mid는 그대로, far 13곳(−90~+30), high 7곳(+30~−90)"""
+    q0 = [0.0, -100.0, 90.0, 60.0, 0.0]
+    c = S.plan(q0, "chase", (-90, 30))
+    n = lambda r: [q[0] for rr, q, v in c if rr == r and v]  # noqa: E731
+    assert len(n("near")) == 19 and len(n("mid")) == 19
+    assert n("far") == [float(p) for p in range(-90, 31, 10)]
+    assert n("high") == [30.0, 10.0, -10.0, -30.0, -50.0, -70.0, -90.0]
+    assert S.plan(q0, "around", None) == S.plan(q0, "around")
+
+
 def test_chunks_never_exceed_ten_degrees():
     a, b = [0, -42, 40, 95, 2], [-90, -79, 41, 92, 2]
     prev = a
@@ -116,6 +143,37 @@ def test_laser_too_close_aborts_and_goes_back():
     assert bus.positions() == STARTS["observe"]
 
 
+def test_stalled_camera_never_moves_the_arm():
+    """카메라가 새 영상을 못 주면(None) 한 장도 내지 않고, 팔도 움직이지 않는다(2026-12-09 둘러보기 7번: 멈춘 영상 59장)"""
+    bus = S.FakeBus(ticks=STARTS["observe"])
+    goals = []
+    goal0 = bus.goal
+    bus.goal = lambda ticks: (goals.append(list(ticks)), goal0(ticks))[1]
+    sc, sent = _scanner(bus, lambda: None)
+    ok, why = sc.run("scan-t", "around")
+    assert not ok and "카메라" in why
+    assert sent == []
+    # 받은 목표는 '시작 자세로 돌아가기' 하나뿐이다(관절 각 ↔ 틱 왕복의 반올림 몇 틱 안): 시작 자세를 떠나지 않는다
+    assert all(max(abs(g - t) for g, t in zip(goal, STARTS["observe"])) <= 4 for goal in goals)
+    assert bus.positions() == STARTS["observe"]
+
+
+def test_camera_stalling_mid_scan_aborts_and_goes_back():
+    """둘러보는 중에 영상이 멈추면 그 자리에서 그만두고 시작 자세로 되짚어 돌아온다(보지 않고 계속 가지 않는다)"""
+    bus = S.FakeBus(ticks=STARTS["observe"])
+    n = {"k": 0}
+
+    def frames():
+        n["k"] += 1
+        return None if n["k"] > 30 else np.full((600, 960, 3), 120, np.uint8)
+
+    sc, sent = _scanner(bus, frames)
+    ok, why = sc.run("scan-t", "around")
+    assert not ok and "카메라" in why
+    assert 0 < len(sent) < 59
+    assert bus.positions() == STARTS["observe"]
+
+
 def test_near_guard_follows_home_spot_and_needs_repeats():
     """실물 첫 둘러보기(2026-12-08): 쉬는 자세에서 이미 299px, 가는 길에 320px 한 장으로 멈췄다.
     문턱은 시작 자세 + 30px이고, 두 장 연달아 넘어야 멈춘다"""
@@ -160,12 +218,12 @@ def test_plan_is_collision_free_in_sim():
     from demo_scene import DemoScene
     ds = DemoScene("scene_pin")
     cal = S.Calib()
-    for name, t in STARTS.items():
+    for name, t, preset in [(n, t, p) for n, t in STARTS.items() for p in (("around",), ("chase",), ("chase", (-90, 30)))]:
         q0 = cal.to_deg(t)
         ds.set_pose(np.radians(q0))
         touching0 = ds.s.in_collision()
         cur, hits, minz = q0, 0, 9.0
-        for ring, q, _view in S.plan(q0):
+        for ring, q, _view in S.plan(q0, *preset):
             for qq in S.chunks(cur, q):
                 ds.set_pose(np.radians(qq))
                 d = max(abs(a - b) for a, b in zip(qq, q0))

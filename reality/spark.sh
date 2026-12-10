@@ -13,6 +13,7 @@ ENV="${DEPTH_ENV:-$HOME/env_depth}"
 BROKER="${BROKER:-localhost:1883}"
 DEPTH="${DEPTH:-mapanything}"             # live: 한 장씩
 WORLD_DEPTH="${WORLD_DEPTH:-recon}"       # world: 2판(ADR 0020: RoMa v2 + 팔 보정 삼각측량 + MoGe-2 + Grounding DINO·SAM 2.1). 1판은 mapanything-mv
+WORLD_LOOKS="${WORLD_LOOKS-photo,splat}"   # world: 지도 뒤에 만드는 보이는 모습(ADR 0023: 사진 지도, 가우시안 스플랫). 빈 값이면 안 만든다
 SITE="${SITE:-ship-block}"
 CELL="${CELL:-spider-1}"
 RATE="${RATE:-3}"
@@ -29,7 +30,7 @@ start_one() {
   if running "$s"; then echo "$s: 이미 돈다(pid $(cat "$(pidf "$s")")). 다시 띄우려면 stop $s 먼저"; return 0; fi
   case "$s" in
     live)  nohup "$ENV/bin/python" -u reality/live.py --broker "$BROKER" --depth "$DEPTH" --site "$SITE" --cell "$CELL" --rate "$RATE" >>"$(logf live)" 2>&1 & ;;
-    world) nohup "$ENV/bin/python" -u reality/world.py --broker "$BROKER" --depth "$WORLD_DEPTH" --site "$SITE" --cell "$CELL" --save-dir data/scans >>"$(logf world)" 2>&1 & ;;
+    world) PATH="$ENV/bin:/usr/local/cuda/bin:$PATH" nohup "$ENV/bin/python" -u reality/world.py --broker "$BROKER" --depth "$WORLD_DEPTH" --site "$SITE" --cell "$CELL" --save-dir data/scans --looks "$WORLD_LOOKS" >>"$(logf world)" 2>&1 & ;;
   esac
   echo $! >"$(pidf "$s")"
   echo "$s: 띄웠다(pid $(cat "$(pidf "$s")")), 브로커 $BROKER, 모델 $([ "$s" = world ] && echo "$WORLD_DEPTH" || echo "$DEPTH"). 기록: $(logf "$s")"

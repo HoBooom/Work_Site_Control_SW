@@ -21,6 +21,7 @@ import { cellKey, useTwinStore } from '../store/twin-store';
 import { BusContext, MediaContext } from './bus-context';
 import type { AppDebugApi } from './debug';
 import { operatorId } from './operator';
+import { ModeNav } from './ModeNav';
 // 글꼴: 쓰는 굵기(400·500)만 로컬 파일로 묶는다. 현장 장비가 인터넷에 못 붙어도 된다(ADR 0006)
 import 'pretendard/dist/web/static/Pretendard-Regular.css';
 import 'pretendard/dist/web/static/Pretendard-Medium.css';
@@ -277,21 +278,25 @@ function Header(props: { config: SiteConfig; stats: BusStats | null; brokerUrl: 
   const state = stats?.state ?? 'connecting';
   const clock = useClock();
   const info = `${brokerUrl} · 받은 메시지 ${stats?.received ?? 0}${stats?.dropped ? ` · 버린 메시지 ${stats.dropped}` : ''}`;
+  // 위쪽 탭 줄(ADR 0026): 현장 대시보드의 '로봇 트윈'. 사이트·시계·연결·운영자는 오른쪽에
   return (
     <header className="app-header">
-      <span className="logo" aria-hidden="true">
-        <span />
-      </span>
-      <span className="site-name">{config.name}</span>
-      <span style={{ flex: 1 }} />
-      <span className="clock">{clock}</span>
-      <span className="conn" data-testid="bus-state" data-state={state} title={info}>
-        <span className="dot" style={{ background: CONN_DOT[state] }} />
-        {LABEL[state]}
-      </span>
-      <span className="operator" data-testid="bus-info" title={info}>
-        운영자 {operator}
-      </span>
+      <ModeNav
+        current="twin"
+        right={
+          <>
+            <span className="site-name">{config.name}</span>
+            <span className="clock">{clock}</span>
+            <span className="conn" data-testid="bus-state" data-state={state} title={info}>
+              <span className="dot" style={{ background: CONN_DOT[state] }} />
+              {LABEL[state]}
+            </span>
+            <span className="operator" data-testid="bus-info" title={info}>
+              운영자 {operator}
+            </span>
+          </>
+        }
+      />
     </header>
   );
 }

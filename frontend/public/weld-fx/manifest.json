@@ -1,0 +1,562 @@
+{
+ "note": "미리 계산한 결과(가상 외란을 실물 둘러보기 영상에 입힘, ADR 0027). 숫자는 시점 여럿의 평균",
+ "levels": [
+  "약",
+  "중",
+  "강"
+ ],
+ "scans": [
+  {
+   "scan": "scan-spider-1-20261208-223144-6",
+   "view": 10,
+   "target": {
+    "label": "brass cylinder",
+    "height_mm": 42.1
+   },
+   "mean": {
+    "약": {
+     "none": {
+      "zone_psnr": 18.24,
+      "near_psnr": 16.44,
+      "ssim": 0.87,
+      "seam_mm": 0.28,
+      "seam_p90_mm": 0.96,
+      "seam_found_pct": 62.12,
+      "sat_pct": 0.95
+     },
+     "2d": {
+      "zone_psnr": 13.01,
+      "near_psnr": 12.27,
+      "ssim": 0.61,
+      "seam_mm": 0.71,
+      "seam_p90_mm": 1.06,
+      "seam_found_pct": 37.61,
+      "sat_pct": 1.14
+     },
+     "map": {
+      "zone_psnr": 25.69,
+      "near_psnr": 24.06,
+      "ssim": 0.88,
+      "seam_mm": 0.33,
+      "seam_p90_mm": 0.97,
+      "seam_found_pct": 64.72,
+      "sat_pct": 0.23,
+      "from_map_pct": 5.7
+     },
+     "hdr": {
+      "zone_psnr": 13.05,
+      "near_psnr": 12.26,
+      "ssim": 0.62,
+      "seam_mm": 0.6,
+      "seam_p90_mm": 1.08,
+      "seam_found_pct": 43.44,
+      "sat_pct": 0.44
+     },
+     "hdr_map": {
+      "zone_psnr": 25.82,
+      "near_psnr": 24.13,
+      "ssim": 0.9,
+      "seam_mm": 0.28,
+      "seam_p90_mm": 0.96,
+      "seam_found_pct": 64.26,
+      "sat_pct": 0.12,
+      "from_map_pct": 5.86
+     },
+     "maponly": {
+      "zone_psnr": 24.58,
+      "near_psnr": 22.56,
+      "ssim": 0.89,
+      "seam_mm": 0.92,
+      "seam_p90_mm": 1.29,
+      "seam_found_pct": 23.51,
+      "sat_pct": 0.03
+     }
+    },
+    "중": {
+     "none": {
+      "zone_psnr": 13.0,
+      "near_psnr": 12.18,
+      "ssim": 0.78,
+      "seam_mm": 0.55,
+      "seam_p90_mm": 1.08,
+      "seam_found_pct": 35.74,
+      "sat_pct": 3.92
+     },
+     "2d": {
+      "zone_psnr": 11.04,
+      "near_psnr": 9.98,
+      "ssim": 0.55,
+      "seam_mm": 0.71,
+      "seam_p90_mm": 1.1,
+      "seam_found_pct": 31.6,
+      "sat_pct": 6.65
+     },
+     "map": {
+      "zone_psnr": 23.96,
+      "near_psnr": 22.94,
+      "ssim": 0.84,
+      "seam_mm": 0.61,
+      "seam_p90_mm": 1.21,
+      "seam_found_pct": 39.38,
+      "sat_pct": 0.23,
+      "from_map_pct": 10.69
+     },
+     "hdr": {
+      "zone_psnr": 11.02,
+      "near_psnr": 9.94,
+      "ssim": 0.55,
+      "seam_mm": 0.6,
+      "seam_p90_mm": 1.14,
+      "seam_found_pct": 44.02,
+      "sat_pct": 5.3
+     },
+     "hdr_map": {
+      "zone_psnr": 24.19,
+      "near_psnr": 23.06,
+      "ssim": 0.87,
+      "seam_mm": 0.56,
+      "seam_p90_mm": 1.21,
+      "seam_found_pct": 43.54,
+      "sat_pct": 0.05,
+      "from_map_pct": 10.8
+     },
+     "maponly": {
+      "zone_psnr": 24.5,
+      "near_psnr": 22.45,
+      "ssim": 0.89,
+      "seam_mm": 0.91,
+      "seam_p90_mm": 1.29,
+      "seam_found_pct": 23.51,
+      "sat_pct": 0.07
+     }
+    },
+    "강": {
+     "none": {
+      "zone_psnr": 10.96,
+      "near_psnr": 10.89,
+      "ssim": 0.72,
+      "seam_mm": 0.73,
+      "seam_p90_mm": 1.21,
+      "seam_found_pct": 11.97,
+      "sat_pct": 5.77
+     },
+     "2d": {
+      "zone_psnr": 9.76,
+      "near_psnr": 8.39,
+      "ssim": 0.5,
+      "seam_mm": 0.67,
+      "seam_p90_mm": 1.11,
+      "seam_found_pct": 33.81,
+      "sat_pct": 11.08
+     },
+     "map": {
+      "zone_psnr": 22.93,
+      "near_psnr": 22.6,
+      "ssim": 0.81,
+      "seam_mm": 0.88,
+      "seam_p90_mm": 1.26,
+      "seam_found_pct": 20.39,
+      "sat_pct": 0.41,
+      "from_map_pct": 13.29
+     },
+     "hdr": {
+      "zone_psnr": 9.72,
+      "near_psnr": 8.24,
+      "ssim": 0.5,
+      "seam_mm": 0.8,
+      "seam_p90_mm": 1.22,
+      "seam_found_pct": 27.98,
+      "sat_pct": 8.07
+     },
+     "hdr_map": {
+      "zone_psnr": 23.11,
+      "near_psnr": 22.66,
+      "ssim": 0.84,
+      "seam_mm": 0.88,
+      "seam_p90_mm": 1.33,
+      "seam_found_pct": 17.07,
+      "sat_pct": 0.14,
+      "from_map_pct": 13.35
+     },
+     "maponly": {
+      "zone_psnr": 24.43,
+      "near_psnr": 22.35,
+      "ssim": 0.89,
+      "seam_mm": 1.01,
+      "seam_p90_mm": 1.29,
+      "seam_found_pct": 17.57,
+      "sat_pct": 0.09
+     }
+    }
+   }
+  },
+  {
+   "scan": "scan-spider-1-20261208-220956-5",
+   "view": 7,
+   "target": {
+    "label": "metal rod",
+    "height_mm": 45.9
+   },
+   "mean": {
+    "약": {
+     "none": {
+      "zone_psnr": 17.53,
+      "near_psnr": 16.1,
+      "ssim": 0.88,
+      "seam_mm": 0.26,
+      "seam_p90_mm": 0.81,
+      "seam_found_pct": 69.15,
+      "sat_pct": 0.5
+     },
+     "2d": {
+      "zone_psnr": 14.14,
+      "near_psnr": 13.34,
+      "ssim": 0.64,
+      "seam_mm": 0.83,
+      "seam_p90_mm": 1.23,
+      "seam_found_pct": 32.84,
+      "sat_pct": 9.84
+     },
+     "map": {
+      "zone_psnr": 25.04,
+      "near_psnr": 23.49,
+      "ssim": 0.89,
+      "seam_mm": 0.43,
+      "seam_p90_mm": 1.05,
+      "seam_found_pct": 55.72,
+      "sat_pct": 0.3,
+      "from_map_pct": 5.84
+     },
+     "hdr": {
+      "zone_psnr": 14.05,
+      "near_psnr": 13.19,
+      "ssim": 0.64,
+      "seam_mm": 0.8,
+      "seam_p90_mm": 1.15,
+      "seam_found_pct": 31.58,
+      "sat_pct": 8.97
+     },
+     "hdr_map": {
+      "zone_psnr": 25.12,
+      "near_psnr": 23.54,
+      "ssim": 0.91,
+      "seam_mm": 0.41,
+      "seam_p90_mm": 1.02,
+      "seam_found_pct": 57.94,
+      "sat_pct": 0.21,
+      "from_map_pct": 5.97
+     },
+     "maponly": {
+      "zone_psnr": 23.82,
+      "near_psnr": 21.99,
+      "ssim": 0.88,
+      "seam_mm": 0.99,
+      "seam_p90_mm": 1.35,
+      "seam_found_pct": 27.68,
+      "sat_pct": 0.0
+     }
+    },
+    "중": {
+     "none": {
+      "zone_psnr": 11.81,
+      "near_psnr": 11.12,
+      "ssim": 0.79,
+      "seam_mm": 0.55,
+      "seam_p90_mm": 1.14,
+      "seam_found_pct": 28.55,
+      "sat_pct": 3.47
+     },
+     "2d": {
+      "zone_psnr": 10.48,
+      "near_psnr": 9.4,
+      "ssim": 0.54,
+      "seam_mm": 0.61,
+      "seam_p90_mm": 1.19,
+      "seam_found_pct": 36.84,
+      "sat_pct": 6.44
+     },
+     "map": {
+      "zone_psnr": 23.6,
+      "near_psnr": 22.38,
+      "ssim": 0.85,
+      "seam_mm": 0.61,
+      "seam_p90_mm": 1.2,
+      "seam_found_pct": 47.64,
+      "sat_pct": 0.36,
+      "from_map_pct": 10.6
+     },
+     "hdr": {
+      "zone_psnr": 10.45,
+      "near_psnr": 9.32,
+      "ssim": 0.54,
+      "seam_mm": 0.73,
+      "seam_p90_mm": 1.18,
+      "seam_found_pct": 33.56,
+      "sat_pct": 5.18
+     },
+     "hdr_map": {
+      "zone_psnr": 23.74,
+      "near_psnr": 22.43,
+      "ssim": 0.87,
+      "seam_mm": 0.54,
+      "seam_p90_mm": 1.21,
+      "seam_found_pct": 49.67,
+      "sat_pct": 0.16,
+      "from_map_pct": 10.7
+     },
+     "maponly": {
+      "zone_psnr": 23.68,
+      "near_psnr": 21.85,
+      "ssim": 0.88,
+      "seam_mm": 1.01,
+      "seam_p90_mm": 1.35,
+      "seam_found_pct": 27.2,
+      "sat_pct": 0.06
+     }
+    },
+    "강": {
+     "none": {
+      "zone_psnr": 10.05,
+      "near_psnr": 9.93,
+      "ssim": 0.73,
+      "seam_mm": 0.69,
+      "seam_p90_mm": 1.22,
+      "seam_found_pct": 8.9,
+      "sat_pct": 5.78
+     },
+     "2d": {
+      "zone_psnr": 9.03,
+      "near_psnr": 7.95,
+      "ssim": 0.5,
+      "seam_mm": 0.84,
+      "seam_p90_mm": 1.28,
+      "seam_found_pct": 28.5,
+      "sat_pct": 13.5
+     },
+     "map": {
+      "zone_psnr": 22.91,
+      "near_psnr": 22.09,
+      "ssim": 0.81,
+      "seam_mm": 0.78,
+      "seam_p90_mm": 1.27,
+      "seam_found_pct": 35.08,
+      "sat_pct": 0.56,
+      "from_map_pct": 13.12
+     },
+     "hdr": {
+      "zone_psnr": 9.07,
+      "near_psnr": 7.86,
+      "ssim": 0.5,
+      "seam_mm": 0.83,
+      "seam_p90_mm": 1.29,
+      "seam_found_pct": 27.24,
+      "sat_pct": 12.92
+     },
+     "hdr_map": {
+      "zone_psnr": 23.03,
+      "near_psnr": 22.1,
+      "ssim": 0.85,
+      "seam_mm": 0.71,
+      "seam_p90_mm": 1.26,
+      "seam_found_pct": 39.9,
+      "sat_pct": 0.23,
+      "from_map_pct": 13.19
+     },
+     "maponly": {
+      "zone_psnr": 23.46,
+      "near_psnr": 21.63,
+      "ssim": 0.88,
+      "seam_mm": 1.01,
+      "seam_p90_mm": 1.35,
+      "seam_found_pct": 26.58,
+      "sat_pct": 0.23
+     }
+    }
+   }
+  },
+  {
+   "scan": "scan-spider-1-20261209-184019-1",
+   "view": 12,
+   "target": {
+    "label": "metal rod",
+    "height_mm": 46.4
+   },
+   "mean": {
+    "약": {
+     "none": {
+      "zone_psnr": 24.53,
+      "near_psnr": 21.31,
+      "ssim": 0.88,
+      "seam_mm": 0.45,
+      "seam_p90_mm": 0.95,
+      "seam_found_pct": 53.27,
+      "sat_pct": 0.03
+     },
+     "2d": {
+      "zone_psnr": 15.64,
+      "near_psnr": 14.95,
+      "ssim": 0.61,
+      "seam_mm": 0.51,
+      "seam_p90_mm": 0.89,
+      "seam_found_pct": 58.9,
+      "sat_pct": 0.25
+     },
+     "map": {
+      "zone_psnr": 26.47,
+      "near_psnr": 25.85,
+      "ssim": 0.86,
+      "seam_mm": 0.54,
+      "seam_p90_mm": 0.98,
+      "seam_found_pct": 50.48,
+      "sat_pct": 0.06,
+      "from_map_pct": 2.85
+     },
+     "hdr": {
+      "zone_psnr": 16.08,
+      "near_psnr": 14.88,
+      "ssim": 0.64,
+      "seam_mm": 0.46,
+      "seam_p90_mm": 0.88,
+      "seam_found_pct": 64.17,
+      "sat_pct": 0.4
+     },
+     "hdr_map": {
+      "zone_psnr": 26.73,
+      "near_psnr": 26.07,
+      "ssim": 0.89,
+      "seam_mm": 0.53,
+      "seam_p90_mm": 0.96,
+      "seam_found_pct": 59.17,
+      "sat_pct": 0.04,
+      "from_map_pct": 1.9
+     },
+     "maponly": {
+      "zone_psnr": 25.16,
+      "near_psnr": 23.14,
+      "ssim": 0.85,
+      "seam_mm": 0.79,
+      "seam_p90_mm": 1.25,
+      "seam_found_pct": 28.95,
+      "sat_pct": 0.01
+     }
+    },
+    "중": {
+     "none": {
+      "zone_psnr": 16.43,
+      "near_psnr": 14.02,
+      "ssim": 0.8,
+      "seam_mm": 0.61,
+      "seam_p90_mm": 1.06,
+      "seam_found_pct": 42.65,
+      "sat_pct": 0.23
+     },
+     "2d": {
+      "zone_psnr": 13.21,
+      "near_psnr": 11.37,
+      "ssim": 0.55,
+      "seam_mm": 0.8,
+      "seam_p90_mm": 1.14,
+      "seam_found_pct": 34.23,
+      "sat_pct": 2.08
+     },
+     "map": {
+      "zone_psnr": 24.49,
+      "near_psnr": 23.59,
+      "ssim": 0.83,
+      "seam_mm": 0.52,
+      "seam_p90_mm": 1.0,
+      "seam_found_pct": 47.65,
+      "sat_pct": 0.06,
+      "from_map_pct": 3.65
+     },
+     "hdr": {
+      "zone_psnr": 13.28,
+      "near_psnr": 11.3,
+      "ssim": 0.56,
+      "seam_mm": 0.7,
+      "seam_p90_mm": 1.0,
+      "seam_found_pct": 46.1,
+      "sat_pct": 2.27
+     },
+     "hdr_map": {
+      "zone_psnr": 24.79,
+      "near_psnr": 23.81,
+      "ssim": 0.86,
+      "seam_mm": 0.48,
+      "seam_p90_mm": 0.98,
+      "seam_found_pct": 56.67,
+      "sat_pct": 0.04,
+      "from_map_pct": 3.65
+     },
+     "maponly": {
+      "zone_psnr": 24.86,
+      "near_psnr": 22.7,
+      "ssim": 0.85,
+      "seam_mm": 0.79,
+      "seam_p90_mm": 1.25,
+      "seam_found_pct": 31.73,
+      "sat_pct": 0.0
+     }
+    },
+    "강": {
+     "none": {
+      "zone_psnr": 12.91,
+      "near_psnr": 11.35,
+      "ssim": 0.7,
+      "seam_mm": 0.9,
+      "seam_p90_mm": 1.26,
+      "seam_found_pct": 7.78,
+      "sat_pct": 1.04
+     },
+     "2d": {
+      "zone_psnr": 10.88,
+      "near_psnr": 9.26,
+      "ssim": 0.5,
+      "seam_mm": 0.85,
+      "seam_p90_mm": 1.18,
+      "seam_found_pct": 22.77,
+      "sat_pct": 8.11
+     },
+     "map": {
+      "zone_psnr": 22.8,
+      "near_psnr": 22.47,
+      "ssim": 0.79,
+      "seam_mm": 0.84,
+      "seam_p90_mm": 1.25,
+      "seam_found_pct": 18.6,
+      "sat_pct": 0.07,
+      "from_map_pct": 5.27
+     },
+     "hdr": {
+      "zone_psnr": 10.89,
+      "near_psnr": 9.27,
+      "ssim": 0.5,
+      "seam_mm": 0.7,
+      "seam_p90_mm": 1.2,
+      "seam_found_pct": 30.27,
+      "sat_pct": 8.14
+     },
+     "hdr_map": {
+      "zone_psnr": 23.02,
+      "near_psnr": 22.55,
+      "ssim": 0.82,
+      "seam_mm": 0.94,
+      "seam_p90_mm": 1.23,
+      "seam_found_pct": 15.82,
+      "sat_pct": 0.05,
+      "from_map_pct": 5.4
+     },
+     "maponly": {
+      "zone_psnr": 24.42,
+      "near_psnr": 22.07,
+      "ssim": 0.84,
+      "seam_mm": 0.79,
+      "seam_p90_mm": 1.25,
+      "seam_found_pct": 31.73,
+      "sat_pct": 0.03
+     }
+    }
+   }
+  }
+ ]
+}

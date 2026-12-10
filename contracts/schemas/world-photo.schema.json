@@ -1,0 +1,125 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "world-photo",
+  "title": "WorldPhoto",
+  "description": "innoworks/{site}/{cell}/world/photo. 지도 만드는 쪽→웹, QoS 1, retained. 둘러보기 시점들의 실제 사진을 지도의 윗면(작업대와 물체 꼭대기)에 위에서 내려 비춘 한 장(사진 지도, ADR 0023 A안). 웹은 world의 같은 map_id일 때만 책상 면과 물체 덩어리에 입힌다. 형태는 world 그대로다: 인식이 틀린 곳은 사진이 어긋나 보인다. 좌표는 사이트 좌표계(Z-up), mm",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "v",
+    "ts",
+    "map_id",
+    "origin_mm",
+    "u_mm",
+    "v_mm",
+    "width",
+    "height",
+    "jpeg",
+    "mask_png"
+  ],
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "ts": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "epoch ms"
+    },
+    "map_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "이 사진이 입혀질 world 지도의 id"
+    },
+    "origin_mm": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3,
+      "description": "사진의 왼쪽 위 모서리(픽셀 (0, 0)의 바깥 모서리)가 놓이는 자리. 높이는 작업대 면"
+    },
+    "u_mm": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3,
+      "description": "픽셀 한 칸 오른쪽으로 갈 때의 이동. 픽셀 (c, r)의 가운데 = origin + (c + 0.5)·u + (r + 0.5)·v"
+    },
+    "v_mm": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3,
+      "description": "픽셀 한 칸 아래로 갈 때의 이동"
+    },
+    "width": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4096
+    },
+    "height": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4096
+    },
+    "jpeg": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9+/]*={0,2}$",
+      "minLength": 4,
+      "description": "색: JPEG를 base64로. width × height"
+    },
+    "mask_png": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9+/]*={0,2}$",
+      "minLength": 4,
+      "description": "불투명도: 회색 8비트 PNG를 base64로(255 = 사진 있음, 0 = 아무 시점도 못 봄, 가장자리는 흐려진다)"
+    },
+    "support_png": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9+/]*={0,2}$",
+      "minLength": 4,
+      "description": "출처(ADR 0025): 회색 8비트 PNG를 base64로, 칸마다 그 면이 어디서 왔나. 0 = 아무 시점도 못 봄, 64 = 생성(월드 모델이 채움. 본 것이 아니다), 128 = 메움(가까운 본 칸의 색. 본 것이 아니다), 192 = 한두 시점이 봄, 255 = 세 시점 넘게 봄. 크기는 width × height. 웹은 255가 아닌 칸을 '덜 믿을 곳'으로 칠한다"
+    },
+    "views": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "쓴 시점 수"
+    },
+    "seen_pct": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "사진 네모 가운데 어느 시점이든 실제로 본 칸의 몫(%)"
+    },
+    "filled_pct": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "못 봐서 가까운 본 칸의 색으로 메운 칸의 몫(%). 본 것이 아니다"
+    },
+    "seen3_pct": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "사진 네모 가운데 세 시점 넘게 본 칸의 몫(%)"
+    },
+    "generated_pct": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "월드 모델이 채운 칸의 몫(%). 본 것이 아니다(ADR 0025)"
+    },
+    "seconds": {
+      "type": "number",
+      "minimum": 0,
+      "description": "만드는 데 걸린 시간"
+    }
+  }
+}

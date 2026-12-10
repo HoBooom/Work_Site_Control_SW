@@ -40,7 +40,8 @@
 .ellipsis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* 상태 줄 */
-.app-header { display: flex; align-items: center; gap: 14px; min-height: 40px; padding: 0 6px; flex: none; }
+.app-header { display: flex; align-items: center; gap: 14px; min-height: 40px; margin: -10px -12px 0; flex: none; }
+.app-header > .mode-nav { flex: 1; }
 .logo { width: 30px; height: 30px; border-radius: var(--r-btn); background: var(--carbon); display: grid; place-items: center; flex: none; }
 .logo > span { width: 10px; height: 10px; border-radius: 50%; border: 3px solid var(--white); }
 .site-name { font-size: 17px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }

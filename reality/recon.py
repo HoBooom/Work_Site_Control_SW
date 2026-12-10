@@ -28,7 +28,7 @@ from kinematics import Arm
 
 HERE = Path(__file__).resolve().parent
 ARM_CALIB = HERE / "arm_calib.json"  # 실물에서 맞춘 값(있으면 world·live가 쓴다)
-RINGS = ("near", "mid", "far")
+RINGS = ("near", "mid", "far", "high")  # high: chase 둘러보기의 높은 줄(ADR 0024). 20°마다라 같은 줄 이웃은 20°, far 줄과는 10° 안에서 짝짓는다
 PARAMS = ("lift_deg", "elbow_deg", "rx_deg", "ry_deg", "rz_deg", "tx_mm", "ty_mm", "tz_mm", "log_f", "k1")
 SIGMA = np.array([6.0, 6.0, 10.0, 10.0, 10.0, 25.0, 25.0, 25.0, 0.35, 0.15])  # 약한 사전값(관측이 못 정하는 방향만 잡는다)
 TABLE_SIGMA_MM = 1.5  # 작업대 점의 높이 오차 1.5mm를 대응점 1px 오차와 같은 무게로 본다

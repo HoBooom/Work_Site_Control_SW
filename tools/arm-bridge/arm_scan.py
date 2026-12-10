@@ -11,6 +11,7 @@
   mid           손목 76°: 그 사이. 밑동 +90° → −90°
   far           손목 60°: 20° 아래(멀리). 밑동 −90° → +90°
   up            손목 25°: 수평보다 조금 위(sparse만). 밑동 −90°, 0°, +90° 3곳
+  high          높은 자세(위팔 −50°, 아래팔 −15°, 손목 92°): 작업판 위 296mm에서 27° 아래를 본다(chase만). 밑동 +90° → −90°, 20°마다
   home          시작 자세 q0(처음과 끝. 같은 자세라 이어 붙이기 검사가 된다)
 
 preset:
@@ -18,6 +19,8 @@ preset:
           2026-12-08 실물: 30°마다 19곳은 겹침이 적어, 같은 자세를 두 번 찍어도 다시점 모델이 낸 카메라 방향이 11~127° 달랐다
   sparse  예전 19곳(near·far 30°마다 + up 3곳)
   quick   가까운 줄 3곳(시험)
+  chase   around + high 줄 10곳 = 69. 뒤 위에서 내려다보는 화면(ADR 0024)을 받쳐 줄 높은 시점을 더한다(far보다 71mm 높다).
+          팔이 낼 수 있는 가장 높은 카메라 자리다(27° 아래를 볼 때). 시뮬에서 지나는 길 모두 부딪힘 없음
 팔이 지나는 길은 sparse와 같다(같은 세 손목 각 사이, 같은 밑동 범위). 서는 곳만 늘었다.
 레이저는 끄고 둘러본다(브리지 laser.py). 스위치가 없으면 켜진 채 찍고 view의 laser가 always_on이다.
 """
@@ -31,8 +34,10 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 JOINTS = ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll")
 STANCE = (-79.0, 41.0)  # 위팔, 아래팔
-WRIST = {"near": 92.0, "mid": 76.0, "far": 60.0, "up": 25.0}
+STANCE_HIGH = (-50.0, -15.0)  # 높은 줄: 팔을 더 세운다
+WRIST = {"near": 92.0, "mid": 76.0, "far": 60.0, "up": 25.0, "high": 92.0}
 PANS = (-90.0, -60.0, -30.0, 0.0, 30.0, 60.0, 90.0)
+PANS_HIGH = tuple(float(v) for v in range(90, -91, -20))
 PANS_DENSE = tuple(float(v) for v in range(-90, 91, 10))
 CHUNK_DEG = 10.0  # 한 번에 움직이는 최대 각(관절마다)
 LOAD_LIMIT = 60.0  # 부하(%)가 이보다 크면 그 자리에 세우고 그만둔다
@@ -43,9 +48,12 @@ NEAR_HITS = 2  # 연달아 이만큼 넘어야 멈춘다(놋쇠 반사가 한 �
 # 실물 레이저 점은 거리가 무한대여도 영상 가운데로 가지 않는다(보정 전). 그래서 고정 문턱 대신 '쉬는 자세보다 더 가까운가'로 본다
 
 
-def plan(q0, preset="around"):
-    """[(ring, q_deg(5), 찍나)] . q0 = 시작 자세(모델 각). 처음·끝은 q0에서 찍는다"""
+def plan(q0, preset="around", outer_pan=None):
+    """[(ring, q_deg(5), 찍나)] . q0 = 시작 자세(모델 각). 처음·끝은 q0에서 찍는다.
+    outer_pan: (작은 각, 큰 각). 바깥 줄(far)과 높은 줄(high)은 밑동이 이 범위 안인 곳만 돈다(한쪽에 가까운 물체가 있을 때)"""
     q0 = [float(v) for v in q0]
+    lo, hi = (float(outer_pan[0]), float(outer_pan[1])) if outer_pan else (-360.0, 360.0)
+    outer = lambda pans: [p for p in pans if lo - 0.5 <= p <= hi + 0.5]  # noqa: E731
     roll = q0[4]
     lift, elbow = STANCE
 
@@ -57,11 +65,14 @@ def plan(q0, preset="around"):
         for p in (-30.0, 0.0, 30.0):
             steps.append(("near", at(p, WRIST["near"]), True))
         steps.append(("transit", at(q0[0], WRIST["near"]), False))
-    elif preset == "around":
+    elif preset in ("around", "chase"):
         steps.append(("transit", at(PANS_DENSE[0], WRIST["near"]), False))
         steps += [("near", at(p, WRIST["near"]), True) for p in PANS_DENSE]
         steps += [("mid", at(p, WRIST["mid"]), True) for p in reversed(PANS_DENSE)]
-        steps += [("far", at(p, WRIST["far"]), True) for p in PANS_DENSE]
+        steps += [("far", at(p, WRIST["far"]), True) for p in outer(PANS_DENSE)]
+        if preset == "chase" and outer(PANS_HIGH):   # far 줄이 끝난 자리에서 팔을 세워 높은 줄을 되짚어 온다
+            steps += [("high", [p, STANCE_HIGH[0], STANCE_HIGH[1], WRIST["high"], roll], True) for p in outer(PANS_HIGH)]
+            steps.append(("transit", at(outer(PANS_HIGH)[-1], WRIST["far"]), False))
         steps.append(("transit", at(q0[0], WRIST["near"]), False))
     else:  # sparse
         steps.append(("transit", at(PANS[0], WRIST["near"]), False))
@@ -191,6 +202,8 @@ class Scanner:
         frame = None
         for _ in range(3):
             frame = self.grab()
+            if frame is None:
+                break
         spot = find_laser(frame, line=self.laser_line) if frame is not None else None
         if spot is None:
             return NEAR_R_PX, None
@@ -223,6 +236,9 @@ class Scanner:
             raise Abort("부하가 커서 멈췄다(무언가에 닿았을 수 있다): %s" % [round(v) for v in loads])
         if look and self.laser_state() != "off":
             frame = self.grab()
+            if frame is None:  # 새 영상이 없으면 앞을 못 본다: 보지 않고 움직이지 않는다
+                self.bus.hold()
+                raise Abort("카메라 영상이 멈췄다(레이저 근접 감시를 할 수 없다)")
             spot = find_laser(frame, line=self.laser_line) if frame is not None else None
             r = None
             if spot is not None:
@@ -265,8 +281,10 @@ class Scanner:
         frame = None
         for _ in range(4):  # 카메라 버퍼에 남은 옛 영상을 버린다
             frame = self.grab()
+            if frame is None:
+                break
         if frame is None:
-            raise Abort("카메라 영상이 없다")
+            raise Abort("카메라 영상이 없다(멈췄거나 연결이 끊겼다)")
         jpg = encode_jpeg(frame)
         ticks = self.bus.positions()
         q = self.cal.to_deg(ticks)
@@ -282,14 +300,14 @@ class Scanner:
             "jpeg": base64.b64encode(jpg).decode("ascii"),
         }, frame)
 
-    def run(self, scan_id, preset="around"):
+    def run(self, scan_id, preset="around", outer_pan=None):
         """둘러보기 한 번. (끝까지 했나, 까닭). 끝나면(그만둬도) 시작 자세로 돌아온다"""
         torque0 = self.bus.torque_state()
         self.bus.set_speed(self.speed, accel=20)
         self.bus.torque_on()
         q0 = self.q_now()
         self.cal.allow(q0)
-        steps = plan(q0, preset)
+        steps = plan(q0, preset, outer_pan)
         total = sum(1 for s in steps if s[2])
         self.scan_id, self.near_hits = scan_id, 0
         self.near_limit, r0 = self.home_near_limit()

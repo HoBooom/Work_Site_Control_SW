@@ -1,0 +1,13 @@
+{
+  "schema": "world-live",
+  "why": "카메라 자세를 모르면 칸을 고치지 않고 까닭만 낸다. 이미 찾은 바뀜은 그대로 둔다(ADR 0028)",
+  "payload": {
+    "v": 1,
+    "ts": 1796900000000,
+    "map_id": "scan-spider-1-20261209-184019-1",
+    "status": "no_pose",
+    "message": "관절 각이 없고 둘러보기 시작 자세도 아니다",
+    "table_z_mm": 460,
+    "changes": []
+  }
+}
