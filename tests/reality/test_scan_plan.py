@@ -273,6 +273,20 @@ def test_red_laser_split_on_crease_is_one_dot():
     assert abs(x - 579) < 2 and abs(y - 357) < 2
 
 
+def test_roll_near_tick_wrap_never_turns_around():
+    """손목 돌림이 눈금 경계 너머(351°로 읽힘)에 있을 때 −5.5°를 시켜도 한 바퀴 돌지 않는다(2026-12-11 줄 꼬임)"""
+    cal = S.Calib()
+    q0 = [-10.9, -114.2, 90.4, 90.4, 351.1]
+    cal.allow(q0)
+    now = cal.to_ticks(q0)[4]
+    goal = cal.to_ticks([-37.3, -50.6, -12.6, 36.9, -5.5])[4]
+    assert abs(goal - now) * 360.0 / cal.tpr < 10.0
+    assert goal == now  # 돌림은 지금 자리를 쥔다
+    cal2 = S.Calib()
+    cal2.allow([0, -50, -12, 37, 358.8])
+    assert cal2.to_ticks([0, -50, -12, 37, -5.5])[4] == cal2.to_ticks([0, -50, -12, 37, 358.8])[4]
+
+
 def test_trace_refuses_far_first_point():
     """이음선 따라가기는 첫 점까지 10°씩 바로 간다. 지금 자세에서 25° 넘게 먼 첫 점(쉬는 자세 → 위 모서리)은 움직이지 않고 거절"""
     bus = S.FakeBus(ticks=STARTS["rest"])

@@ -135,7 +135,7 @@ class Mqtt:
 
     def _on_connect(self, c, _u, _f, rc):
         log("MQTT 연결" if rc == 0 else "MQTT 연결 실패 %s" % rc)
-        for t in ("decision", "stop", "result", "scan", "look", "camera"):
+        for t in ("decision", "stop", "result", "scan", "look", "camera", "servo"):
             c.subscribe(self.base + t, qos=1)
 
     def send(self, name, body, qos=0):
@@ -371,6 +371,9 @@ class Bridge:
                         continue
                     if name == "look":
                         self.look(msg, read)
+                        continue
+                    if name == "servo":  # 서보 하나만 힘 빼기·주기(손으로 줄 풀기, 2026-12-11). 팔은 움직이지 않는다
+                        self.servo_cmd(msg)
                         continue
                     if name == "camera":  # 노출 바꾸기 + 원본 한 장(arm/snapshot). 팔은 움직이지 않는다(2026-12-11 레이저 번짐)
                         self.camera_cmd(msg, read)
@@ -677,6 +680,26 @@ class Bridge:
         got = {"auto": cap.get(cv2.CAP_PROP_AUTO_EXPOSURE), "exposure": cap.get(cv2.CAP_PROP_EXPOSURE)}
         log("카메라 노출:", v, "→", got)
         return got
+
+    def servo_cmd(self, msg):
+        """{"id": 5, "torque": false|true}. 쉬는 중(searching·waiting)에만. 힘을 줄 때는 그 자리를 목표로 먼저 적어 움직이지 않게"""
+        import sts as STS
+
+        sid, on = int(msg.get("id", 0)), bool(msg.get("torque"))
+        if self.phase not in ("searching", "waiting") or sid not in (1, 2, 3, 4, 5):
+            log("서보 명령 거절:", msg, self.phase)
+            return
+        bus = self.servo_bus()
+        if on:
+            pos = bus.read(sid, STS.PRESENT_POSITION, 2) if hasattr(STS, "PRESENT_POSITION") else None
+            if pos is not None:
+                bus.write(sid, STS.GOAL_POSITION, list(pos))
+            bus.write(sid, STS.TORQUE_ENABLE, [1])
+        else:
+            bus.write(sid, STS.TORQUE_ENABLE, [0])
+        q = SC.Calib().to_deg(bus.positions())
+        log("서보 %d 힘 %s, 지금 관절 각 %s" % (sid, "줌" if on else "뺌", [round(v, 1) for v in q]))
+        self.m.send("servo_state", {"id": sid, "torque": on, "joints_deg": [round(v, 2) for v in q]}, qos=1)
 
     def camera_cmd(self, msg, read):
         import cv2

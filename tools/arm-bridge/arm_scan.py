@@ -258,15 +258,33 @@ class Calib:
     def to_deg(self, ticks):
         return [s * (t - z) * 360.0 / self.tpr for t, z, s in zip(ticks, self.zero, self.sign)]
 
-    def allow(self, q):
-        """시작 자세가 모델 범위 밖이어도(쉬는 자세는 받침에 기대 범위를 조금 넘는다) 그 자리로는 돌아갈 수 있게 범위를 넓힌다"""
+    def allow(self, q, now=True):
+        """시작 자세가 모델 범위 밖이어도(쉬는 자세는 받침에 기대 범위를 조금 넘는다) 그 자리로는 돌아갈 수 있게 범위를 넓힌다.
+        그 자세를 '지금 각'으로 기억한다: to_ticks가 목표를 360° 차이 나는 같은 각 가운데 지금에 가까운 쪽으로 옮긴다"""
         self.range = [[min(lo, v), max(hi, v)] for v, (lo, hi) in zip(q, self.range)]
+        if now:  # 쉬는 자세처럼 '갈 수 있게만' 넓히는 것은 지금 각이 아니다
+            self.ref = [float(v) for v in q]
 
     def clamp(self, q):
         return [min(hi, max(lo, v)) for v, (lo, hi) in zip(q, self.range)]
 
     def to_ticks(self, q):
-        return [int(round(z + s * v * self.tpr / 360.0)) for v, z, s in zip(self.clamp(q), self.zero, self.sign)]
+        """관절 각 → 서보 눈금. 손목 돌림은 0점(83눈금)이 눈금 0/4095 경계 바로 옆이라, 3° 남짓 돌아가 있으면 351°로 읽힌다.
+        그대로 −5°를 시키면 서보가 경계를 못 넘어 반대로 거의 한 바퀴 돈다(2026-12-11 실물: 카메라 줄이 꼬였다).
+        그래서 ① 목표를 지금 각(allow)에 가까운 같은 각(±360°)으로 옮기고 ② 눈금을 0~tpr−1 안에 묶는다(경계 너머 목표는 경계에 선다)"""
+        q = list(q)
+        ref = getattr(self, "ref", None)
+        if ref is not None:
+            q = [v + 360.0 * round((r - v) / 360.0) for v, r in zip(q, ref)]
+            if HOLD_ROLL:  # 손목 돌림은 지금 자리를 그대로 쥔다: 우리 일(둘러보기·바라보기·따라가기)은 돌림을 바꾸지 않는다(−5.5° 그대로)
+                q[4] = ref[4]
+        t = [int(round(z + s * v * self.tpr / 360.0)) for v, z, s in zip(self.clamp(q), self.zero, self.sign)]
+        if ref is not None:
+            t0 = [int(round(z + s * v * self.tpr / 360.0)) for v, z, s in zip(ref, self.zero, self.sign)]
+            for i, (a, b) in enumerate(zip(t, t0)):
+                if abs(a - b) > self.tpr // 2:  # 반 바퀴 넘게 돌라는 목표는 어떤 관절도 내지 않는다
+                    raise Abort("관절 %d이 반 바퀴 넘게 돌아야 한다(%d → %d 눈금): 줄이 꼬일 수 있어 멈춘다" % (i + 1, b, a))
+        return t
 
 
 def joints_dict(q):
@@ -397,6 +415,9 @@ def encode_jpeg(bgr, quality=88):
         b = io.BytesIO()
         Image.fromarray(bgr[..., ::-1]).save(b, "JPEG", quality=quality)
         return b.getvalue()
+
+
+HOLD_ROLL = True  # 2026-12-11: 손목 돌림 0점이 서보 눈금 이음매 옆이라 돌림을 시키면 한 바퀴 돌 수 있다
 
 
 class Abort(Exception):
@@ -669,7 +690,7 @@ class Scanner:
         q0 = self.q_now()
         self.cal.allow(q0)
         if rest is not None and max(abs(float(a) - float(b)) for a, b in zip(q_goal, rest)) <= 2.0:
-            self.cal.allow(rest)
+            self.cal.allow(rest, now=False)
         self.near_hits = 0
         self.near_limit, r0 = self.home_near_limit()
         route = look_route(q0, q_goal)
