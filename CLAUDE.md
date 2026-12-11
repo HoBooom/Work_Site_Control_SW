@@ -5,7 +5,7 @@
 
 ## 구획과 문서
 
-전체 문서: `docs/overview.md`(개요), `docs/usage.md`(사용법), `docs/architecture.md`(아키텍처 위키). 실행·구조·상태가 바뀌면 이 셋도 맞춰 고친다.
+전체 문서: `docs/overview.md`(개요), `docs/usage.md`(사용법), `docs/architecture.md`(아키텍처 위키), `docs/team.md`(팀원 실험 안내: 기계별로 무엇이 있나·브랜치·시작점). 실행·구조·상태가 바뀌면 이것들도 맞춰 고친다. Spark·MIC에만 생긴 코드는 저장소로 옮긴다(Spark 환경·보조 스크립트 `tools/spark/`, 팀원 코드 수정 `tools/arm-bridge/teammate-patches/`).
 
 작업 전에 해당 구획의 `docs/README.md`를 먼저 읽는다. 문서는 각 구획 폴더 안의 `docs/`에 둔다. 구획을 넘는 변경은 contracts부터 고친다.
 
