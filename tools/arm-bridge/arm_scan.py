@@ -50,6 +50,9 @@ WRIST = {"near": 92.0, "mid": 76.0, "far": 60.0, "up": 25.0, "high": 92.0, "up2"
 # (reality/kinematics.Arm으로 계산. 실물 프레임 치수는 모른다: outer_pan_deg로 밑동 범위를 줄여 프레임 기둥을 피한다)
 UP_RINGS = ("up", "up2", "up3")
 PANS_UP = tuple(float(v) for v in range(-90, 91, 15))
+# 2026-12-11 실물 시험 두 번: 위 STANCE(어깨 −79°)에서는 윗 프레임이 화면에 안 들어왔다(천장·기둥 하나만). 사용자 제안대로 어깨(2번)를 들어
+# chase의 높은 자세(STANCE_HIGH, 실물에서 돈 자세)에 서서 손목으로 위를 본다: 15° 위 약 392mm · 40° 위 437mm · 65° 위 464mm
+UP_WRIST = {"up": 50.0, "up2": 25.0, "up3": 0.0}
 PANS = (-90.0, -60.0, -30.0, 0.0, 30.0, 60.0, 90.0)
 PANS_HIGH = tuple(float(v) for v in range(90, -91, -20))
 PANS_DENSE = tuple(float(v) for v in range(-90, 91, 10))
@@ -117,8 +120,10 @@ def plan(q0, preset="around", outer_pan=None):
             pans = outer((-30.0, 0.0, 30.0))
         for k, ring in enumerate(UP_RINGS):
             seq = list(reversed(pans)) if (k % 2 == 0) == (preset == "upper") else list(pans)
-            steps += [(ring, at(p, WRIST[ring]), True) for p in seq]
-        steps.append(("transit", at(q0[0], WRIST["far"]), False))   # 손목을 먼저 내려 아래를 보게 한 뒤 돌아온다
+            steps += [(ring, [p, STANCE_HIGH[0], STANCE_HIGH[1], UP_WRIST[ring], roll], True) for p in seq]
+        last_pan = steps[-1][1][0]
+        steps.append(("transit", [last_pan, STANCE_HIGH[0], STANCE_HIGH[1], WRIST["high"], roll], False))  # 선 채로 손목을 내려 아래를 본 뒤
+        steps.append(("transit", at(q0[0], WRIST["far"]), False))   # 서기 자세로 내려와 돌아온다
         steps.append(("transit", at(q0[0], WRIST["near"]), False))
     else:  # sparse
         steps.append(("transit", at(PANS[0], WRIST["near"]), False))
