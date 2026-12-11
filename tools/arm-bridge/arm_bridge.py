@@ -135,7 +135,7 @@ class Mqtt:
 
     def _on_connect(self, c, _u, _f, rc):
         log("MQTT 연결" if rc == 0 else "MQTT 연결 실패 %s" % rc)
-        for t in ("decision", "stop", "result", "scan", "look"):
+        for t in ("decision", "stop", "result", "scan", "look", "camera"):
             c.subscribe(self.base + t, qos=1)
 
     def send(self, name, body, qos=0):
@@ -372,6 +372,9 @@ class Bridge:
                     if name == "look":
                         self.look(msg, read)
                         continue
+                    if name == "camera":  # 노출 바꾸기 + 원본 한 장(arm/snapshot). 팔은 움직이지 않는다(2026-12-11 레이저 번짐)
+                        self.camera_cmd(msg, read)
+                        continue
                     if name == "decision" and msg.get("trace"):  # 지도로 낸 이음선 경로(ADR 0030): follow5 대신 우리 서보 드라이버로
                         self.weld(msg, read)
                         continue
@@ -593,7 +596,7 @@ class Bridge:
         expect = tr.get("laser_px")  # 점마다 레이저 점이 보여야 할 자리(프레임 따라가기, 2026-12-11). 있으면 빨간 점·레이저 선으로 찾는다
         max_miss = int(tr.get("max_laser_miss", 0) or 0)  # 이만큼 연달아 레이저 점이 없으면 그만둔다(천장으로 나감). 0이면 보지 않는다
         miss = {"n": 0}
-        beam_line = SC.load_laser_line()
+        beam_line = tr.get("beam_px") or SC.load_laser_line()  # 꺾은선(이번 보정한 줄기)이 있으면 그것
 
         def record(k, n, q_target, q_read):
             frame = None
@@ -622,7 +625,13 @@ class Bridge:
                     self.m.frame(jpg.tobytes())
 
         ok, why = False, None
+        exposure = tr.get("exposure")  # 따라가는 동안만 노출을 낮춘다: 레이저 점이 하얗게 타서 번지지 않고 천장 조명은 어두워진다
         try:
+            if exposure not in (None, "auto"):
+                self.set_exposure(exposure)
+                t_e = time.time()
+                while time.time() - t_e < 0.8:
+                    read()
             bus = self.servo_bus()
             sc = SC.Scanner(bus, SC.Calib(), read, lambda *_: None, status, stop_requested, log=log, beat=lambda: self.status(),
                             laser_state=lambda: self.laser.state)
@@ -636,6 +645,8 @@ class Bridge:
             self.release_servo("이음선 따라가기 중 오류")
         finally:
             rows.close()
+            if exposure not in (None, "auto"):
+                self.set_exposure("auto")
         log("이음선 따라가기:", msg.get("plan_id"), "끝" if ok else why, "기록", rec_dir)
         if ok:
             self.set_phase("done", None, progress=1.0)
@@ -647,7 +658,48 @@ class Bridge:
         time.sleep(1.0)
         self.set_phase("searching", "%s 이음선 따라가기 %s · 바라보기 자세" % (label, "끝" if ok else "그만둠"))
 
+    def set_exposure(self, v):
+        """v = 'auto' 또는 노출 시간(UVC exposure_time_absolute, 100µs 단위). 바꾼 뒤 장치가 알려 주는 값"""
+        import cv2
+
+        cap = getattr(self, "cam_cap", None)
+        if cap is None:
+            return None
+        if v in (None, "auto"):
+            # 자동으로 돌리기: OpenCV·장치마다 값이 달라(V4L2 3, 옛 방식 0.75, 이 카메라는 처음 읽으면 0) 읽어 보며 차례로
+            for av in (3, 0.75, 0):
+                cap.set(cv2.CAP_PROP_AUTO_EXPOSURE, av)
+                if cap.get(cv2.CAP_PROP_AUTO_EXPOSURE) != 1.0:
+                    break
+        else:
+            cap.set(cv2.CAP_PROP_AUTO_EXPOSURE, 1)  # 수동
+            cap.set(cv2.CAP_PROP_EXPOSURE, float(v))
+        got = {"auto": cap.get(cv2.CAP_PROP_AUTO_EXPOSURE), "exposure": cap.get(cv2.CAP_PROP_EXPOSURE)}
+        log("카메라 노출:", v, "→", got)
+        return got
+
+    def camera_cmd(self, msg, read):
+        import cv2
+
+        got = self.set_exposure(msg.get("exposure", "auto"))
+        t0 = time.time()
+        frame = None
+        while time.time() - t0 < float(msg.get("settle_s", 0.8)):  # 노출이 바뀐 영상이 올 때까지 버린다
+            f = read()
+            frame = f if f is not None else frame
+        if frame is None:
+            return
+        d = os.path.join(self.log_dir, "camera-snaps")
+        os.makedirs(d, exist_ok=True)
+        name = "%s-%s" % (time.strftime("%Y%m%d-%H%M%S"), str(msg.get("snap_id") or "snap")[:40])
+        cv2.imwrite(os.path.join(d, name + ".jpg"), frame, [cv2.IMWRITE_JPEG_QUALITY, 95])
+        json.dump({"cmd": msg, "got": got, "joints_deg": self.model_q}, open(os.path.join(d, name + ".json"), "w"), ensure_ascii=False)
+        ok, jpg = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 92])
+        if ok:
+            self.m.c.publish(self.m.base + "snapshot", jpg.tobytes(), qos=1)
+
     def open_camera(self):
+        self.cam_cap = None
         if self.a.video:
             import cv2
 
@@ -669,7 +721,10 @@ class Bridge:
         except Exception as e:  # noqa: BLE001
             log("카메라:", e)
             return None
+        self.cam_cap = cam.cap
+
         def close():
+            self.cam_cap = None
             cam.running = False  # 읽기 스레드가 멈춘 뒤에 장치를 놓는다(읽는 중에 놓으면 OpenCV가 죽을 수 있다)
             time.sleep(0.15)
             cam.cap.release()

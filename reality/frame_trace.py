@@ -107,6 +107,13 @@ def corner_path(rig, look: dict, S: dict, step_mm: float = 2.0, move_step_mm: fl
             "standoff_mm": [round(min(alongs), 1), round(max(alongs), 1)], "ok": worst <= MAX_PERP_MM and inside}
 
 
+def beam_px(rig, depths=(40, 50, 60, 70, 85, 100, 120, 140, 160, 180, 200, 230, 260, 300, 350, 420, 500)):
+    """레이저 줄기가 영상에 비치는 꺾은선(원본 px, 렌즈 휨 포함). 점은 거리만 바뀌면 이 위로만 움직인다. 브리지가 점을 고를 때 쓴다"""
+    x0, b = np.asarray(BEAM["x_inf"], float), np.asarray(BEAM["b_mm"], float)
+    P = np.array([[*(x0 + b / z), 1.0] for z in depths]) * np.array(depths, float)[:, None]
+    return [[round(float(u), 1), round(float(v), 1)] for u, v in rig.project(P)]
+
+
 def node_px(rig, q: dict, P) -> np.ndarray:
     T = rig.pose(q)
     return rig.project((T[:3, :3].T @ (np.asarray(P, float) - T[:3, 3]))[None])[0]
@@ -159,7 +166,7 @@ def main():
                           "laser_in_image": inside, "ok": ok})
             print("%s %s 점 %d 줄기 비킴 최대 %.2fmm 거리 %.0f~%.0fmm 한 걸음 %.2f° 영상 안 %s → %s" % (
                 corner, s["id"], n, worst, min(alongs), max(alongs), jump, inside, "OK" if ok else "안 됨"))
-        out[corner] = {"look_deg": [round(look[j], 2) for j in JOINTS], "lines": lines,
+        out[corner] = {"look_deg": [round(look[j], 2) for j in JOINTS], "lines": lines, "beam_px": beam_px(rig),
                        "path": corner_path(rig, look, S, a.step_mm), "align": align_data(rig, look, S["node_mm"], corner)}
         cp = out[corner]["path"]
         print("%s 이어 가는 경로: 점 %d(용접 %d·옮김 %d), 줄기 비킴 최대 %.2fmm, 한 걸음 최대 %.2f°, 영상 안 %s, 순서 %s" % (

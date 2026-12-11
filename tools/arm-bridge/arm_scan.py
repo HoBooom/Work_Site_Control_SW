@@ -329,11 +329,26 @@ def find_laser(bgr, min_halo=4, line=None):
     return best
 
 
-def find_laser_red(bgr, line, expect=None, tol_px=25.0, radius_px=90.0, min_area=4):
+def line_dist(line, c):
+    """레이저 선까지 px. line = (p0, 법선) 또는 영상 위 꺾은선 [[x, y], …](깊이마다 비친 레이저 줄기, 렌즈 휨 포함)"""
+    import numpy as np
+
+    c = np.asarray(c, float)
+    if isinstance(line, list) and len(line) > 2 and all(np.ndim(p) == 1 and len(p) == 2 for p in line):
+        P = np.asarray(line, float)
+        a, d = P[:-1], P[1:] - P[:-1]
+        t = np.clip(((c - a) * d).sum(1) / np.maximum((d * d).sum(1), 1e-9), 0, 1)
+        return float(np.linalg.norm(a + t[:, None] * d - c, axis=1).min())
+    return abs(float((c - np.asarray(line[0], float)) @ np.asarray(line[1], float)))
+
+
+def find_laser_red(bgr, line, expect=None, tol_px=25.0, radius_px=90.0, min_area=4, merge_px=22.0):
     """빨간 레이저 점 (x, y) 또는 None. 위를 보는 프레임 따라가기용(2026-12-11):
     거리가 멀거나 어두운 면에서는 점 가운데가 하얗게 포화되지 않아 find_laser가 놓치고 천장 조명을 잡는다.
     빨간 덩어리(r − max(g, b) > 60, r > 140) 가운데 ① 레이저 선(laser_line.json, 점은 거리만 바뀌면 이 선 위로만 움직인다)에서
-    tol_px 안이고 ② expect(그 점을 겨눈 자리, 원본 영상 px)에서 radius_px 안인 것. 번져서 점이 여럿이면 expect에 가장 가까운 것"""
+    tol_px 안이고 ② expect(그 점을 겨눈 자리, 원본 영상 px)에서 radius_px 안인 것. 여럿이면 expect에 가장 가까운 것을 잡고,
+    ③ 그 둘레 merge_px 안의 선 위 덩어리를 넓이로 무게 평균해 한 점으로 낸다: 이음새 꺾인 곳에 걸친 점(지름 2~3mm)은 두 면으로 갈라져
+    둘로 보이는데, 진짜 겨눈 자리는 그 사이(꺾인 곳)다(2026-12-11 실물 217장, 깨끗한 한 점은 0장)"""
     import numpy as np
 
     x = bgr.astype(np.int16)
@@ -344,23 +359,28 @@ def find_laser_red(bgr, line, expect=None, tol_px=25.0, radius_px=90.0, min_area
     try:
         import cv2
 
+        # 가운데는 노출을 낮춰도 하얗게 탄다(2026-12-11 노출 0.8ms까지): 빨간 테두리에 닿은 흰 화소는 점의 몸통
+        white = x.min(axis=2) > 200
+        red = red | (white & (cv2.dilate(red.astype(np.uint8), np.ones((9, 9), np.uint8)) > 0))
         n, _lab, st, cen = cv2.connectedComponentsWithStats(red.astype(np.uint8), 8)
         blobs = [(cen[i], int(st[i, 4])) for i in range(1, n) if st[i, 4] >= min_area]
     except ImportError:  # 검사 환경: 4이웃 칠하기 없이 화소를 덩어리 하나로
         ys, xs = np.nonzero(red)
         blobs = [(np.array([xs.mean(), ys.mean()]), len(xs))]
-    p0, nrm = np.asarray(line[0], float), np.asarray(line[1], float)
+    on = [(np.asarray(c, float), a) for c, a in blobs if line_dist(line, c) <= tol_px]
     best, best_d = None, None
-    for c, area in blobs:
-        c = np.asarray(c, float)
-        if abs(float((c - p0) @ nrm)) > tol_px:
-            continue
+    for c, area in on:
         d = float(np.linalg.norm(c - np.asarray(expect, float))) if expect is not None else -area
         if expect is not None and d > radius_px:
             continue
         if best_d is None or d < best_d:
             best, best_d = c, d
-    return None if best is None else (float(best[0]), float(best[1]))
+    if best is None:
+        return None
+    near = [(c, a) for c, a in on if np.linalg.norm(c - best) <= merge_px]
+    w = np.array([a for _, a in near], float)
+    m = (np.array([c for c, _ in near]) * w[:, None]).sum(0) / w.sum()
+    return (float(m[0]), float(m[1]))
 
 
 def encode_jpeg(bgr, quality=88):

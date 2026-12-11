@@ -263,6 +263,16 @@ def test_red_laser_on_beam_line_nearest_expected():
     assert S.find_laser_red(im2, line) is None
 
 
+def test_red_laser_split_on_crease_is_one_dot():
+    """이음새에 걸쳐 두 면으로 갈라진 점: 두 반쪽의 가운데(꺾인 곳)를 낸다"""
+    line = S.load_laser_line()
+    im = np.full((600, 960, 3), 90, np.uint8)
+    _red(im, 571, 359, 4)
+    _red(im, 587, 355, 4)
+    x, y = S.find_laser_red(im, line, expect=(575, 358))
+    assert abs(x - 579) < 2 and abs(y - 357) < 2
+
+
 def test_trace_refuses_far_first_point():
     """이음선 따라가기는 첫 점까지 10°씩 바로 간다. 지금 자세에서 25° 넘게 먼 첫 점(쉬는 자세 → 위 모서리)은 움직이지 않고 거절"""
     bus = S.FakeBus(ticks=STARTS["rest"])
