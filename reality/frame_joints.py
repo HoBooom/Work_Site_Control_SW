@@ -159,6 +159,64 @@ def find_joints(rig: recon.Rig, frames: list[dict], dets: list[dict], tol_mm: fl
     return joints
 
 
+def group_corners(joints: list[dict], link_mm: float = 80.0) -> list[dict]:
+    """이음부(브래킷 하나하나)를 프레임 모서리로 묶는다: link_mm 안으로 이어지는 것끼리 한 모서리.
+    모서리 자리 = 본 시점 수로 무게를 준 평균. 실물(2026-12-11 frame): 브래킷 11개 → 오른쪽·왼쪽 위 모서리 둘(+ 외톨이)"""
+    n = len(joints)
+    P = [np.array(j["xyz_mm"], float) for j in joints]
+    group = list(range(n))
+
+    def root(i):
+        while group[i] != i:
+            group[i] = group[group[i]]
+            i = group[i]
+        return i
+    for i in range(n):
+        for k in range(i + 1, n):
+            if np.linalg.norm(P[i] - P[k]) <= link_mm:
+                group[root(i)] = root(k)
+    out: dict[int, list[int]] = {}
+    for i in range(n):
+        out.setdefault(root(i), []).append(i)
+    corners = []
+    for members in sorted(out.values(), key=lambda m: -sum(joints[i]["n_views"] for i in m)):
+        w = np.array([joints[i]["n_views"] for i in members], float)
+        xyz = (np.array([P[i] for i in members]) * w[:, None]).sum(0) / w.sum()
+        corners.append({"id": "C%d" % (len(corners) + 1), "xyz_mm": [round(float(v), 1) for v in xyz],
+                        "joints": [joints[i]["id"] for i in members], "n_views": int(w.sum()),
+                        "spread_mm": round(float(max(np.linalg.norm(P[i] - xyz) for i in members)), 1)})
+    return corners
+
+
+def corner_look(rig: recon.Rig, xyz_mm, frames: list[dict], step: float = 0.5) -> dict | None:
+    """모서리를 손목 카메라 가운데에 두는 자세. 둘러보기가 실제로 다닌 자세 안에서만 고른다:
+    위팔·아래팔·손목 돌림은 위를 본 시점들 그대로, 밑동·손목 굽힘은 그 시점들이 다닌 범위 안(그래서 프레임에 처음 다가가는 자세가 아니다)"""
+    up = [f["joints_deg"] for f in frames]
+    if not up:
+        return None
+    names = list(up[0])
+    fixed = {n: float(np.median([q[n] for q in up])) for n in ("shoulder_lift", "elbow_flex", "wrist_roll")}
+    pans = [q["shoulder_pan"] for q in up]
+    wrs = [q["wrist_flex"] for q in up]
+    P = np.asarray(xyz_mm, float)
+    c = np.array(rig.size, float) / 2.0
+    best = None
+    for pan in np.arange(min(pans), max(pans) + 1e-6, step):
+        for wr in np.arange(min(wrs), max(wrs) + 1e-6, step):
+            q = dict(fixed, shoulder_pan=float(pan), wrist_flex=float(wr))
+            T = rig.pose(q)
+            Pc = T[:3, :3].T @ (P - T[:3, 3])
+            if Pc[2] <= 1.0:
+                continue
+            err = float(np.linalg.norm(rig.project(Pc[None])[0] - c))
+            if best is None or err < best[0]:
+                best = (err, q, float(np.linalg.norm(P - T[:3, 3])))
+    if best is None:
+        return None
+    err, q, dist = best
+    return {"joints_deg": {n: round(q[n], 2) for n in names}, "center_err_px": round(err, 1), "distance_mm": round(dist, 1)}
+
+
 def overlay(rig: recon.Rig, frames: list[dict], dets: list[dict], joints: list[dict], path: Path, cols: int = 4) -> None:
     from PIL import Image, ImageDraw
     tiles = []

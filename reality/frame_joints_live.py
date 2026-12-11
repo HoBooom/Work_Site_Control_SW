@@ -79,8 +79,13 @@ class Live:
         joints = FJ.find_joints(self.rig, self.frames, self.dets, tol_mm=self.a.tol_mm, radius_mm=self.a.radius_mm,
                                 min_views=self.a.min_views)
         order = weld_order(joints)
+        corners = FJ.group_corners(joints, self.a.corner_mm)
+        corners = [c for c in corners if c["n_views"] >= self.a.corner_min_views]
+        for c in corners:
+            c["look"] = FJ.corner_look(self.rig, c["xyz_mm"], self.frames)
+        corner_order = weld_order(corners)
         body = {"map_id": sid, "status": "ok" if joints else "no_joints", "frames": len(self.frames), "detections": len(self.dets),
-                "joints": joints, "order": order,
+                "joints": joints, "order": order, "corners": corners, "corner_order": corner_order,
                 "seconds": {"solve": round(time.time() - t0, 2), "since_first_view": round(time.time() - self.t_first, 1)}}
         if self.a.save_dir and sid:
             out = ROOT / self.a.save_dir / sid
@@ -92,6 +97,9 @@ class Live:
                                                          body["seconds"]["since_first_view"]))
         for j in joints:
             log("   %s %s mm 시점 %d 어긋남 %.1fmm" % (j["id"], j["xyz_mm"], j["n_views"], j["ray_resid_mm"]))
+        for c in corners:
+            log("   모서리 %s %s mm 이음부 %s 시점 %d 퍼짐 %.0fmm 바라보기 %s" % (c["id"], c["xyz_mm"], ",".join(c["joints"]), c["n_views"],
+                                                                 c["spread_mm"], c["look"]))
         self.reset(None)
         return body
 
@@ -109,6 +117,8 @@ def main() -> None:
     ap.add_argument("--radius-mm", type=float, default=35.0)
     ap.add_argument("--min-views", type=int, default=3)
     ap.add_argument("--rings", default="up,up2,up3")
+    ap.add_argument("--corner-mm", type=float, default=80.0, help="이음부를 한 모서리로 묶는 거리")
+    ap.add_argument("--corner-min-views", type=int, default=8, help="모서리로 내려면 본 시점 수 합")
     ap.add_argument("--save-dir", default="data/scans")
     a = ap.parse_args()
     live = Live(a)
@@ -130,7 +140,14 @@ def main() -> None:
             view = json.loads(inbox.pop(0))
         except ValueError:
             continue
-        if view.get("ring") == "look":
+        if view.get("ring") == "look":  # 모서리 바라보기 자세에서 찍은 가까운 영상: <둘러보기>/corners/<scan_id>.jpg·json
+            sid = str(view.get("scan_id") or "")
+            if a.save_dir and "-C" in sid:
+                out = ROOT / a.save_dir / sid.rsplit("-C", 1)[0] / "corners"
+                out.mkdir(parents=True, exist_ok=True)
+                (out / (sid.rsplit("-", 1)[1] + ".jpg")).write_bytes(base64.b64decode(view["jpeg"]))
+                (out / (sid.rsplit("-", 1)[1] + ".json")).write_text(json.dumps({k: v for k, v in view.items() if k != "jpeg"}, ensure_ascii=False))
+                log("모서리 가까운 영상:", out / (sid.rsplit("-", 1)[1] + ".jpg"), view.get("joints_deg"))
             continue
         try:
             body = live.add(view)
