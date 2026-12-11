@@ -60,6 +60,53 @@ def solve(rig, base: dict, p: np.ndarray, x0):
     return r.x, q, e, along, px
 
 
+def corner_path(rig, look: dict, S: dict, step_mm: float = 2.0, move_step_mm: float = 3.0) -> dict:
+    """모서리 하나를 한 번에 이어 가는 레이저 경로. 선마다 사람이 그은 방향(start: node·end)으로 용접하고,
+    다음 선의 시작점이 지금 자리와 다르면 레이저를 프레임 위에 둔 채 앞 선을 따라 마디로 돌아가서 간다(바라보기 자세로 물러나지 않는다:
+    2026-12-11 실물에서 선마다 물러났다 다시 오느라 밑동이 6° 흔들려 레이저가 천장으로 나갔다).
+    돌려주는 값: joints_path, kinds(weld·move), seam(점마다 선 id), t_mm(그 선 위 마디에서 거리), order"""
+    node = np.array(S["node_mm"], float)
+    pts, kinds, sids, ts, order = [], [], [], [], []
+
+    def run(sid, A, B, kind, step):
+        L = float(np.linalg.norm(B - A))
+        n = max(2, int(math.ceil(L / step)) + 1)
+        for i, t in enumerate(np.linspace(0, 1, n)):
+            if pts and i == 0 and np.linalg.norm(pts[-1] - A) < 0.5:
+                continue  # 앞 구간 끝과 같은 점
+            pts.append(A + t * (B - A))
+            kinds.append(kind)
+            sids.append(sid)
+            ts.append(None)
+    cur = None
+    prev_far = None
+    for s in S["seams"]:
+        far = np.array(s["p1_mm"], float)
+        start, end = (node, far) if s.get("start", "node") == "node" else (far, node)
+        if cur is not None and np.linalg.norm(cur - start) > 0.5:
+            if np.linalg.norm(cur - node) > 0.5:  # 앞 선 바깥 끝 → 마디(앞 선을 따라)
+                run(prev_sid, cur, node, "move", move_step_mm)
+            if np.linalg.norm(start - node) > 0.5:  # 마디 → 이 선 바깥 끝(이 선을 따라)
+                run(s["id"], node, start, "move", move_step_mm)
+        run(s["id"], start, end, "weld", step_mm)
+        order.append("%s(%s→%s)" % (s["id"], "마디" if start is node else "끝", "마디" if end is node else "끝"))
+        cur, prev_sid = end, s["id"]
+    x = np.array([look["shoulder_pan"], look["wrist_flex"]])
+    path, worst, pxs, alongs = [], 0.0, [], []
+    for p in pts:
+        x, q, e, along, px = solve(rig, look, p, x)
+        path.append([round(q[j], 2) for j in JOINTS])
+        worst = max(worst, e)
+        pxs.append(px)
+        alongs.append(along)
+    pxs = np.array(pxs)
+    inside = bool(np.all((pxs[:, 0] > 20) & (pxs[:, 0] < rig.size[0] - 20) & (pxs[:, 1] > 20) & (pxs[:, 1] < rig.size[1] - 20)))
+    jump = float(np.abs(np.diff(np.array(path), axis=0)).max())
+    return {"joints_path": path, "kinds": kinds, "seam": sids, "points_mm": [p.round(1).tolist() for p in pts], "order": order,
+            "max_perp_mm": round(worst, 2), "max_step_deg": round(jump, 2), "laser_in_image": inside,
+            "standoff_mm": [round(min(alongs), 1), round(max(alongs), 1)], "ok": worst <= MAX_PERP_MM and inside}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("folder")
@@ -91,7 +138,12 @@ def main():
                           "laser_in_image": inside, "ok": ok})
             print("%s %s 점 %d 줄기 비킴 최대 %.2fmm 거리 %.0f~%.0fmm 한 걸음 %.2f° 영상 안 %s → %s" % (
                 corner, s["id"], n, worst, min(alongs), max(alongs), jump, inside, "OK" if ok else "안 됨"))
-        out[corner] = {"look_deg": [round(look[j], 2) for j in JOINTS], "lines": lines}
+        out[corner] = {"look_deg": [round(look[j], 2) for j in JOINTS], "lines": lines,
+                       "path": corner_path(rig, look, S, a.step_mm)}
+        cp = out[corner]["path"]
+        print("%s 이어 가는 경로: 점 %d(용접 %d·옮김 %d), 줄기 비킴 최대 %.2fmm, 한 걸음 최대 %.2f°, 영상 안 %s, 순서 %s" % (
+            corner, len(cp["joints_path"]), cp["kinds"].count("weld"), cp["kinds"].count("move"), cp["max_perp_mm"], cp["max_step_deg"],
+            cp["laser_in_image"], " → ".join(cp["order"])))
     json.dump(out, open(os.path.join(a.folder, "traces.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 
 

@@ -17,6 +17,7 @@ ap.add_argument("--base", default="innoworks/ship-block/spider-up/")
 ap.add_argument("--order", default="C2,C1")
 ap.add_argument("--only", default="")
 ap.add_argument("--step-ms", type=int, default=400)
+ap.add_argument("--per-line", action="store_true", help="예전 방식: 선마다 따로(선 사이에 바라보기 자세로 물러난다)")
 ap.add_argument("--rest", default="", help="쉬는 자세 5개(쉼표). 없으면 ~/data/robot/rest_q.json")
 a = ap.parse_args()
 B = a.base
@@ -78,6 +79,24 @@ for corner in a.order.split(","):
     if not look(tr[corner]["look_deg"], "모서리 %s" % corner):
         ok_all = False
         break
+    if not a.per_line and tr[corner].get("path"):  # 모서리 하나를 한 경로로: 선 사이에 물러나지 않고 레이저가 프레임 위로 옮겨 간다
+        cp = tr[corner]["path"]
+        if not cp["ok"] or not at(tr[corner]["look_deg"]):
+            log("  %s 이어 가는 경로를 쓸 수 없다" % corner)
+            ok_all = False
+            break
+        pid = "frame-%s-all-%d" % (corner, int(time.time()) % 100000)
+        msg = {"v": 1, "ts": int(time.time() * 1000), "plan_id": pid, "task_id": "frame-trace", "approve": True,
+               "trace": {"label": "%s 모서리" % corner, "joints_path": cp["joints_path"], "return_deg": tr[corner]["look_deg"],
+                         "step_ms": a.step_ms, "dwell_ms": 1200}}
+        log("  레이저 이어 가기", corner, " → ".join(cp["order"]), "점", len(cp["joints_path"]))
+        c.publish(B + "arm/decision", json.dumps(msg), qos=1)
+        ph = wait(("searching",), timeout=120.0)
+        log("    ", ph, st.get("step"))
+        if "done" not in ph:
+            ok_all = False
+            break
+        continue
     for ln in tr[corner]["lines"]:
         if a.only and ln["id"] not in a.only.split(","):
             continue

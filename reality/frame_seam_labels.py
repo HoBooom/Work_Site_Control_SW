@@ -71,7 +71,7 @@ def ray(rig, T, px):
 def solve_node_seams(rig, Ts, labels, names, size):
     """모서리 이음선들이 한 점(마디)에서 만난다고 두고 푼다. 사진마다 선분 끝들 가운데 서로 가장 가까운 끝들의 평균 = 마디 픽셀,
     마디 = 그 빛줄기들의 최소제곱 점. 선마다: 방향 = 시점 평면 법선들에 가장 수직, 마디에서 출발, 길이 = 먼 끝 빛줄기들이 닿는 자리의 가운데 값"""
-    node_rays, per_line = [], {}
+    node_rays, per_line, from_node = [], {}, {}
     for n in names:
         segs = [(to_raw(a, size), to_raw(b, size)) for a, b in labels[n]]
         ends = np.array([e for sg in segs for e in sg])
@@ -82,6 +82,7 @@ def solve_node_seams(rig, Ts, labels, names, size):
             da = min(np.linalg.norm(np.array(a) - o) for o in others) if others else 0
             db = min(np.linalg.norm(np.array(b) - o) for o in others) if others else 0
             pick.append((a, b) if da <= db else (b, a))  # (마디 쪽, 먼 쪽)
+            from_node.setdefault(k, []).append(da <= db)  # 사람이 마디에서부터 그었나(첫 클릭 = 용접 시작점)
         node_px = np.mean([np.array(p[0]) for p in pick], axis=0)
         node_rays.append(ray(rig, Ts[n], node_px))
         for k, (near, far) in enumerate(pick):
@@ -110,7 +111,7 @@ def solve_node_seams(rig, Ts, labels, names, size):
             v = ab[1] - ab[0]
             nrm = np.array([-v[1], v[0]]) / np.linalg.norm(v)
             err += [abs(float((np.array(q) - ab[0]) @ nrm)) for q in (a, far)]
-        seams.append((node, P1, u, float(np.mean(err)), float(np.max(err)), len(obs)))
+        seams.append((node, P1, u, float(np.mean(err)), float(np.max(err)), len(obs), sum(from_node[k]) * 2 >= len(from_node[k])))
     return node, node_err, seams
 
 
@@ -125,8 +126,9 @@ def main():
         node, node_err, solved = solve_node_seams(rig, Ts, labels, names, size)
         seams = [{"id": "%s-S%d" % (corner, k + 1), "p0_mm": P0.round(1).tolist(), "p1_mm": P1.round(1).tolist(),
                   "length_mm": round(float(np.linalg.norm(P1 - P0)), 1), "views": nv,
-                  "reproj_px_mean": round(e_mean, 1), "reproj_px_max": round(e_max, 1)}
-                 for k, (P0, P1, u, e_mean, e_max, nv) in enumerate(solved)]
+                  "reproj_px_mean": round(e_mean, 1), "reproj_px_max": round(e_max, 1),
+                  "start": "node" if fn else "end"}  # 용접 시작점: 사람이 처음 찍은 쪽(p0 = 마디, p1 = 바깥 끝)
+                 for k, (P0, P1, u, e_mean, e_max, nv, fn) in enumerate(solved)]
         print(corner, "마디", node.round(1).tolist(), "빛줄기 어긋남 %.1fmm" % node_err)
         out[corner] = {"node_mm": node.round(1).tolist(), "node_ray_err_mm": round(node_err, 2), "seams": seams}
         for s in seams:
