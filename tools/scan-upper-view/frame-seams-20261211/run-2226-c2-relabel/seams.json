@@ -1,0 +1,66 @@
+{
+ "C2": {
+  "node_mm": [
+   240.6,
+   159.1,
+   478.8
+  ],
+  "node_ray_err_mm": 0.96,
+  "seams": [
+   {
+    "id": "C2-S1",
+    "p0_mm": [
+     240.6,
+     159.1,
+     478.8
+    ],
+    "p1_mm": [
+     236.7,
+     173.6,
+     492.5
+    ],
+    "length_mm": 20.2,
+    "views": 5,
+    "reproj_px_mean": 2.9,
+    "reproj_px_max": 5.2,
+    "start": "end"
+   },
+   {
+    "id": "C2-S2",
+    "p0_mm": [
+     240.6,
+     159.1,
+     478.8
+    ],
+    "p1_mm": [
+     233.2,
+     150.0,
+     449.3
+    ],
+    "length_mm": 31.8,
+    "views": 5,
+    "reproj_px_mean": 3.1,
+    "reproj_px_max": 9.3,
+    "start": "node"
+   },
+   {
+    "id": "C2-S3",
+    "p0_mm": [
+     240.6,
+     159.1,
+     478.8
+    ],
+    "p1_mm": [
+     237.1,
+     133.6,
+     472.2
+    ],
+    "length_mm": 26.6,
+    "views": 5,
+    "reproj_px_mean": 3.0,
+    "reproj_px_max": 6.0,
+    "start": "node"
+   }
+  ]
+ }
+}

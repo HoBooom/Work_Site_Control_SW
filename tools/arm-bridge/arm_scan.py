@@ -689,7 +689,7 @@ class Scanner:
         self.bus.torque_on()
         q0 = self.q_now()
         self.cal.allow(q0)
-        if rest is not None and max(abs(float(a) - float(b)) for a, b in zip(q_goal, rest)) <= 2.0:
+        if rest is not None and max(abs(float(a) - float(b)) for a, b in zip(q_goal[:4], rest[:4])) <= 2.0:  # 돌림은 351°로 읽힐 수 있어 보지 않는다
             self.cal.allow(rest, now=False)
         self.near_hits = 0
         self.near_limit, r0 = self.home_near_limit()

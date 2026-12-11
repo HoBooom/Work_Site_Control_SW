@@ -46,6 +46,14 @@ if not W or not st:
 corners = {k["id"]: k for k in W.get("corners") or []}
 order = [k for k in W.get("corner_order") or [] if not a.only or k in a.only.split(",")]
 home = st.get("joints_deg")
+if not home:  # 브리지를 막 띄우면 관절 각을 모른다: 쉬는 자세로 돌아온다
+    try:
+        import os
+        r = json.load(open(os.path.expanduser("~/data/robot/rest_q.json")))
+        r = r if isinstance(r, list) else (r.get("q") or r.get("joints_deg") or r)
+        home = dict(zip(["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll"], r)) if isinstance(r, list) else r
+    except (OSError, ValueError):
+        home = None
 print("둘러보기", W["map_id"], "모서리 차례", order, "시작 자세", home, flush=True)
 if not order or not home:
     sys.exit("갈 모서리가 없다")
@@ -53,7 +61,7 @@ if not order or not home:
 
 def near(s, goal, tol=2.5):
     q = (s or {}).get("joints_deg") or {}
-    return all(n in q and abs(q[n] - v) <= tol for n, v in goal.items())
+    return all(n in q and abs(q[n] - v) <= tol for n, v in goal.items() if n != "wrist_roll")  # 돌림은 브리지가 쥔다
 
 
 def wait_idle(after_ts, goal):
