@@ -824,7 +824,7 @@ class MoGe2:
     (2026-12-08 실물 57장: 가린 곳 오차 중간 고리 11.9 → 8.5mm, 법선 어긋남 23° → 8°)"""
     name = "moge2"
 
-    def __init__(self, repo: str = "Ruicheng/moge-2-vitl-normal"):
+    def __init__(self, repo: str = "microsoft/moge-2-vitl-normal"):  # 2026-12: Ruicheng 저장소는 가중치를 지우고 microsoft로 옮겼다(가중치 CC BY-NC-SA 4.0)
         import torch
         from moge.model.v2 import MoGeModel
         self.torch = torch
