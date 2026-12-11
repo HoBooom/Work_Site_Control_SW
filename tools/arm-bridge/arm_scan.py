@@ -67,6 +67,7 @@ NEAR_HITS = 2  # 연달아 이만큼 넘어야 멈춘다(놋쇠 반사가 한 �
 FINE_TOL_TICKS = 3     # 이음선 따라가기: 눈금 3(0.26°) 안에 들게
 FINE_PUSH_TICKS = 25   # 덜 간 만큼 목표를 더 미는 한도(2.2°)
 TRACE_SPEED = 120      # 따라가기 서보 속도(눈금/초 단위, 둘러보기 300)
+TRACE_MAX_APPROACH_DEG = 25.0  # 이음선 첫 점까지 바로 가도 되는 관절 차이(2026-12-11: 쉬는 자세에서 위 모서리 첫 점으로 바로 간 일이 있었다)
 SWEEP_DEG_S = 15.0     # 지나며 찍을 때 밑동 빠르기(deg/s). 26°/s(둘러보기 속도)면 영상이 초당 290px쯤 흘러 번진다
 SWEEP_ACC_DEG_S2 = 45.0  # 가상 팔·시간 어림에 쓰는 가속(실물은 서보가 정한다)
 SWEEP_EARLY_DEG = 0.3  # 찍을 각보다 이만큼 앞에서부터 '지났다'고 본다(가장 가까운 영상을 고르게)
@@ -664,6 +665,10 @@ class Scanner:
         q0 = self.q_now()
         self.cal.allow(q0)
         n = len(path)
+        far = max(abs(a - b) for a, b in zip(q0, path[0]))
+        if far > TRACE_MAX_APPROACH_DEG:  # 첫 점까지는 바로(10°씩) 간다: 바라보기 자세(둘러보기 길)로 먼저 와 있어야 한다
+            self.log("이음선 따라가기 거절(%s): 첫 점이 지금 자세에서 %.0f° 떨어져 있다(%.0f° 안이어야)" % (label, far, TRACE_MAX_APPROACH_DEG))
+            return False, "첫 점이 지금 자세에서 %.0f° 떨어져 있다: 먼저 바라보기 자세로" % far
         self.log("이음선 따라가기(%s): %s → 첫 점 %s, 점 %d, 점마다 %.2f초" % (label, [round(v, 1) for v in q0], [round(v, 1) for v in path[0]], n, step_s))
         why = None
         try:

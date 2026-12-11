@@ -1,0 +1,99 @@
+"""프레임 모서리 용접선 → 레이저 따라가기 관절 경로(2026-12-11, 브랜치 scan-upper-view).
+
+용접선(frame_seam_labels.py의 seams.json: 모서리마다 마디 + 선 셋)의 점마다 레이저 줄기가 그 점을 지나는 관절 각을 푼다.
+움직이는 관절은 밑동·손목 굽힘 둘뿐이고 위팔·아래팔·손목 돌림은 모서리 바라보기 자세 그대로다. 밑동·손목은 둘러보기가 다닌 범위 안.
+그래서 팔이 프레임에 둘러보기 때보다 다가가지 않는다(거리는 줄기를 따라 저절로 정해진다, 약 18~20cm).
+레이저 줄기 = 둘러보기 작업대 점들로 맞춘 것(weld_path.beam_from_views, 실물 30.2mm·0.48px).
+
+  python reality/frame_trace.py <corners 폴더> [--step-mm 2]  → <corners>/traces.json (모서리별 look 자세와 선별 joints_path)
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import sys
+from pathlib import Path
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+import recon  # noqa: E402
+import weld_path as WP  # noqa: E402
+
+JOINTS = ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll")
+BEAM = {"x_inf": np.array([-0.02167, 0.0575]), "b_mm": np.array([29.71161, 5.67955])}  # 2026-12-11 17:22 둘러보기(24점, 0.48px)
+PAN = (-90.0, 90.0)
+WRIST = (25.5, 50.7)  # frame 둘러보기가 다닌 손목 굽힘
+MAX_PERP_MM = 0.5
+
+
+def beam_at(rig, q: dict):
+    return WP.beam_world(rig, np.eye(4), BEAM, q)
+
+
+def perp(rig, q, p):
+    o, d = beam_at(rig, q)
+    w = p - o
+    a = float(w @ d)
+    return float(np.linalg.norm(w - a * d)), a
+
+
+def solve(rig, base: dict, p: np.ndarray, x0):
+    from scipy.optimize import least_squares
+
+    def res(x):
+        q = dict(base, shoulder_pan=float(x[0]), wrist_flex=float(x[1]))
+        o, d = beam_at(rig, q)
+        w = p - o
+        return (w - (w @ d) * d) / 0.2
+
+    r = least_squares(res, x0, bounds=([PAN[0], WRIST[0]], [PAN[1], WRIST[1]]), x_scale=2.0, max_nfev=200)
+    q = dict(base, shoulder_pan=float(r.x[0]), wrist_flex=float(r.x[1]))
+    e, along = perp(rig, q, p)
+    T = rig.pose(q)
+    Pc = T[:3, :3].T @ (p - T[:3, 3])
+    px = rig.project(Pc[None])[0]
+    return r.x, q, e, along, px
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("folder")
+    ap.add_argument("--step-mm", type=float, default=2.0)
+    a = ap.parse_args()
+    rig = recon.real_rig()
+    seams = json.load(open(os.path.join(a.folder, "seams.json"), encoding="utf-8"))
+    out = {}
+    for corner, S in seams.items():
+        look = json.load(open(os.path.join(a.folder, corner + ".json"), encoding="utf-8"))["joints_deg"]
+        x = np.array([look["shoulder_pan"], look["wrist_flex"]])
+        lines = []
+        for s in S["seams"]:
+            P0, P1 = np.array(s["p0_mm"]), np.array(s["p1_mm"])
+            n = max(2, int(math.ceil(np.linalg.norm(P1 - P0) / a.step_mm)) + 1)
+            path, worst, alongs, pxs = [], 0.0, [], []
+            xk = x.copy()
+            for t in np.linspace(0, 1, n):
+                xk, q, e, along, px = solve(rig, look, P0 + t * (P1 - P0), xk)
+                path.append([round(q[j], 2) for j in JOINTS])
+                worst, alongs = max(worst, e), alongs + [along]
+                pxs.append(px)
+            pxs = np.array(pxs)
+            inside = bool(np.all((pxs[:, 0] > 20) & (pxs[:, 0] < rig.size[0] - 20) & (pxs[:, 1] > 20) & (pxs[:, 1] < rig.size[1] - 20)))
+            jump = float(np.abs(np.diff(np.array(path), axis=0)).max()) if len(path) > 1 else 0.0
+            ok = worst <= MAX_PERP_MM and inside
+            lines.append({"id": s["id"], "points": n, "length_mm": s["length_mm"], "joints_path": path, "max_perp_mm": round(worst, 2),
+                          "standoff_mm": [round(min(alongs), 1), round(max(alongs), 1)], "max_step_deg": round(jump, 2),
+                          "laser_in_image": inside, "ok": ok})
+            print("%s %s 점 %d 줄기 비킴 최대 %.2fmm 거리 %.0f~%.0fmm 한 걸음 %.2f° 영상 안 %s → %s" % (
+                corner, s["id"], n, worst, min(alongs), max(alongs), jump, inside, "OK" if ok else "안 됨"))
+        out[corner] = {"look_deg": [round(look[j], 2) for j in JOINTS], "lines": lines}
+    json.dump(out, open(os.path.join(a.folder, "traces.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+
+
+if __name__ == "__main__":
+    main()

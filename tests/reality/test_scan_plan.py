@@ -243,6 +243,20 @@ def test_look_route_direct_for_small_moves_at_same_stance():
     assert len(S.look_route([-1.3, -113.6, 90.1, 90.8, -5.5], a)) == 3
 
 
+def test_trace_refuses_far_first_point():
+    """이음선 따라가기는 첫 점까지 10°씩 바로 간다. 지금 자세에서 25° 넘게 먼 첫 점(쉬는 자세 → 위 모서리)은 움직이지 않고 거절"""
+    bus = S.FakeBus(ticks=STARTS["rest"])
+    sc, _ = _scanner(bus)
+    q0 = sc.q_now()
+    far = [q0[0] - 30.0, -50.6, -12.6, 36.5, q0[4]]
+    ok, why = sc.trace([far, far], q0)
+    assert not ok and "먼저 바라보기" in why
+    assert max(abs(a - b) for a, b in zip(sc.q_now(), q0)) < 0.5
+    near = [q0[0] + 5.0, q0[1] + 3.0, q0[2], q0[3], q0[4]]
+    ok, why = sc.trace([near, [near[0] + 1.0] + near[1:]], q0)
+    assert ok, why
+
+
 def test_goto_returns_to_rest_beyond_model_range():
     """2026-12-11 실물: 모서리 바라보기 뒤 쉬는 자세로 돌아올 때 위팔이 모델 범위 끝에 잘렸다. 둘러보기 시작 자세(rest)면 끝까지 간다.
     rest가 아닌 범위 밖 목표는 여전히 잘린다"""
