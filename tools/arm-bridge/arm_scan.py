@@ -53,6 +53,9 @@ PANS_UP = tuple(float(v) for v in range(-90, 91, 15))
 # 2026-12-11 실물 시험 두 번: 위 STANCE(어깨 −79°)에서는 윗 프레임이 화면에 안 들어왔다(천장·기둥 하나만). 사용자 제안대로 어깨(2번)를 들어
 # chase의 높은 자세(STANCE_HIGH, 실물에서 돈 자세)에 서서 손목으로 위를 본다: 15° 위 약 392mm · 40° 위 437mm · 65° 위 464mm
 UP_WRIST = {"up": 50.0, "up2": 25.0, "up3": 0.0}
+# frame(2026-12-11 실물 영상): 65° 위는 천장만 보이고 카메라 머리가 윗 프레임 뒤 가로대 몇 cm 아래까지 갔다. 이음부(위 코너 브래킷)는
+# 40° 위에서 잘 보였다 → 15·30·40° 위(손목 50·35·25°)만, 밑동 −90~+90° 15°마다 = 39곳
+FRAME_WRIST = {"up": 50.0, "up2": 35.0, "up3": 25.0}
 PANS = (-90.0, -60.0, -30.0, 0.0, 30.0, 60.0, 90.0)
 PANS_HIGH = tuple(float(v) for v in range(90, -91, -20))
 PANS_DENSE = tuple(float(v) for v in range(-90, 91, 10))
@@ -107,7 +110,7 @@ def plan(q0, preset="around", outer_pan=None):
             steps += [("high", [p, STANCE_HIGH[0], STANCE_HIGH[1], WRIST["high"], roll], True) for p in outer(PANS_HIGH)]
             steps.append(("transit", at(outer(PANS_HIGH)[-1], WRIST["far"]), False))
         steps.append(("transit", at(q0[0], WRIST["near"]), False))
-    elif preset in ("upper", "upper_quick"):
+    elif preset in ("upper", "upper_quick", "frame"):
         # upper: around(아래 세 줄, 작업판·배율 기준) 다음에 위를 보는 세 줄(밑동 15°마다, 줄마다 방향을 바꾼다)
         # upper_quick: 위를 보는 세 줄만 밑동 −30°·0°·+30°(실물 프레임 근처에서 먼저 시험)
         if preset == "upper":
@@ -116,11 +119,14 @@ def plan(q0, preset="around", outer_pan=None):
             steps += [("mid", at(p, WRIST["mid"]), True) for p in reversed(PANS_DENSE)]
             steps += [("far", at(p, WRIST["far"]), True) for p in outer(PANS_DENSE)]
             pans = outer(PANS_UP)
+        elif preset == "frame":
+            pans = outer(PANS_UP)
         else:
             pans = outer((-30.0, 0.0, 30.0))
+        wr = FRAME_WRIST if preset == "frame" else UP_WRIST
         for k, ring in enumerate(UP_RINGS):
             seq = list(reversed(pans)) if (k % 2 == 0) == (preset == "upper") else list(pans)
-            steps += [(ring, [p, STANCE_HIGH[0], STANCE_HIGH[1], UP_WRIST[ring], roll], True) for p in seq]
+            steps += [(ring, [p, STANCE_HIGH[0], STANCE_HIGH[1], wr[ring], roll], True) for p in seq]
         last_pan = steps[-1][1][0]
         steps.append(("transit", [last_pan, STANCE_HIGH[0], STANCE_HIGH[1], WRIST["high"], roll], False))  # 선 채로 손목을 내려 아래를 본 뒤
         steps.append(("transit", at(q0[0], WRIST["far"]), False))   # 서기 자세로 내려와 돌아온다

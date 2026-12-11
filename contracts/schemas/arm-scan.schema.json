@@ -33,9 +33,10 @@
         "refind",
         "quick",
         "upper",
-        "upper_quick"
+        "upper_quick",
+        "frame"
       ],
-      "description": "around 기본(밑동 ±90°, 세 줄 57곳), chase = around + 높은 줄 10곳(뒤 위에서 보는 화면용, ADR 0024), refind = 가까운·가운데 줄을 20°마다 20곳(대상이 사라져 스스로 다시 둘러볼 때, ADR 0031), quick 시험용(가운데 줄 3곳), upper = around + 위를 올려다보는 세 줄(up·up2·up3, 손목 25·0·−25°, 밑동 15°마다 39곳: 팔보다 높은 프레임의 이음선), upper_quick = 위를 보는 세 줄만 밑동 −30·0·+30°(9곳, 실물 시험)"
+      "description": "around 기본(밑동 ±90°, 세 줄 57곳), chase = around + 높은 줄 10곳(뒤 위에서 보는 화면용, ADR 0024), refind = 가까운·가운데 줄을 20°마다 20곳(대상이 사라져 스스로 다시 둘러볼 때, ADR 0031), quick 시험용(가운데 줄 3곳), upper = around + 위를 올려다보는 세 줄(up·up2·up3, 손목 25·0·−25°, 밑동 15°마다 39곳: 팔보다 높은 프레임의 이음선), upper_quick = 위를 보는 세 줄만 밑동 −30·0·+30°(9곳, 실물 시험), frame = 프레임 이음부 보기: 어깨를 든 자세에서 15·30·40° 위 세 줄, 밑동 −90~+90° 15°마다(39곳)"
     },
     "message": {
       "type": "string",
