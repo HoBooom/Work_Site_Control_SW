@@ -17,6 +17,9 @@ ap.add_argument("--base", default="innoworks/ship-block/spider-up/")
 ap.add_argument("--only", default="", help="이 모서리만(쉼표)")
 ap.add_argument("--timeout-s", type=float, default=90.0)
 ap.add_argument("--dry-run", action="store_true")
+ap.add_argument("--views", type=int, default=5, help="모서리마다 찍는 각도 수(가운데 + 밑동 ±, 손목 ±)")
+ap.add_argument("--step-deg", type=float, default=7.0, help="밑동·손목을 비트는 각")
+ap.add_argument("--wrist-range", default="25.5,50.7", help="둘러보기가 다닌 손목 범위(이 밖으로는 비틀지 않는다)")
 a = ap.parse_args()
 B = a.base
 got = {}
@@ -48,14 +51,20 @@ if not order or not home:
     sys.exit("갈 모서리가 없다")
 
 
-def wait_idle(after_ts):
+def near(s, goal, tol=2.5):
+    q = (s or {}).get("joints_deg") or {}
+    return all(n in q and abs(q[n] - v) <= tol for n, v in goal.items())
+
+
+def wait_idle(after_ts, goal):
     t = time.time()
     seen_move = False
     while time.time() - t < a.timeout_s:
         s = got.get("arm/status") or {}
         if s.get("phase") == "scanning":
             seen_move = True
-        if seen_move and s.get("phase") in ("searching", "waiting"):
+        idle = s.get("phase") in ("searching", "waiting")
+        if idle and (seen_move or (time.time() - t > 1.5 and near(s, goal))):
             return True, s
         if not seen_move and time.time() - t > 8:
             return False, s
@@ -69,7 +78,7 @@ def look(scan_id, q, label):
     if a.dry_run:
         return True
     c.publish(B + "arm/look", json.dumps(msg), qos=1)
-    ok, s = wait_idle(msg["ts"])
+    ok, s = wait_idle(msg["ts"], q)
     print(time.strftime("%H:%M:%S"), "  ", "닿음" if ok else "안 닿음", s.get("step") if s else None, (s or {}).get("joints_deg"), flush=True)
     return ok and "그만" not in str((s or {}).get("step", ""))
 
@@ -79,9 +88,20 @@ for cid in order:
     if not k.get("look") or k["look"]["center_err_px"] > 60:
         print("  %s 바라보기 자세 없음, 건너뜀" % cid)
         continue
-    if not look("%s-%s" % (W["map_id"], cid), k["look"]["joints_deg"], "모서리 %s" % cid):
+    q0 = k["look"]["joints_deg"]
+    s = a.step_deg
+    wlo, whi = [float(v) for v in a.wrist_range.split(",")]
+    offs = [(0, 0), (s, 0), (-s, 0), (0, s), (0, -s)][:max(1, a.views)]
+    stopped = False
+    for n, (dp, dw) in enumerate(offs):
+        q = dict(q0, shoulder_pan=round(max(-90.0, min(90.0, q0["shoulder_pan"] + dp)), 2),
+                 wrist_flex=round(max(wlo, min(whi, q0["wrist_flex"] + dw)), 2))
+        if not look("%s-%s%s" % (W["map_id"], cid, "" if n == 0 else "-%d" % n), q, "모서리 %s 각도 %d" % (cid, n)):
+            stopped = True
+            break
+        time.sleep(0.5)
+    if stopped:
         print("멈춤: 시작 자세로 돌아간다")
         break
-    time.sleep(1.0)
 look("%s-home" % W["map_id"], home, "시작 자세")
 c.loop_stop()

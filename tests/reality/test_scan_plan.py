@@ -235,6 +235,32 @@ def test_laser_line_rejects_lamp_beyond_far_end():
         assert got is not None and abs(got[0] - x) < 3 and abs(got[1] - y) < 3
 
 
+def test_look_route_direct_for_small_moves_at_same_stance():
+    """모서리를 여러 각도로: 위팔·아래팔이 같고 밑동·손목만 조금 다르면 내려갔다 오지 않고 바로 간다. 그 밖은 서기 → 밑동 → 자세 그대로"""
+    a = [15.0, -50.4, -13.5, 36.4, -5.5]
+    assert S.look_route(a, [21.0, -50.4, -13.5, 30.4, -5.5]) == [[21.0, -50.4, -13.5, 30.4, -5.5]]
+    assert len(S.look_route(a, [-37.0, -50.4, -13.5, 36.4, -5.5])) == 3  # 밑동 52°: 예전 길
+    assert len(S.look_route([-1.3, -113.6, 90.1, 90.8, -5.5], a)) == 3
+
+
+def test_goto_returns_to_rest_beyond_model_range():
+    """2026-12-11 실물: 모서리 바라보기 뒤 쉬는 자세로 돌아올 때 위팔이 모델 범위 끝에 잘렸다. 둘러보기 시작 자세(rest)면 끝까지 간다.
+    rest가 아닌 범위 밖 목표는 여전히 잘린다"""
+    for rest_given, want_cut in ((True, False), (False, True)):
+        bus = S.FakeBus(ticks=STARTS["rest"])
+        sc, _ = _scanner(bus)
+        rest = sc.q_now()
+        lo = sc.cal.range[1][0]
+        assert rest[1] < lo  # 쉬는 자세는 범위 밖
+        up = [rest[0], -60.0, 20.0, 40.0, rest[4]]
+        sc.goto(up, "up")
+        sc.cal = S.Calib()  # 새 브리지 동작처럼 범위를 처음으로
+        ok, _why = sc.goto(rest, "home", rest=rest if rest_given else None)
+        got = sc.q_now()
+        assert ok
+        assert (abs(got[1] - rest[1]) > 3.0) == want_cut, (rest_given, got[1], rest[1])
+
+
 def test_plan_is_collision_free_in_sim():
     """시뮬 팔(같은 모델)에서 10°씩 지나는 모든 자세: 작업대·자기 몸에 닿지 않는다(쉬는 자세는 원래 받침에 닿아 있어 빼고 본다)"""
     pytest.importorskip("mujoco")

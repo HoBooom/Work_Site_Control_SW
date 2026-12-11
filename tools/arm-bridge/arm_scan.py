@@ -224,6 +224,9 @@ def look_route(q_now, q_goal):
     q_now, q_goal = [float(v) for v in q_now], [float(v) for v in q_goal]
     if max(abs(a - b) for a, b in zip(q_now, q_goal)) <= 1.0:
         return []  # 이미 그 자세
+    if (abs(q_now[1] - q_goal[1]) <= 2.0 and abs(q_now[2] - q_goal[2]) <= 2.0 and abs(q_now[0] - q_goal[0]) <= 20.0
+            and abs(q_now[3] - q_goal[3]) <= 20.0):
+        return [q_goal]  # 같은 서기 자세에서 밑동·손목만 조금: 둘러보기 줄처럼 바로 간다(모서리를 여러 각도로 볼 때)
     lift, elbow = STANCE
     stand = [q_now[0], lift, elbow, WRIST["near"], q_now[4]]
     turn = [q_goal[0], lift, elbow, WRIST["near"], q_now[4]]
@@ -602,12 +605,16 @@ class Scanner:
         return False, why
 
 
-    def goto(self, q_goal, label="look"):
-        """대상 바라보기 자세로(ADR 0029). 둘러보기와 같은 길·같은 감시(10°씩, 부하, 레이저 근접). (닿았나, 까닭). 그만두면 지나온 길로 되돌아온다"""
+    def goto(self, q_goal, label="look", rest=None):
+        """대상 바라보기 자세로(ADR 0029). 둘러보기와 같은 길·같은 감시(10°씩, 부하, 레이저 근접). (닿았나, 까닭). 그만두면 지나온 길로 되돌아온다.
+        rest = 둘러보기를 시작한 쉬는 자세(받침에 기대 모델 범위를 조금 넘는다). 목표가 그 자세와 2° 안이면 그 자리까지 범위를 넓힌다
+        (2026-12-11 실물: 넓히지 않아 위팔이 범위 끝 −100°에 잘려 쉬는 자세 −113.6°보다 13° 떠 섰다)"""
         self.bus.set_speed(self.speed, accel=20)
         self.bus.torque_on()
         q0 = self.q_now()
         self.cal.allow(q0)
+        if rest is not None and max(abs(float(a) - float(b)) for a, b in zip(q_goal, rest)) <= 2.0:
+            self.cal.allow(rest)
         self.near_hits = 0
         self.near_limit, r0 = self.home_near_limit()
         route = look_route(q0, q_goal)

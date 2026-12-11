@@ -145,9 +145,10 @@ def main() -> None:
             if a.save_dir and "-C" in sid:
                 out = ROOT / a.save_dir / sid.rsplit("-C", 1)[0] / "corners"
                 out.mkdir(parents=True, exist_ok=True)
-                (out / (sid.rsplit("-", 1)[1] + ".jpg")).write_bytes(base64.b64decode(view["jpeg"]))
-                (out / (sid.rsplit("-", 1)[1] + ".json")).write_text(json.dumps({k: v for k, v in view.items() if k != "jpeg"}, ensure_ascii=False))
-                log("모서리 가까운 영상:", out / (sid.rsplit("-", 1)[1] + ".jpg"), view.get("joints_deg"))
+                name = "C" + sid.rsplit("-C", 1)[1]  # C1 또는 C1-2(같은 모서리의 다른 각도)
+                (out / (name + ".jpg")).write_bytes(base64.b64decode(view["jpeg"]))
+                (out / (name + ".json")).write_text(json.dumps({k: v for k, v in view.items() if k != "jpeg"}, ensure_ascii=False))
+                log("모서리 가까운 영상:", out / (name + ".jpg"), view.get("joints_deg"))
             continue
         try:
             body = live.add(view)

@@ -54,7 +54,8 @@ PLAN_LOST_S = 5.0  # 보낸 경로(선)가 이만큼 안 보이면 거둔다
 STABLE_S = 1.0  # 같은 선이 이만큼 이어져야 경로를 고정한다
 FRAME_EVERY_S = 0.2
 CAMERA_STALL_S = 6.0  # 새 영상이 이만큼 안 오면 카메라가 멈춘 것으로 본다
-SERVO_HEALTH_S = 15.0  # 쉬는 동안 이만큼마다 쥐고 있는 서보 연결에 PING(답이 없으면 뒤에서 다시 잡는다)
+SERVO_HEALTH_S = 15.0
+REST_FILE = os.path.join(os.path.expanduser("~"), "data", "robot", "rest_q.json")  # 마지막 둘러보기의 시작(쉬는) 자세  # 쉬는 동안 이만큼마다 쥐고 있는 서보 연결에 PING(답이 없으면 뒤에서 다시 잡는다)
 
 
 def reload_scan():
@@ -173,6 +174,11 @@ class Bridge:
         self.so101 = os.path.expanduser("~/so101_arm")
         self.last_status = 0.0
         self.joints = None
+        try:
+            with open(REST_FILE) as f:
+                self.rest_q = [float(v) for v in json.load(f)]
+        except (OSError, ValueError):
+            self.rest_q = None
         self.model_q = None  # 우리 서보 드라이버로 세운 자세(모델 관절 이름, 보정한 각). 둘러보기·바라보기 뒤에만, follow5가 돌면 지운다
         self.snap = os.path.join("/tmp", "arm-bridge-%s.jpg" % args.cell)
         self.dark = False
@@ -489,6 +495,13 @@ class Bridge:
             bus = self.servo_bus()
             sc = SC.Scanner(bus, SC.Calib(), read, publish, status, stop_requested, log=log, beat=lambda: self.status(),
                             laser_state=lambda: self.laser.state)
+            self.rest_q = sc.q_now()  # 쉬는 자세: 바라보기 뒤 돌아올 때 범위를 이 자리까지 넓힌다(Scanner.goto rest)
+            try:  # 브리지를 다시 띄워도 남게
+                os.makedirs(os.path.dirname(REST_FILE), exist_ok=True)
+                with open(REST_FILE, "w") as f:
+                    json.dump([round(v, 2) for v in self.rest_q], f)
+            except OSError:
+                pass
             ok, why = sc.run(scan_id, preset, msg.get("outer_pan_deg"), motion=msg.get("motion") or "stop", sweep_deg_s=msg.get("sweep_deg_s"))
         except Exception as e:  # noqa: BLE001  서보 연결 실패 등
             why = "둘러보기 실패: %s" % e
@@ -532,7 +545,7 @@ class Bridge:
             bus = self.servo_bus()
             sc = SC.Scanner(bus, SC.Calib(), read, lambda *_: None, status, stop_requested, log=log, beat=lambda: self.status(),
                             laser_state=lambda: self.laser.state)
-            ok, why = sc.goto(goal, "look")
+            ok, why = sc.goto(goal, "look", rest=getattr(self, "rest_q", None))
             self.model_q = SC.joints_dict(sc.q_now())
             if ok and msg.get("scan_id"):  # 닿은 자리에서 한 장(ring look): 지도가 이것으로 이음선 경로를 낸다(ADR 0030)
                 sc.publish = lambda body, frame: self.m.send("view", body, qos=1)
