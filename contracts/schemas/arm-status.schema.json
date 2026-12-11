@@ -11,6 +11,11 @@
     "phase"
   ],
   "properties": {
+    "servo": {
+      "type": "string",
+      "enum": ["none", "connecting", "ready", "error"],
+      "description": "우리 서보 드라이버 연결(브리지 --warm-servo). ready면 누르는 즉시 움직인다. connecting은 서보 보드 리셋 중(가끔 1~2분)"
+    },
     "v": {
       "const": 1
     },

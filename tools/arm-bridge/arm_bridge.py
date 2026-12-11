@@ -26,6 +26,7 @@ paho-mqtt 1.x(젯슨 apt)와 2.x 둘 다 된다. 토픽·형식: contracts/topic
 """
 import argparse
 import glob
+import importlib
 import json
 import os
 import queue
@@ -53,6 +54,16 @@ PLAN_LOST_S = 5.0  # 보낸 경로(선)가 이만큼 안 보이면 거둔다
 STABLE_S = 1.0  # 같은 선이 이만큼 이어져야 경로를 고정한다
 FRAME_EVERY_S = 0.2
 CAMERA_STALL_S = 6.0  # 새 영상이 이만큼 안 오면 카메라가 멈춘 것으로 본다
+SERVO_HEALTH_S = 15.0  # 쉬는 동안 이만큼마다 쥐고 있는 서보 연결에 PING(답이 없으면 뒤에서 다시 잡는다)
+
+
+def reload_scan():
+    """arm_scan.py를 다시 읽는다. 고친 파일에 오류가 있으면 앞의 것을 그대로 쓴다"""
+    global SC
+    try:
+        SC = importlib.reload(SC)
+    except Exception as e:  # noqa: BLE001
+        log("arm_scan 다시 읽기 실패(앞의 것을 쓴다):", e)
 
 
 def log(*a):
@@ -156,6 +167,9 @@ class Bridge:
         self.hold_until = 0.0
         self.posed, self.pose_tried = False, False
         self._bus = None  # 우리 서보 드라이버 연결. 한 번 열면 쥐고 있는다(servo_bus)
+        self._bus_lock = threading.Lock()  # 서보 연결 열기(리셋 1~2분)는 한 번에 하나: 미리 잡기 스레드와 둘러보기가 겹치지 않게
+        self.servo_state = "none"  # none·connecting·ready·error: arm/status.servo(시연 준비 확인)
+        self._t_health = 0.0
         self.so101 = os.path.expanduser("~/so101_arm")
         self.last_status = 0.0
         self.joints = None
@@ -185,6 +199,8 @@ class Bridge:
         elif self.joints:
             body["joints_deg"] = self.joints
         body["laser"] = self.laser.state
+        if not self.a.camera_only:
+            body["servo"] = self.servo_state
         body.update(extra)
         self.m.send("status", body)
 
@@ -341,6 +357,8 @@ class Bridge:
                 if self.phase == "searching" and not self.plan:
                     self.msg = "카메라는 정상인데 영상이 어둡다(렌즈 가림·조명·팔이 접힌 자세?)" if self.dark else None
                 self.status()
+                if self.phase in ("searching", "waiting"):
+                    self.servo_health()
                 for name, msg in self.inbox():
                     if name == "scan":
                         self.scan(msg, read)
@@ -433,6 +451,8 @@ class Bridge:
     def scan(self, msg, read):
         import cv2
 
+        reload_scan()  # 둘러보기 설정(arm_scan.py)을 바꿔도 브리지를 다시 띄우지 않는다(다시 띄우면 서보 보드 리셋 1~2분)
+
         scan_id, preset = msg.get("scan_id") or "scan-%d" % now_ms(), msg.get("preset") or "around"
         if self.a.camera_only or self.phase not in ("searching", "waiting"):
             log("둘러보기 거절(%s):" % ("영상만" if self.a.camera_only else self.phase), scan_id)
@@ -483,6 +503,7 @@ class Bridge:
 
     # ── 대상 바라보기 자세(ADR 0029): 둘러보기 지도가 정한 자세로, 둘러보기와 같은 길·같은 감시로 ──
     def look(self, msg, read):
+        reload_scan()
         q = msg.get("joints_deg") or {}
         label = (msg.get("label") or "대상")[:32]
         if self.a.camera_only or self.phase not in ("searching", "waiting") or not all(n in q for n in SC.JOINTS):
@@ -662,23 +683,77 @@ class Bridge:
         쥐고 있던 연결이 답하지 않으면(보드가 빠졌다 등) 그때만 놓고 리셋해서 다시 연다"""
         if self.a.video or self.a.fake_follow5:
             return SC.FakeBus()
-        b = self._bus
-        if b is not None:
-            if all(b.ping(i) for i in b.ids):
-                return b
-            log("쥐고 있던 서보 연결이 답하지 않는다: 놓고 리셋해서 다시 연다")
+        with self._bus_lock:  # 미리 잡는 중이면(warm_servo) 끝날 때까지 기다린다
+            b = self._bus
+            if b is not None:
+                if all(b.ping(i) for i in b.ids):
+                    return b
+                log("쥐고 있던 서보 연결이 답하지 않는다: 놓고 리셋해서 다시 연다")
+                self.release_servo()
+            self.servo_state = "connecting"
+            self.status(force=True)
+            if not self.reset_board():
+                log("서보 보드 리셋 못 함: 그래도 연결해 본다")
+            try:
+                b = sts.Bus(ids=SC.Calib().ids)
+                b.open()
+            except Exception:
+                self.servo_state = "error"
+                raise
+            self._bus = b
+            self.servo_state = "ready"
+            log("서보 연결을 열었다(%s): 이제 쥐고 있는다" % b.port)
+            self.status(force=True)
+            return b
+
+    def warm_servo(self):
+        """시연 준비(2026-12-11): 서보 보드 리셋(가끔 1~2분)을 '누른 뒤'가 아니라 브리지를 띄운 직후 뒤에서 끝내 둔다.
+        카메라가 멈춰 브리지가 다시 떠도 여기서 바로 다시 잡는다. 둘러보기가 그 사이에 오면 servo_bus가 잠금에서 기다린다"""
+        if self.a.camera_only or self.a.video or self.a.fake_follow5 or not getattr(self.a, "warm_servo", False):
+            return
+
+        def go():
+            try:
+                self.servo_bus()
+            except Exception as e:  # noqa: BLE001
+                self.servo_state = "error"
+                log("서보 미리 잡기 실패:", e)
+                self.status(force=True)
+
+        threading.Thread(target=go, daemon=True).start()
+
+    def servo_health(self):
+        """쉬는 동안 SERVO_HEALTH_S마다: 쥐고 있는 연결에 PING. 답이 없으면 놓고 뒤에서 다시 잡는다(누르기 전에 미리)"""
+        if not getattr(self.a, "warm_servo", False) or self.a.camera_only or self.a.video or self.a.fake_follow5:
+            return
+        t = time.time()
+        if t - self._t_health < SERVO_HEALTH_S:
+            return
+        self._t_health = t
+        if not self._bus_lock.acquire(blocking=False):
+            return  # 지금 잡는 중
+        try:
+            b = self._bus
+            if b is None:
+                need = self.servo_state != "connecting"
+            else:
+                need = not all(b.ping(i) for i in b.ids)
+                if need:
+                    log("쉬는 동안 서보가 답하지 않는다: 뒤에서 다시 잡는다")
+                    self.release_servo()
+        except Exception as e:  # noqa: BLE001
+            log("서보 PING 오류:", e)
             self.release_servo()
-        if not self.reset_board():
-            log("서보 보드 리셋 못 함: 그래도 연결해 본다")
-        b = sts.Bus(ids=SC.Calib().ids)
-        b.open()
-        self._bus = b
-        log("서보 연결을 열었다(%s): 이제 쥐고 있는다" % b.port)
-        return b
+            need = True
+        finally:
+            self._bus_lock.release()
+        if need:
+            self.warm_servo()
 
     def release_servo(self, why=None):
         """서보 연결을 놓는다(팀원 코드가 서보 포트를 쓸 때, 연결이 의심스러울 때, 끝낼 때). 다음에 쓸 때 리셋해서 다시 연다"""
         b, self._bus = self._bus, None
+        self.servo_state = "none"
         if b is not None:
             try:
                 b.close()
@@ -798,6 +873,7 @@ class Bridge:
         time.sleep(1)
 
     def loop(self):
+        self.warm_servo()
         log("브리지 시작:", self.m.base, "(카메라: %s%s)" % (self.a.video or "팔", ", 영상만: 팔·서보는 건드리지 않는다" if self.a.camera_only else ""))
         while not STOP:
             self.search()
@@ -840,6 +916,7 @@ def main():
     ap.add_argument("--code", default="~/aiot/laser_tracker", help="팀원 laser_tracker 폴더")
     ap.add_argument("--follow5-args", default="", help='follow5.py에 더 줄 인자(예: "--arc weak")')
     ap.add_argument("--camera-only", action="store_true", help="카메라 영상만 관제에 보낸다. 서보 포트를 열지 않고, 경로 제안·follow5 실행도 하지 않는다")
+    ap.add_argument("--warm-servo", action="store_true", help="브리지를 띄우자마자 서보 보드를 리셋해 연결을 잡아 두고, 쉬는 동안 15초마다 확인한다(시연 준비)")
     ap.add_argument("--observe", action="store_true", help="대기 때 이 브리지가 팔을 관측 자세로 올린다(기본: 팔을 건드리지 않는다)")
     ap.add_argument("--watch", default="/tmp/arm_snap.jpg", help="다른 프로그램이 카메라를 쓰는 동안 이 JPEG가 새로 쓰이면 그것을 보낸다(follow5.py --snap 경로)")
     ap.add_argument("--log-dir", default=os.path.join(HERE, "..", "..", "data", "robot"), help="follow5.py 출력을 남길 폴더")

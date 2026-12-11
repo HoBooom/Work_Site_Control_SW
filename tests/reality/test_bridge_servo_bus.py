@@ -1,5 +1,7 @@
 """브리지가 서보 연결을 한 번 열고 쥐고 있는가(리셋은 처음과, 연결이 답하지 않을 때만). 실물 포트 없이 가짜 버스로 본다"""
 import sys
+import threading
+import time
 import types
 from pathlib import Path
 
@@ -34,6 +36,10 @@ def _bridge(monkeypatch):
     br = AB.Bridge.__new__(AB.Bridge)
     br.a = types.SimpleNamespace(video=None, fake_follow5=False)
     br._bus = None
+    br._bus_lock = threading.Lock()
+    br.servo_state = "none"
+    br._t_health = 0.0
+    br.status = lambda *a, **k: None
     resets = []
     br.reset_board = lambda: (resets.append(1), True)[1]
     return br, resets
@@ -69,3 +75,40 @@ def test_fake_modes_never_touch_the_port(monkeypatch):
     br, resets = _bridge(monkeypatch)
     br.a.video = "clip.mp4"
     assert isinstance(br.servo_bus(), AB.SC.FakeBus) and not resets and not _Bus.made
+
+
+def test_warm_servo_connects_in_the_background_before_any_command(monkeypatch):
+    br, resets = _bridge(monkeypatch)
+    br.a.camera_only, br.a.warm_servo = False, True
+    br.warm_servo()
+    for _ in range(100):
+        if br.servo_state == "ready":
+            break
+        time.sleep(0.01)
+    assert br.servo_state == "ready" and len(resets) == 1
+    assert br.servo_bus() is _Bus.made[0] and len(resets) == 1  # 누른 뒤에는 리셋 없이 바로
+
+
+def test_health_check_reconnects_a_dead_bus_while_idle(monkeypatch):
+    br, resets = _bridge(monkeypatch)
+    br.a.camera_only, br.a.warm_servo = False, True
+    b1 = br.servo_bus()
+    br.servo_health()                  # 살아 있다: 아무것도 안 한다
+    assert br._bus is b1 and len(resets) == 1
+    b1.alive = False
+    br._t_health = 0.0
+    br.servo_health()                  # 답이 없다: 놓고 뒤에서 다시 잡는다
+    for _ in range(100):
+        if br.servo_state == "ready" and br._bus is not b1:
+            break
+        time.sleep(0.01)
+    assert b1.closed and br._bus is not b1 and br.servo_state == "ready" and len(resets) == 2
+
+
+def test_no_warm_flag_means_no_background_reset(monkeypatch):
+    br, resets = _bridge(monkeypatch)
+    br.a.camera_only, br.a.warm_servo = False, False
+    br.warm_servo()
+    br.servo_health()
+    time.sleep(0.05)
+    assert not resets and br._bus is None
