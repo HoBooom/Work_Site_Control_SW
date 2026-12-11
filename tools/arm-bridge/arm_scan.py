@@ -43,7 +43,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 JOINTS = ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll")
 STANCE = (-79.0, 41.0)  # 위팔, 아래팔
 STANCE_HIGH = (-50.0, -15.0)  # 높은 줄: 팔을 더 세운다
-WRIST = {"near": 92.0, "mid": 76.0, "far": 60.0, "up": 25.0, "high": 92.0}
+WRIST = {"near": 92.0, "mid": 76.0, "far": 60.0, "up": 25.0, "high": 92.0, "up2": 0.0, "up3": -25.0}
+# upper(2026-12-11): 작업판 위에 알루미늄 프레임을 세웠다. 용접할 선이 팔보다 위(프레임 윗부분)에 있어서
+# 같은 자세(STANCE)에서 손목만 들어 위를 올려다보는 줄 셋을 더한다. 카메라 기울기 = 위팔+아래팔+손목(모델 각)의 반대:
+#   up  손목 25°: 13° 위, 카메라 높이 약 305mm   up2 손목 0°: 38° 위, 약 350mm   up3 손목 −25°: 63° 위, 약 380mm
+# (reality/kinematics.Arm으로 계산. 실물 프레임 치수는 모른다: outer_pan_deg로 밑동 범위를 줄여 프레임 기둥을 피한다)
+UP_RINGS = ("up", "up2", "up3")
+PANS_UP = tuple(float(v) for v in range(-90, 91, 15))
 PANS = (-90.0, -60.0, -30.0, 0.0, 30.0, 60.0, 90.0)
 PANS_HIGH = tuple(float(v) for v in range(90, -91, -20))
 PANS_DENSE = tuple(float(v) for v in range(-90, 91, 10))
@@ -97,6 +103,22 @@ def plan(q0, preset="around", outer_pan=None):
         if preset == "chase" and outer(PANS_HIGH):   # far 줄이 끝난 자리에서 팔을 세워 높은 줄을 되짚어 온다
             steps += [("high", [p, STANCE_HIGH[0], STANCE_HIGH[1], WRIST["high"], roll], True) for p in outer(PANS_HIGH)]
             steps.append(("transit", at(outer(PANS_HIGH)[-1], WRIST["far"]), False))
+        steps.append(("transit", at(q0[0], WRIST["near"]), False))
+    elif preset in ("upper", "upper_quick"):
+        # upper: around(아래 세 줄, 작업판·배율 기준) 다음에 위를 보는 세 줄(밑동 15°마다, 줄마다 방향을 바꾼다)
+        # upper_quick: 위를 보는 세 줄만 밑동 −30°·0°·+30°(실물 프레임 근처에서 먼저 시험)
+        if preset == "upper":
+            steps.append(("transit", at(PANS_DENSE[0], WRIST["near"]), False))
+            steps += [("near", at(p, WRIST["near"]), True) for p in PANS_DENSE]
+            steps += [("mid", at(p, WRIST["mid"]), True) for p in reversed(PANS_DENSE)]
+            steps += [("far", at(p, WRIST["far"]), True) for p in outer(PANS_DENSE)]
+            pans = outer(PANS_UP)
+        else:
+            pans = outer((-30.0, 0.0, 30.0))
+        for k, ring in enumerate(UP_RINGS):
+            seq = list(reversed(pans)) if (k % 2 == 0) == (preset == "upper") else list(pans)
+            steps += [(ring, at(p, WRIST[ring]), True) for p in seq]
+        steps.append(("transit", at(q0[0], WRIST["far"]), False))   # 손목을 먼저 내려 아래를 보게 한 뒤 돌아온다
         steps.append(("transit", at(q0[0], WRIST["near"]), False))
     else:  # sparse
         steps.append(("transit", at(PANS[0], WRIST["near"]), False))

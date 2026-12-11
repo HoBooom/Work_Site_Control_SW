@@ -51,10 +51,12 @@
         "mid",
         "far",
         "up",
+        "up2",
+        "up3",
         "high",
         "look"
       ],
-      "description": "어느 줄의 시점인가: home 시작 자세, near 아래·가까이, mid 그 사이, far 멀리, up 수평·위, high 팔을 세워 더 높이서(chase 둘러보기). look: 둘러보기 뒤 대상 바라보기 자세에 닿아 찍은 한 장(ADR 0030, seq 0·total 1·last true, scan_id는 그 둘러보기). 지도는 이 장을 둘러보기에 넣지 않고 이음선 경로를 낸다"
+      "description": "어느 줄의 시점인가: home 시작 자세, near 아래·가까이, mid 그 사이, far 멀리, up 수평·위(13° 위), up2·up3 더 올려다봄(38°·63° 위, preset upper), high 팔을 세워 더 높이서(chase 둘러보기). look: 둘러보기 뒤 대상 바라보기 자세에 닿아 찍은 한 장(ADR 0030, seq 0·total 1·last true, scan_id는 그 둘러보기). 지도는 이 장을 둘러보기에 넣지 않고 이음선 경로를 낸다"
     },
     "joints_deg": {
       "type": "object",

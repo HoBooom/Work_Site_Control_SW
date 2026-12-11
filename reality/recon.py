@@ -28,7 +28,8 @@ from kinematics import Arm
 
 HERE = Path(__file__).resolve().parent
 ARM_CALIB = HERE / "arm_calib.json"  # 실물에서 맞춘 값(있으면 world·live가 쓴다)
-RINGS = ("near", "mid", "far", "high")  # high: chase 둘러보기의 높은 줄(ADR 0024). 20°마다라 같은 줄 이웃은 20°, far 줄과는 10° 안에서 짝짓는다
+RINGS = ("near", "mid", "far", "high", "up", "up2", "up3")  # up·up2·up3: upper 둘러보기의 위를 보는 줄(2026-12-11). 이웃은 RING_NEXT로 정한다.
+# high: chase 둘러보기의 높은 줄(ADR 0024). 20°마다라 같은 줄 이웃은 20°, far 줄과는 10° 안에서 짝짓는다
 PARAMS = ("lift_deg", "elbow_deg", "rx_deg", "ry_deg", "rz_deg", "tx_mm", "ty_mm", "tz_mm", "log_f", "k1")
 SIGMA = np.array([6.0, 6.0, 10.0, 10.0, 10.0, 25.0, 25.0, 25.0, 0.35, 0.15])  # 약한 사전값(관측이 못 정하는 방향만 잡는다)
 TABLE_SIGMA_MM = 1.5  # 작업대 점의 높이 오차 1.5mm를 대응점 1px 오차와 같은 무게로 본다
@@ -104,6 +105,9 @@ class Rig:
         return cls(arm=arm or Arm(), roll_deg=float(d.get("roll_deg", 0.0)), f0=float(d.get("f0_px", 640.0)),
                    size=tuple(d.get("frame_size", (960, 600))), p=np.array([d["params"][k] for k in PARAMS], float))
 
+# 이웃 줄(카메라 기울기가 가까운 줄끼리 짝짓는다). high는 far 옆, up은 far(20° 아래 ↔ 13° 위) 옆이다
+RING_NEXT = {frozenset(p) for p in (("near", "mid"), ("mid", "far"), ("far", "high"), ("far", "up"), ("up", "up2"), ("up2", "up3"))}
+
 
 # ── 시점·쌍 ──
 def load_frames(scan: Path, decode: bool = True) -> list[dict]:
@@ -129,7 +133,7 @@ def pair_list(frames: list[dict], max_pan: float = 20.0) -> list[tuple[int, int]
         for j in range(i + 1, len(frames)):
             b = frames[j]
             dp = abs(a["joints_deg"]["shoulder_pan"] - b["joints_deg"]["shoulder_pan"])
-            dr = abs(RINGS.index(a["ring"]) - RINGS.index(b["ring"]))
+            dr = 0 if a["ring"] == b["ring"] else (1 if frozenset((a["ring"], b["ring"])) in RING_NEXT else 2)
             # 여유 4°: 지나며 찍은 시점(ADR 0032)은 밑동 각이 10° 눈금에서 벗어난다(고른 영상 0.5° + 시각 차이를 풀기 전 1~2°,
             # 줄마다 도는 방향이 반대라 줄 사이는 그 두 배). 서서 찍은 시점은 눈금 그대로라 달라지지 않는다
             if (dr == 0 and 1.0 < dp <= max_pan + 4.0) or (dr == 1 and dp <= 14.0):
