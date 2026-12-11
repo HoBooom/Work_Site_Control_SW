@@ -279,6 +279,8 @@ def load_laser_line(path=os.path.join(HERE, "laser_line.json")):
     import numpy as np
     p0, p1 = np.array(d["p0"], float), np.array(d["p1"], float)
     u = (p1 - p0) / np.linalg.norm(p1 - p0)
+    if "far_px" in d:  # 넷째 값: p0에서 p1 반대쪽(먼 쪽)으로 이보다 더 간 점은 레이저일 수 없다
+        return p0, np.array([-u[1], u[0]]), float(d.get("tol_px", 40.0)), float(d["far_px"])
     return p0, np.array([-u[1], u[0]]), float(d.get("tol_px", 40.0))
 
 
@@ -308,8 +310,14 @@ def find_laser(bgr, min_halo=4, line=None):
             continue
         cy, cx = ys[near].mean(), xs[near].mean()
         if line is not None:  # 레이저 선에서 먼 하얀 점(놋쇠 반사)은 버린다
-            p0, nrm, tol = line
-            if abs((cx * 2 + 0.5 - p0[0]) * nrm[0] + (cy * 2 + 0.5 - p0[1]) * nrm[1]) > tol:
+            p0, nrm, tol = line[0], line[1], line[2]
+            dx, dy = cx * 2 + 0.5 - p0[0], cy * 2 + 0.5 - p0[1]
+            if abs(dx * nrm[0] + dy * nrm[1]) > tol:
+                continue
+            # 선 위라도 '무한히 먼 자리'를 지나 더 간 점은 레이저일 수 없다(거리가 멀수록 점은 p0 쪽 끝의 한 점으로 모인다).
+            # 2026-12-11 위를 보는 둘러보기: 천장 조명의 분홍 테두리를 p0에서 먼 쪽으로 440~530px 간 자리에서 잡아 멈췄다
+            # (실물 레이저 점은 가장 먼 가운데 줄에서도 p0에서 32px)
+            if len(line) > 3 and dx * nrm[1] - dy * nrm[0] < -line[3]:
                 continue
         halo = int(red[max(0, int(cy) - 7):min(h, int(cy) + 8), max(0, int(cx) - 7):min(w, int(cx) + 8)].sum())
         if halo > best_halo:

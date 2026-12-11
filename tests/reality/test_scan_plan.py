@@ -223,6 +223,18 @@ def test_laser_line_rejects_brass_glint():
     assert abs(x - 558) < 3 and abs(y - 354) < 3
 
 
+def test_laser_line_rejects_lamp_beyond_far_end():
+    """2026-12-11 실물: 위를 보는 둘러보기를 멈춘 것은 천장 조명 테두리였다. 레이저 선 위지만 '무한히 먼 자리'를 지나 440~530px.
+    실물 레이저 점(시작 자세 752,398 · 가운데 줄 526,347)은 그대로 잡는다"""
+    line = S.load_laser_line()
+    assert line is not None and len(line) == 4
+    for x, y in ((58, 172), (132, 140), (136, 218), (82, 136)):  # 멈춘 영상들의 잡힌 자리
+        assert S.find_laser(_spot(x, y), line=line) is None
+    for x, y in ((752, 398), (526, 347), (557, 353)):
+        got = S.find_laser(_spot(x, y), line=line)
+        assert got is not None and abs(got[0] - x) < 3 and abs(got[1] - y) < 3
+
+
 def test_plan_is_collision_free_in_sim():
     """시뮬 팔(같은 모델)에서 10°씩 지나는 모든 자세: 작업대·자기 몸에 닿지 않는다(쉬는 자세는 원래 받침에 닿아 있어 빼고 본다)"""
     pytest.importorskip("mujoco")
