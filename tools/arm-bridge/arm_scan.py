@@ -693,6 +693,8 @@ class Scanner:
             self.cal.allow(rest, now=False)
         self.near_hits = 0
         self.near_limit, r0 = self.home_near_limit()
+        if HOLD_ROLL:
+            q_goal = list(q_goal[:4]) + [q0[4]]  # 돌림은 쥔다: 길을 351° 차이로 잘게 나누지 않게
         route = look_route(q0, q_goal)
         self.log("바라보기 자세로(%s): %s → %s, 거쳐 가는 자세 %d, 레이저 근접 문턱 %.0fpx" % (label, [round(v, 1) for v in q0],
                  [round(v, 1) for v in q_goal], len(route), self.near_limit))
@@ -739,8 +741,11 @@ class Scanner:
         self.bus.torque_on()
         q0 = self.q_now()
         self.cal.allow(q0)
+        if HOLD_ROLL:
+            path = [list(q[:4]) + [q0[4]] for q in path]
+            q_return = list(q_return[:4]) + [q0[4]]
         n = len(path)
-        far = max(abs(a - b) for a, b in zip(q0, path[0]))
+        far = max(abs(a - b) for a, b in zip(q0[:4] if HOLD_ROLL else q0, path[0]))  # 돌림은 쥐고 있다(351°로 읽혀도)
         if far > TRACE_MAX_APPROACH_DEG:  # 첫 점까지는 바로(10°씩) 간다: 바라보기 자세(둘러보기 길)로 먼저 와 있어야 한다
             self.log("이음선 따라가기 거절(%s): 첫 점이 지금 자세에서 %.0f° 떨어져 있다(%.0f° 안이어야)" % (label, far, TRACE_MAX_APPROACH_DEG))
             return False, "첫 점이 지금 자세에서 %.0f° 떨어져 있다: 먼저 바라보기 자세로" % far

@@ -60,7 +60,8 @@ if st.get("phase") not in ("searching", "waiting") or st.get("servo") != "ready"
 
 def at(q, tol=3.0):
     now = st.get("joints_deg") or {}
-    return all(n in now and abs(now[n] - v) <= tol for n, v in zip(J, q))
+    # 손목 돌림은 브리지가 지금 자리를 쥔다(HOLD_ROLL, 351°처럼 읽힐 수 있다): 보지 않는다
+    return all(n in now and abs(now[n] - v) <= tol for n, v in zip(J[:4], q[:4]))
 
 
 def log(*x):
