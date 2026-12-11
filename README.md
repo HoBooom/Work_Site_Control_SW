@@ -27,4 +27,4 @@ React + three.js(R3F) 웹 · MQTT · Python FastAPI 서버 · USD 3D 원본. 실
 
 ## 상태 (2026-12-11)
 
-디지털 트윈·관제 웹앱·관제 서버(Mock)에 더해, 실물 팔(MIC-711D)이 둘러보기 → 주변 지도(Spark) → 연결핀 바라보기 → 이음선 경로 제안 → 승인 → 레이저로 따라가기까지 돈다(ADR 0019~0033). 현장 대시보드(`/field`, 태블릿)와 연구자 대시보드(`/admin`). 지금 작업 줄기는 브랜치 `arm-mqtt-integration`. 자세히는 [개요](docs/overview.md), 처음 받은 팀원은 [팀원 실험 안내](docs/team.md)부터.
+디지털 트윈·관제 웹앱·관제 서버(Mock)에 더해, 실물 팔(MIC-711D)이 둘러보기 → 주변 지도(Spark) → 연결핀 바라보기 → 이음선 경로 제안 → 승인 → 레이저로 따라가기까지 돈다(ADR 0019~0033). 현장 대시보드(`/field`, 태블릿)와 연구자 대시보드(`/admin`). 최신은 `main`(2026-12-11 `arm-mqtt-integration`을 합쳤다). 자세히는 [개요](docs/overview.md), 처음 받은 팀원은 [팀원 실험 안내](docs/team.md)부터.

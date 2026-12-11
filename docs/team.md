@@ -24,17 +24,14 @@
 
 | 브랜치 | 무엇 |
 | --- | --- |
-| `arm-mqtt-integration` | **지금 작업 줄기**. ADR 0009~0033 전부(실물 팔, 둘러보기 지도, 대시보드, 이음선 레이저 따라가기 …). PR로 `main`에 합칠 예정 |
-| `main` | 2026-11-20까지(디지털 트윈·관제 화면·Mock 서버) |
-| `spark/weldsim-eye` | Spark에만 있던 2026-12-02~03 줄기: Isaac Lab 역기구학 선생 → 눈(PerceptNet)+손 학생, so101-welder URDF와 `/lab/robot?live`, MIC용 눈 도구 `tools/seam-eye`. `arm-mqtt-integration`과 `0ba6994`에서 갈라졌고 **합치지 않았다**(그 뒤 지도 쪽으로 방향을 바꿨다. 가상 팔 모델 파일이 서로 다르다) |
+| `main` | **기본·최신**. ADR 0001~0033 전부(디지털 트윈, 관제, 실물 팔, 둘러보기 지도, 대시보드, 이음선 레이저 따라가기 …). 2026-12-11 `arm-mqtt-integration`(PR #1)을 합쳤다. 새 작업은 `main`에서 브랜치를 따서 PR로 올린다 |
+| `spark/weldsim-eye` | Spark에만 있던 2026-12-02~03 줄기: Isaac Lab 역기구학 선생 → 눈(PerceptNet)+손 학생, so101-welder URDF와 `/lab/robot?live`, MIC용 눈 도구 `tools/seam-eye`. `main`과 `0ba6994`에서 갈라졌고 **합치지 않았다**(그 뒤 지도 쪽으로 방향을 바꿨다. 가상 팔 모델 파일이 서로 다르다) |
 
 ```bash
 git clone https://github.com/HoBooom/Work_Site_Control_SW.git welding-hitl
 ```
 
-```bash
-cd welding-hitl && git switch arm-mqtt-integration
-```
+받으면 바로 `main`(최신)이다. 눈 학습 줄기를 보려면 `git switch spark/weldsim-eye`.
 
 ## 3. 장비 없이 맥에서 바로 (10분)
 
