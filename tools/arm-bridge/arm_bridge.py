@@ -590,16 +590,29 @@ class Bridge:
                     stop["why"] = "정지 명령(%s)" % m.get("reason")
             return stop["why"]
 
+        expect = tr.get("laser_px")  # 점마다 레이저 점이 보여야 할 자리(프레임 따라가기, 2026-12-11). 있으면 빨간 점·레이저 선으로 찾는다
+        max_miss = int(tr.get("max_laser_miss", 0) or 0)  # 이만큼 연달아 레이저 점이 없으면 그만둔다(천장으로 나감). 0이면 보지 않는다
+        miss = {"n": 0}
+        beam_line = SC.load_laser_line()
+
         def record(k, n, q_target, q_read):
             frame = None
             for _ in range(2):  # 버퍼의 옛 영상을 하나 버린다
                 frame = read()
-            spot = SC.find_laser(frame) if frame is not None else None
+            if expect and beam_line is not None and k < len(expect):
+                spot = SC.find_laser_red(frame, beam_line, expect=expect[k]) if frame is not None else None
+                miss["n"] = 0 if spot is not None else miss["n"] + 1
+            else:
+                spot = SC.find_laser(frame) if frame is not None else None
             rows.write(json.dumps({"k": k, "n": n, "t": now_ms(), "target": [round(v, 2) for v in q_target], "read": [round(v, 2) for v in q_read],
                                    "laser_px": None if spot is None else [round(spot[0], 1), round(spot[1], 1)]}) + "\n")
             rows.flush()
             self.joints = {"so101_%d" % (i + 1): round(v, 2) for i, v in enumerate(q_read)}
             self.model_q = SC.joints_dict(q_read)
+            if max_miss and miss["n"] >= max_miss:
+                if frame is not None:
+                    cv2.imwrite(os.path.join(rec_dir, "%03d.jpg" % k), frame, [cv2.IMWRITE_JPEG_QUALITY, 90])
+                raise SC.Abort("레이저 점이 %d점 연달아 보이지 않는다(용접선에서 벗어나 천장 쪽으로 나갔다)" % miss["n"])
             if frame is not None:
                 cv2.imwrite(os.path.join(rec_dir, "%03d.jpg" % k), frame, [cv2.IMWRITE_JPEG_QUALITY, 90])
                 vis = frame.copy()

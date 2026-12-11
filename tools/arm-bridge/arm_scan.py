@@ -329,6 +329,40 @@ def find_laser(bgr, min_halo=4, line=None):
     return best
 
 
+def find_laser_red(bgr, line, expect=None, tol_px=25.0, radius_px=90.0, min_area=4):
+    """빨간 레이저 점 (x, y) 또는 None. 위를 보는 프레임 따라가기용(2026-12-11):
+    거리가 멀거나 어두운 면에서는 점 가운데가 하얗게 포화되지 않아 find_laser가 놓치고 천장 조명을 잡는다.
+    빨간 덩어리(r − max(g, b) > 60, r > 140) 가운데 ① 레이저 선(laser_line.json, 점은 거리만 바뀌면 이 선 위로만 움직인다)에서
+    tol_px 안이고 ② expect(그 점을 겨눈 자리, 원본 영상 px)에서 radius_px 안인 것. 번져서 점이 여럿이면 expect에 가장 가까운 것"""
+    import numpy as np
+
+    x = bgr.astype(np.int16)
+    b, g, r = x[..., 0], x[..., 1], x[..., 2]
+    red = ((r - np.maximum(g, b)) > 60) & (r > 140)
+    if not red.any():
+        return None
+    try:
+        import cv2
+
+        n, _lab, st, cen = cv2.connectedComponentsWithStats(red.astype(np.uint8), 8)
+        blobs = [(cen[i], int(st[i, 4])) for i in range(1, n) if st[i, 4] >= min_area]
+    except ImportError:  # 검사 환경: 4이웃 칠하기 없이 화소를 덩어리 하나로
+        ys, xs = np.nonzero(red)
+        blobs = [(np.array([xs.mean(), ys.mean()]), len(xs))]
+    p0, nrm = np.asarray(line[0], float), np.asarray(line[1], float)
+    best, best_d = None, None
+    for c, area in blobs:
+        c = np.asarray(c, float)
+        if abs(float((c - p0) @ nrm)) > tol_px:
+            continue
+        d = float(np.linalg.norm(c - np.asarray(expect, float))) if expect is not None else -area
+        if expect is not None and d > radius_px:
+            continue
+        if best_d is None or d < best_d:
+            best, best_d = c, d
+    return None if best is None else (float(best[0]), float(best[1]))
+
+
 def encode_jpeg(bgr, quality=88):
     try:
         import cv2

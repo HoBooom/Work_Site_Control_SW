@@ -5,7 +5,9 @@ traces.json(reality/frame_trace.py)의 모서리마다: arm/look(바라보기 �
   python3 ~/scan-upper-view/run_traces.py traces.json [--order C2,C1] [--only C2-S1]
 """
 import argparse
+import base64
 import json
+import os
 import sys
 import time
 
@@ -18,6 +20,10 @@ ap.add_argument("--order", default="C2,C1")
 ap.add_argument("--only", default="")
 ap.add_argument("--step-ms", type=int, default=400)
 ap.add_argument("--per-line", action="store_true", help="예전 방식: 선마다 따로(선 사이에 바라보기 자세로 물러난다)")
+ap.add_argument("--no-align", action="store_true", help="따라가기 전 모서리 맞추기를 하지 않는다")
+ap.add_argument("--min-resp", type=float, default=0.10, help="맞추기 상관 세기가 이보다 작으면 고치지 않는다")
+ap.add_argument("--max-shift-mm", type=float, default=25.0, help="세상이 이보다 많이 움직였으면 그 모서리를 건너뛴다(다시 둘러보기)")
+ap.add_argument("--max-laser-miss", type=int, default=3, help="레이저 점이 이만큼 연달아 안 보이면 브리지가 그만둔다(0이면 안 봄)")
 ap.add_argument("--rest", default="", help="쉬는 자세 5개(쉼표). 없으면 ~/data/robot/rest_q.json")
 a = ap.parse_args()
 B = a.base
@@ -25,10 +31,26 @@ J = ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll")
 tr = json.load(open(a.traces))
 rest = [float(v) for v in a.rest.split(",")] if a.rest else json.load(open(__import__("os").path.expanduser("~/data/robot/rest_q.json")))
 st = {}
+views = {}
+
+
+def on_msg(_c, _u, m):
+    if m.topic.endswith("arm/view"):
+        try:
+            v = json.loads(m.payload)
+            views[v.get("scan_id")] = v
+        except ValueError:
+            pass
+    else:
+        st.update(json.loads(m.payload))
+
+
 c = mqtt.Client(client_id="run-traces-%d" % (int(time.time()) % 10000))
-c.on_message = lambda _c, _u, m: st.update(json.loads(m.payload))
+c.on_message = on_msg
 c.connect("localhost", 1883, 30)
-c.subscribe(B + "arm/status", 0)
+c.subscribe([(B + "arm/status", 0), (B + "arm/view", 1)])
+HERE = os.path.dirname(os.path.abspath(a.traces))
+LOGD = os.path.join(HERE, "align-log", time.strftime("%Y%m%d-%H%M%S"))
 c.loop_start()
 time.sleep(1.5)
 if st.get("phase") not in ("searching", "waiting") or st.get("servo") != "ready":
@@ -61,6 +83,42 @@ def wait(goal_phases, timeout=120.0, settle_from=("scanning", "running")):
     return phases + ["timeout"]
 
 
+def align(corner, path):
+    """바라보기 자세에서 찍힌 영상(arm/view ring look)을 기준 영상과 맞춰 경로의 밑동·손목을 고친다. (경로, 쓸 수 있나)"""
+    import cv2
+    import numpy as np
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import frame_align as FA
+
+    al = tr[corner].get("align")
+    sid = "trace-모서리 %s" % corner
+    t0 = time.time()
+    while sid not in views and time.time() - t0 < 5:
+        time.sleep(0.05)
+    v = views.pop(sid, None)
+    ref = cv2.imread(os.path.join(HERE, "refs", al["ref_image"])) if al else None
+    if v is None or ref is None:
+        log("  맞추기 못 함(%s): 고치지 않고 간다" % ("바라보기 영상 없음" if v is None else "기준 영상 없음"))
+        return path, True
+    cur = cv2.imdecode(np.frombuffer(base64.b64decode(v["jpeg"]), np.uint8), cv2.IMREAD_COLOR)
+    q_now = [v["joints_deg"][n] for n in J]
+    dx, dy, resp = FA.shift(ref, cur, al["node_px"], prior=FA.predicted(al, q_now))
+    cor = FA.correction(al, q_now, (dx, dy))
+    os.makedirs(LOGD, exist_ok=True)
+    cv2.imwrite(os.path.join(LOGD, "%s-look.jpg" % corner), cur)
+    json.dump(dict(cor, resp=round(resp, 3), q_now=q_now, measured=[round(dx, 1), round(dy, 1)]),
+              open(os.path.join(LOGD, "%s-align.json" % corner), "w"), ensure_ascii=False)
+    log("  맞추기 %s: 세상이 움직인 몫 %s px ≈ %.1fmm, 상관 %.2f → 밑동 %+.2f° 손목 %+.2f°" % (
+        corner, cor["world_px"], cor["world_mm"], resp, cor["d_pan"], cor["d_wrist"]))
+    if resp < a.min_resp:
+        log("  상관이 약하다: 고치지 않고 간다(레이저 점이 사라지면 브리지가 멈춘다)")
+        return path, True
+    if cor["world_mm"] > a.max_shift_mm or not cor["ok"]:
+        log("  너무 많이 움직였다: 이 모서리는 건너뛴다(다시 둘러보기)", cor["why"] or "")
+        return path, False
+    return FA.apply(path, cor["d_pan"], cor["d_wrist"]), True
+
+
 def look(q, label):
     log("→", label, q)
     c.publish(B + "arm/look", json.dumps({"v": 1, "ts": int(time.time() * 1000), "scan_id": "trace-%s" % label,
@@ -85,10 +143,14 @@ for corner in a.order.split(","):
             log("  %s 이어 가는 경로를 쓸 수 없다" % corner)
             ok_all = False
             break
+        path, usable = (cp["joints_path"], True) if a.no_align else align(corner, cp["joints_path"])
+        if not usable:
+            continue
         pid = "frame-%s-all-%d" % (corner, int(time.time()) % 100000)
         msg = {"v": 1, "ts": int(time.time() * 1000), "plan_id": pid, "task_id": "frame-trace", "approve": True,
-               "trace": {"label": "%s 모서리" % corner, "joints_path": cp["joints_path"], "return_deg": tr[corner]["look_deg"],
-                         "step_ms": a.step_ms, "dwell_ms": 1200}}
+               "trace": {"label": "%s 모서리" % corner, "joints_path": [[round(x, 2) for x in q] for q in path],
+                         "return_deg": tr[corner]["look_deg"], "step_ms": a.step_ms, "dwell_ms": 1200,
+                         "laser_px": cp.get("laser_px"), "max_laser_miss": a.max_laser_miss}}
         log("  레이저 이어 가기", corner, " → ".join(cp["order"]), "점", len(cp["joints_path"]))
         c.publish(B + "arm/decision", json.dumps(msg), qos=1)
         ph = wait(("searching",), timeout=120.0)

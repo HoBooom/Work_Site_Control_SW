@@ -243,6 +243,26 @@ def test_look_route_direct_for_small_moves_at_same_stance():
     assert len(S.look_route([-1.3, -113.6, 90.1, 90.8, -5.5], a)) == 3
 
 
+def _red(im, x, y, s=5):
+    im[y - s:y + s, x - s:x + s] = (30, 30, 230)
+    return im
+
+
+def test_red_laser_on_beam_line_nearest_expected():
+    """위를 볼 때: 번져 빨간 덩어리가 둘이면 레이저 선 위이고 겨눈 자리에 가까운 것. 선 밖(빨간 반사)·멀리 있는 것은 버린다"""
+    line = S.load_laser_line()
+    im = np.full((600, 960, 3), 90, np.uint8)
+    _red(im, 578, 357)          # 진짜(선에서 4px)
+    _red(im, 640, 382, 9)       # 번짐(선 위지만 겨눈 자리에서 65px)
+    _red(im, 300, 100, 12)      # 선에서 먼 빨간 것
+    x, y = S.find_laser_red(im, line, expect=(580, 355))
+    assert abs(x - 578) < 2 and abs(y - 357) < 2
+    assert S.find_laser_red(im, line, expect=(800, 440)) is None  # 겨눈 자리 둘레에 없으면 없다(천장으로 나감)
+    im2 = np.full((600, 960, 3), 90, np.uint8)
+    _red(im2, 300, 100, 12)
+    assert S.find_laser_red(im2, line) is None
+
+
 def test_trace_refuses_far_first_point():
     """이음선 따라가기는 첫 점까지 10°씩 바로 간다. 지금 자세에서 25° 넘게 먼 첫 점(쉬는 자세 → 위 모서리)은 움직이지 않고 거절"""
     bus = S.FakeBus(ticks=STARTS["rest"])

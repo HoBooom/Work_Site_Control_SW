@@ -102,9 +102,30 @@ def corner_path(rig, look: dict, S: dict, step_mm: float = 2.0, move_step_mm: fl
     pxs = np.array(pxs)
     inside = bool(np.all((pxs[:, 0] > 20) & (pxs[:, 0] < rig.size[0] - 20) & (pxs[:, 1] > 20) & (pxs[:, 1] < rig.size[1] - 20)))
     jump = float(np.abs(np.diff(np.array(path), axis=0)).max())
-    return {"joints_path": path, "kinds": kinds, "seam": sids, "points_mm": [p.round(1).tolist() for p in pts], "order": order,
+    return {"joints_path": path, "kinds": kinds, "laser_px": [[round(float(v), 1) for v in p] for p in pxs], "seam": sids, "points_mm": [p.round(1).tolist() for p in pts], "order": order,
             "max_perp_mm": round(worst, 2), "max_step_deg": round(jump, 2), "laser_in_image": inside,
             "standoff_mm": [round(min(alongs), 1), round(max(alongs), 1)], "ok": worst <= MAX_PERP_MM and inside}
+
+
+def node_px(rig, q: dict, P) -> np.ndarray:
+    T = rig.pose(q)
+    return rig.project((T[:3, :3].T @ (np.asarray(P, float) - T[:3, 3]))[None])[0]
+
+
+def align_data(rig, q_ref: dict, node_mm, corner: str) -> dict:
+    """따라가기 전 맞추기(MIC run_traces): 기준 영상(<corner>.jpg, 그 관절 각 q_ref)에서 마디가 비친 자리와,
+    관절 1°마다 그 자리가 영상에서 움직이는 양 J(2×4: 밑동·위팔·아래팔·손목 굽힘). MIC는 이 숫자만으로
+    '지금 영상이 기준과 어긋난 양 − 관절 각 차이로 생긴 몫 = 세상(프레임·받침)이 움직인 몫'을 내고 밑동·손목을 그만큼 고친다"""
+    c0 = node_px(rig, q_ref, node_mm)
+    Jm = []
+    for j in JOINTS[:4]:
+        q = dict(q_ref)
+        q[j] += 0.5
+        Jm.append((node_px(rig, q, node_mm) - c0) / 0.5)
+    T = rig.pose(q_ref)
+    depth = float((T[:3, :3].T @ (np.asarray(node_mm, float) - T[:3, 3]))[2])
+    return {"ref_image": corner + ".jpg", "q_ref": [round(q_ref[j], 2) for j in JOINTS], "node_px": [round(float(v), 1) for v in c0],
+            "J_px_per_deg": np.array(Jm).T.round(3).tolist(), "node_depth_mm": round(depth, 1), "mm_per_px": round(depth / rig.f(), 3)}
 
 
 def main():
@@ -139,7 +160,7 @@ def main():
             print("%s %s 점 %d 줄기 비킴 최대 %.2fmm 거리 %.0f~%.0fmm 한 걸음 %.2f° 영상 안 %s → %s" % (
                 corner, s["id"], n, worst, min(alongs), max(alongs), jump, inside, "OK" if ok else "안 됨"))
         out[corner] = {"look_deg": [round(look[j], 2) for j in JOINTS], "lines": lines,
-                       "path": corner_path(rig, look, S, a.step_mm)}
+                       "path": corner_path(rig, look, S, a.step_mm), "align": align_data(rig, look, S["node_mm"], corner)}
         cp = out[corner]["path"]
         print("%s 이어 가는 경로: 점 %d(용접 %d·옮김 %d), 줄기 비킴 최대 %.2fmm, 한 걸음 최대 %.2f°, 영상 안 %s, 순서 %s" % (
             corner, len(cp["joints_path"]), cp["kinds"].count("weld"), cp["kinds"].count("move"), cp["max_perp_mm"], cp["max_step_deg"],
