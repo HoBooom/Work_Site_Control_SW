@@ -96,11 +96,17 @@ def depths_for(d: Path, frames, how: str, fov: float, out: Path) -> dict[int, np
         raise SystemExit(f"{f}가 없다: Spark에서 --depth mapanything으로 먼저 잰다")
     import depth as D  # noqa: PLC0415
     model = D.make(how, fov)
-    got = {}
+    got, ms = {}, []
     for v in frames:
         rgb = np.array(Image.open(d / f"{int(v['seq']):03d}.jpg").convert("RGB"))
+        t0 = time.time()
         dd, _K = model(rgb)
+        ms.append((time.time() - t0) * 1000.0)
         got[int(v["seq"])] = np.asarray(dd, np.float32)
+    if len(ms) > 3:  # 첫 장들은 모델을 데우는 시간이 섞인다
+        print(f"  깊이 {how}: 장당 중앙값 {np.median(ms[3:]):.0f}ms (10%~90% {np.percentile(ms[3:], 10):.0f}~{np.percentile(ms[3:], 90):.0f}ms)", flush=True)
+        (out / "depth_ms.json").write_text(json.dumps({"model": how, "median_ms": float(np.median(ms[3:])), "p10": float(np.percentile(ms[3:], 10)),
+                                                         "p90": float(np.percentile(ms[3:], 90)), "frames": len(ms)}))
     np.savez_compressed(f, **{f"s{k}": v.astype(np.float16) for k, v in got.items()})
     return got
 
@@ -232,7 +238,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--scans", default="data/scans")
     ap.add_argument("--ids", nargs="*", default=list(SCANS))
-    ap.add_argument("--depth", default="mapanything", help="mapanything(Spark) | cache(받아 둔 depth.npz)")
+    ap.add_argument("--depth", default="mapanything", help="mapanything(Spark) | depthpro2-s|b|l[-raw](Spark ~/env_dp2) | cache(받아 둔 depth.npz)")
     ap.add_argument("--fov", type=float, default=63.0)
     ap.add_argument("--out", default="data/rewatch_eval")
     ap.add_argument("--snap-every", type=int, default=6)

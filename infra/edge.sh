@@ -11,6 +11,14 @@
 #   WELD_ROBOT_CELL=spider-1         팔이 맡는 로봇 id
 #   WELD_SCAN_PRESET=chase           둘러보기에 높은 줄 10곳을 더한다(ADR 0024. 기본 around)
 #   WELD_SCAN_OUTER_PAN=-90,30       바깥·높은 줄은 이 밑동 범위만 돈다(한쪽에 의자 등이 가까울 때)
+#   WELD_SCAN_LOOK=0                 둘러보기 뒤 대상 바라보기 자세로 보내지 않는다(ADR 0029. 기본 보낸다)
+#   WELD_MAP_SEAM=0                  지도로 낸 이음선 경로(world/weld)를 제안으로 들지 않는다(ADR 0030. 기본 든다)
+#   WELD_AUTO_RESCAN=0               대상이 사라져도(world/target lost) 스스로 다시 둘러보지 않는다(ADR 0031. 기본 둘러본다)
+#   WELD_RESCAN_PRESET=around        스스로 다시 둘러볼 때의 줄(기본 refind: 가까운·가운데 줄 20곳. around면 59곳)
+#   WELD_RESCAN_MAX=2                사람 없이 연달아 다시 둘러보는 횟수(넘으면 알람으로 사람을 부른다)
+#   WELD_SCAN_MOTION=sweep           둘러보기를 서지 않고 지나며 찍는다(ADR 0032. 기본 stop: 시점마다 선다). 실물 검증 전이라 기본은 stop
+#   WELD_RESCAN_MOTION=sweep         스스로 다시 둘러볼 때만 지나며 찍는다(기본: WELD_SCAN_MOTION과 같다)
+#   WELD_SCAN_SWEEP_DEG_S=15         지나며 찍을 때 밑동 빠르기(deg/s. 없으면 팔이 정한 15)
 # 끝낼 때는 Ctrl+C(ssh가 끊겨도 같이 내려간다. 팔 서비스는 그대로 돈다).
 set -eu
 cd "$(dirname "$0")/.."

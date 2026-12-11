@@ -23,3 +23,14 @@ MUJOCO_LOG.TXT
 
 # Isaac Lab 학습 기록(sim/isaac/train.py)
 /logs/
+
+# 개인 실행 설정(Claude 앱 미리 보기: 기계 주소가 들어 있다)
+.claude/launch.json
+.claude/settings.local.json
+
+# 발표 판넬의 큰 출력물(44MB). build.py·img·미리보기만 올린다
+docs/poster/panel/*.pptx
+docs/poster/panel/*.pdf
+
+# 배포 때 남는 백업
+*.bak-*

@@ -282,3 +282,54 @@ def test_sparse_depths_marks_points_that_came_from_object_pixels():
     sd = RM.sparse_depths(true, frames, keep, not_table=nt)
     assert len(sd["obj"]) == len(sd["P"]) and 0.05 < sd["obj"].mean() < 0.6
     assert not RM.sparse_depths(true, frames, keep)["obj"].any()
+
+
+# ── 서지 않고 지나며 찍은 둘러보기(ADR 0032) ──
+def test_time_offset_is_solved_for_a_sweep_scan_and_stop_scans_are_untouched():
+    """가상 팔이 줄을 서지 않고 지나며 찍는다. 관절 각은 영상보다 60ms 늦게 읽힌다(밑동 0.9°, 줄 사이 1.8°).
+    지도는 그 차이를 스스로 풀어(−60ms) 서서 찍은 지도와 같은 결과를 낸다. 서서 찍은 둘러보기는 그대로다"""
+    pytest.importorskip("mujoco")
+    pytest.importorskip("scipy")
+    import eval_sweep as ES  # noqa: PLC0415
+    views, place, info = ES.sim_scan("refind", "sweep", 15.0, lag_ms=60.0)
+    moving = [v for v in views if v.get("motion") == "sweep"]
+    assert len(views) == 22 and len(moving) == 16 and all(abs(v["joint_rate_deg_s"]["shoulder_pan"]) > 10 for v in moving)
+    schema = json.loads((ROOT / "contracts" / "schemas" / "arm-view.schema.json").read_text())
+    pytest.importorskip("jsonschema").validate(dict(v=1, ts=1, **{k: v for k, v in moving[0].items()}), schema)
+    wb, body, _ = ES.build(views, place)
+    to = wb.report["time_offset"]
+    assert abs(to["dt_ms"] + 60.0) <= 3.0 and to["px_before"] > 5.0 and to["px_after"] < 0.5
+    assert wb.report["sampson_px"] < 0.5 and abs(wb.report["table"]["z_mm"]) < 1.5 and wb.report["table"]["tilt_deg"] < 0.5
+    assert all("joints_read" in f for f in wb.frames if f.get("rate"))         # 읽은 값은 남겨 둔다
+    off, _, _ = ES.build(views, place, time_fix=False)                         # 풀지 않으면 에피폴라 오차가 남는다
+    assert off.report["sampson_px"] > 1.8 * wb.report["sampson_px"]
+    stop_views, place2, _ = ES.sim_scan("refind", "stop")
+    wb2, body2, _ = ES.build(stop_views, place2)
+    assert "time_offset" not in wb2.report
+    box = lambda b: [0.5 * (np.array(o["footprint_mm"]).min(0) + np.array(o["footprint_mm"]).max(0))[:2] for o in b["objects"]]  # noqa: E731
+    assert len(body["objects"]) == len(body2["objects"]) >= 3
+    for c in box(body):   # 물체마다 서서 찍은 지도의 같은 자리(격자 한 칸 4mm 안)에 있다
+        assert min(float(np.linalg.norm(c - c2)) for c2 in box(body2)) <= 4.5
+
+
+def test_time_offset_stays_zero_when_nothing_tells():
+    """같은 줄의 시점끼리는 함께 돌 뿐이라 시각 차이를 알 수 없다 → 0으로 둔다(아무 값이나 고르지 않는다)"""
+    import recon as RC  # noqa: PLC0415
+    frames = [{"joints_deg": {"shoulder_pan": 10.0 * i, "shoulder_lift": -79.0, "elbow_flex": 41.0, "wrist_flex": 92.0, "wrist_roll": 0.0},
+               "rate": {"shoulder_pan": 15.0}} for i in range(5)]
+    rng = np.random.default_rng(0)
+    M = {(i, i + 1): (rng.uniform(100, 800, (200, 2)), rng.uniform(100, 800, (200, 2)), np.ones(200)) for i in range(4)}
+    dt, rep = RC.time_offset(None, frames, M)
+    assert dt == 0.0 and "skipped" in rep
+    assert RC.time_offset(None, [dict(f, rate=None) for f in frames], M)[0] is None
+    assert RC.shifted(frames[1], -100.0)["shoulder_pan"] == 8.5 and RC.shifted(dict(frames[1], rate=None), -100.0)["shoulder_pan"] == 10.0
+
+
+def test_poly_centroid_does_not_move_when_vertices_bunch_up():
+    """같은 네모 윤곽에 한쪽 변에만 꼭짓점이 더 찍혀도 가운데는 그대로다(꼭짓점 평균은 그쪽으로 끌려간다)"""
+    sq = np.array([[0, 0], [60, 0], [60, 200], [0, 200]], float)
+    more = np.array([[0, 0], [20, 0], [40, 0], [50, 0], [60, 0], [60, 200], [0, 200]], float)
+    assert np.allclose(RM.poly_centroid(sq), [30, 100]) and np.allclose(RM.poly_centroid(more), [30, 100])
+    assert np.linalg.norm(more.mean(0) - [30, 100]) > 40                     # 꼭짓점 평균은 43mm 끌려간다
+    assert np.allclose(RM.poly_centroid(sq[::-1]), [30, 100])                # 도는 방향과 상관없다
+    assert np.allclose(RM.poly_centroid(np.array([[5.0, 5.0], [5.0, 5.0], [7.0, 5.0]])), [17 / 3, 5])   # 넓이가 없으면 평균

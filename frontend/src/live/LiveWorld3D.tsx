@@ -54,6 +54,9 @@ import {
   photoUvs,
   type ViewMode,
   WRIST_VFOV_DEG,
+  parseSeen,
+  type SeenLevel,
+  seenMask,
 } from "./live-look";
 import {
   PhotoDesk,
@@ -62,6 +65,7 @@ import {
   TargetRing,
   SupportDesk,
   usePhotoTexture,
+  useSupportGray,
   useSupportTexture,
 } from "./LiveLook3D";
 import type { LiveWorld } from "./live-world";
@@ -1148,8 +1152,11 @@ export function LiveWorld3D({
   preview = false,
   rewatch = null,
   rewatchLive = false,
+  seen,
 }: {
-  /** 화각 칸 다시 보기(ADR 0028): 있으면 지도는 회색, 지금 화각 칸만 컬러, 바뀐 곳은 윤곽으로 */
+  /** 스플랫을 본 곳에만(출처 칸 기준): 3 세 시점 넘게 본 곳, 1 한 시점이라도, 0 거르지 않음. 없으면 주소의 ?seen=, 그것도 없으면 3 */
+  seen?: SeenLevel;
+  /** 화각 칸 다시 보기(ADR 0028): 지금 화각 칸을 지금 색으로 얹고 바뀐 곳은 윤곽으로. 지도는 제 색(회색은 ?grey=1) */
   rewatch?: Rewatch | null;
   /** 화각을 지금 그릴 수 있나(새 것이고 칸을 다시 봤다). 거짓이면 바뀜만 남긴다 */
   rewatchLive?: boolean;
@@ -1175,7 +1182,26 @@ export function LiveWorld3D({
   armJoints?: number[] | null;
 }) {
   const wide = !!around;
-  const greyMode = !!rewatch && !!around;
+  // 지도를 회색으로 칠하던 것(ADR 0028)은 사용자 요청으로 끈다: 지도는 제 색, 화각 칸은 그 위에 지금 색으로 얹는다. ?grey=1이면 예전처럼
+  const greyMode = useMemo(
+    () => new URLSearchParams(window.location.search).get("grey") === "1",
+    [],
+  ) && !!rewatch && !!around;
+  const seenLevel = useMemo<SeenLevel>(
+    () => seen ?? parseSeen(new URLSearchParams(window.location.search).get("seen")),
+    [seen],
+  );
+  const supportGray = useSupportGray(around && seenLevel > 0 ? photo : null);
+  const seenCut = useMemo(
+    () =>
+      around && photo && supportGray && seenLevel > 0
+        ? {
+            plane: photoPlane(photo, around.origin),
+            mask: seenMask(supportGray, photo.width, photo.height, seenLevel),
+          }
+        : null,
+    [around, photo, supportGray, seenLevel],
+  );
   const texture = usePhotoTexture(around ? photo : null, greyMode);
   const skin = useMemo<PhotoSkin | null>(
     () =>
@@ -1191,9 +1217,11 @@ export function LiveWorld3D({
     [around, photo, support],
   );
   const splatBytes = useMemo(() => {
-    const b = around && splat ? decodeSplat(splat, around.origin) : null;
+    let b = around && splat ? decodeSplat(splat, around.origin) : null;
+    // 본 곳에만: 둘러보기가 받치지 못한 가우시안(한두 시점·메운 곳·못 본 곳·사진 지도 밖)은 다른 각도에서 번진다
+    if (b && seenCut) b = cutSplat(b, { seen: seenCut });
     return b && greyMode ? greySplat(b) : b;
-  }, [around, splat, greyMode]);
+  }, [around, splat, greyMode, seenCut]);
   // 지도는 '한 번 본 기억': 회색 점, 없어진 물체는 감춘다(ADR 0028)
   const gone = useMemo(() => removedObjects(rewatch), [rewatch]);
   const goneKey = [...gone].sort().join(",");

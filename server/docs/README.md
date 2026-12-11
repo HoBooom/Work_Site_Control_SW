@@ -76,6 +76,8 @@ adapters.robot.get_joints ─ bus ─→ robot/state (10~20Hz)
 - 웹 heartbeat가 끊기면 작업 중인 로봇을 pause한다.
 - 추론은 매 프레임이 아니라 경로 제안이 필요할 때만 부른다.
 - Mock과 실제 구현은 같은 인터페이스를 쓰고 실행 옵션으로 바꾼다.
+- 둘러보기를 서지 않고 지나며 찍게 하려면(ADR 0032) `WELD_SCAN_MOTION=sweep`(사람이 누른 둘러보기까지) 또는 `WELD_RESCAN_MOTION=sweep`(스스로 다시 둘러볼 때만), 빠르기 `WELD_SCAN_SWEEP_DEG_S`(기본은 팔이 정한 15°/s). 기본은 stop이다(실물 검증 전).
+- 대상이 사라졌다는 판단(`world/target` lost, ADR 0031)이 오면 서버가 사람 없이 다시 둘러보게 한다: 20초 안의 판단, 팔이 쉬고, 작업이 없거나 제안 중일 때만. 승인 대기 중이던 제안은 거두고, 그 지도의 이음선 경로는 더 들지 않는다. 연달아 두 번까지(`WELD_RESCAN_MAX`), 넘으면 알람 `TARGET_LOST`로 사람을 부른다. 줄은 `WELD_RESCAN_PRESET`(기본 refind 20곳), 끄기 `WELD_AUTO_RESCAN=0`. 코드 `task/service.py`의 `target_message`, `adapters/arm_mqtt.py`의 `target_lost`.
 
 ## 작업 순서
 

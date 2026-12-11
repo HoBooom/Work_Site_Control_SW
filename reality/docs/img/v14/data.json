@@ -1,0 +1,1174 @@
+{
+ "real_around": {
+  "confirm": 0.4,
+  "start": 4.0,
+  "scan": 140.0,
+  "map": 20.0,
+  "look": 7.0,
+  "weld": 19.0
+ },
+ "rescan_subsets": [
+  {
+   "name": "세 줄 10°마다(지금, 59장)",
+   "views": 57,
+   "target_mm": 0.0,
+   "look_deg": 0.0,
+   "seam_mm": 0.0,
+   "objects": 9,
+   "note": ""
+  },
+  {
+   "name": "세 줄 20°마다",
+   "views": 30,
+   "target_mm": 1.0,
+   "look_deg": 0.22,
+   "seam_mm": 1.2,
+   "objects": 9,
+   "note": ""
+  },
+  {
+   "name": "가까운·가운데 줄 10°마다",
+   "views": 38,
+   "target_mm": 1.6,
+   "look_deg": 0.41,
+   "seam_mm": 1.3,
+   "objects": 11,
+   "note": ""
+  },
+  {
+   "name": "가까운·가운데 줄 20°마다 (refind)",
+   "views": 20,
+   "target_mm": 0.5,
+   "look_deg": 0.08,
+   "seam_mm": 0.6,
+   "objects": 8,
+   "note": ""
+  },
+  {
+   "name": "가까운·먼 줄 20°마다",
+   "views": 20,
+   "target_mm": 8.2,
+   "look_deg": 2.17,
+   "seam_mm": null,
+   "objects": 7,
+   "note": "레이저 줄기 못 맞춤"
+  },
+  {
+   "name": "가운데·먼 줄 20°마다",
+   "views": 20,
+   "target_mm": 21.5,
+   "look_deg": 5.64,
+   "seam_mm": null,
+   "objects": 10,
+   "note": "레이저 줄기 못 맞춤"
+  },
+  {
+   "name": "가까운 줄만 10°마다",
+   "views": 19,
+   "target_mm": 10.2,
+   "look_deg": 2.66,
+   "seam_mm": null,
+   "objects": 5,
+   "note": "레이저 줄기 못 맞춤"
+  },
+  {
+   "name": "가까운 줄만 20°마다",
+   "views": 10,
+   "target_mm": 13.0,
+   "look_deg": 3.32,
+   "seam_mm": null,
+   "objects": 2,
+   "note": "레이저 줄기 못 맞춤"
+  }
+ ],
+ "sim-2.jsonl": {
+  "confirm": 1.9,
+  "start": 0.06999999999999999,
+  "scan": 27.82,
+  "map": 10.58,
+  "look": 1.31,
+  "weld": 32.97,
+  "total_to_look_s": 41.67,
+  "total_to_proposal_s": 74.65
+ },
+ "sim-3.jsonl": {
+  "confirm": 1.4100000000000001,
+  "start": 0.05,
+  "scan": 13.35,
+  "map": 2.96,
+  "look": 1.4300000000000002,
+  "weld": 30.98,
+  "total_to_look_s": 19.21,
+  "total_to_proposal_s": 50.18
+ },
+ "target_eval": {
+  "b/tl_present_look": {
+   "rows": [
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 5.13,
+     "judged": true,
+     "fit_pct": 62.9,
+     "gone_pct": null,
+     "added_cm2": 0.0,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 5.13,
+     "judged": true,
+     "fit_pct": 62.9,
+     "gone_pct": null,
+     "added_cm2": 0.0,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 5.13,
+     "judged": true,
+     "fit_pct": 62.9,
+     "gone_pct": 0.0,
+     "added_cm2": 142.7,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 5.13,
+     "judged": true,
+     "fit_pct": 62.9,
+     "gone_pct": 0.0,
+     "added_cm2": 142.7,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 5.13,
+     "judged": true,
+     "fit_pct": 62.9,
+     "gone_pct": 0.0,
+     "added_cm2": 142.7,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 5.13,
+     "judged": true,
+     "fit_pct": 62.9,
+     "gone_pct": 0.0,
+     "added_cm2": 142.7,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 5.13,
+     "judged": true,
+     "fit_pct": 62.9,
+     "gone_pct": 0.0,
+     "added_cm2": 142.7,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 5.13,
+     "judged": true,
+     "fit_pct": 62.9,
+     "gone_pct": 0.0,
+     "added_cm2": 142.7,
+     "removed": []
+    }
+   ],
+   "lost_at_frame": null,
+   "final": "present",
+   "name": "제자리 · 바라보기 영상",
+   "want": "present",
+   "ok": true
+  },
+  "b/tl_present_b": {
+   "rows": [
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 6.17,
+     "judged": true,
+     "fit_pct": 59.6,
+     "gone_pct": null,
+     "added_cm2": 0.0,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 6.17,
+     "judged": true,
+     "fit_pct": 59.6,
+     "gone_pct": null,
+     "added_cm2": 0.0,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 6.17,
+     "judged": true,
+     "fit_pct": 59.6,
+     "gone_pct": 0.0,
+     "added_cm2": 117.1,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 6.17,
+     "judged": true,
+     "fit_pct": 59.6,
+     "gone_pct": 0.0,
+     "added_cm2": 117.1,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 6.17,
+     "judged": true,
+     "fit_pct": 59.6,
+     "gone_pct": 0.0,
+     "added_cm2": 117.1,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 6.17,
+     "judged": true,
+     "fit_pct": 59.6,
+     "gone_pct": 0.0,
+     "added_cm2": 117.1,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 6.17,
+     "judged": true,
+     "fit_pct": 59.6,
+     "gone_pct": 0.0,
+     "added_cm2": 117.1,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 6.17,
+     "judged": true,
+     "fit_pct": 59.6,
+     "gone_pct": 0.0,
+     "added_cm2": 117.1,
+     "removed": []
+    }
+   ],
+   "lost_at_frame": null,
+   "final": "present",
+   "name": "제자리 · 뒤에 찍은 장 1",
+   "want": "present",
+   "ok": true
+  },
+  "b/tl_present_c": {
+   "rows": [
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 4.92,
+     "judged": true,
+     "fit_pct": 63.4,
+     "gone_pct": null,
+     "added_cm2": 0.0,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 4.92,
+     "judged": true,
+     "fit_pct": 63.4,
+     "gone_pct": null,
+     "added_cm2": 0.0,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 4.92,
+     "judged": true,
+     "fit_pct": 63.4,
+     "gone_pct": 0.0,
+     "added_cm2": 105.8,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 4.92,
+     "judged": true,
+     "fit_pct": 63.4,
+     "gone_pct": 0.0,
+     "added_cm2": 105.8,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 4.92,
+     "judged": true,
+     "fit_pct": 63.4,
+     "gone_pct": 0.0,
+     "added_cm2": 105.8,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 4.92,
+     "judged": true,
+     "fit_pct": 63.4,
+     "gone_pct": 0.0,
+     "added_cm2": 105.8,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 4.92,
+     "judged": true,
+     "fit_pct": 63.4,
+     "gone_pct": 0.0,
+     "added_cm2": 105.8,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 4.92,
+     "judged": true,
+     "fit_pct": 63.4,
+     "gone_pct": 0.0,
+     "added_cm2": 105.8,
+     "removed": []
+    }
+   ],
+   "lost_at_frame": null,
+   "final": "present",
+   "name": "제자리 · 뒤에 찍은 장 2",
+   "want": "present",
+   "ok": true
+  },
+  "b/tl_moved_a": {
+   "rows": [
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 21.77,
+     "judged": false,
+     "fit_pct": 34.0,
+     "gone_pct": null,
+     "added_cm2": 0.0,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 21.77,
+     "judged": false,
+     "fit_pct": 34.0,
+     "gone_pct": null,
+     "added_cm2": 0.0,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "lost",
+     "err": 21.77,
+     "judged": false,
+     "fit_pct": 34.0,
+     "gone_pct": 28.0,
+     "added_cm2": 0.0,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "lost",
+     "err": 21.77,
+     "judged": false,
+     "fit_pct": 34.0,
+     "gone_pct": 28.0,
+     "added_cm2": 0.0,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "lost",
+     "err": 21.77,
+     "judged": false,
+     "fit_pct": 34.0,
+     "gone_pct": 28.0,
+     "added_cm2": 0.0,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "lost",
+     "err": 21.77,
+     "judged": false,
+     "fit_pct": 34.0,
+     "gone_pct": 28.0,
+     "added_cm2": 0.0,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "lost",
+     "err": 21.77,
+     "judged": false,
+     "fit_pct": 34.0,
+     "gone_pct": 28.0,
+     "added_cm2": 0.0,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "lost",
+     "err": 21.77,
+     "judged": false,
+     "fit_pct": 34.0,
+     "gone_pct": 28.0,
+     "added_cm2": 0.0,
+     "removed": []
+    }
+   ],
+   "lost_at_frame": 3,
+   "final": "lost",
+   "name": "사람이 옮긴 뒤(옛 지도)",
+   "want": "lost",
+   "ok": true
+  },
+  "b/tl_new_present": {
+   "rows": [
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 3.13,
+     "judged": true,
+     "fit_pct": 82.5,
+     "gone_pct": null,
+     "added_cm2": 0.0,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 3.13,
+     "judged": true,
+     "fit_pct": 82.5,
+     "gone_pct": null,
+     "added_cm2": 0.0,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 3.13,
+     "judged": true,
+     "fit_pct": 82.5,
+     "gone_pct": 0.0,
+     "added_cm2": 2.9,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 3.13,
+     "judged": true,
+     "fit_pct": 82.5,
+     "gone_pct": 0.0,
+     "added_cm2": 2.9,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 3.13,
+     "judged": true,
+     "fit_pct": 82.5,
+     "gone_pct": 0.0,
+     "added_cm2": 2.9,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 3.13,
+     "judged": true,
+     "fit_pct": 82.5,
+     "gone_pct": 0.0,
+     "added_cm2": 2.9,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 3.13,
+     "judged": true,
+     "fit_pct": 82.5,
+     "gone_pct": 0.0,
+     "added_cm2": 2.9,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 3.13,
+     "judged": true,
+     "fit_pct": 82.5,
+     "gone_pct": 0.0,
+     "added_cm2": 2.9,
+     "removed": []
+    }
+   ],
+   "lost_at_frame": null,
+   "final": "present",
+   "name": "새 지도 · 바라보기 영상",
+   "want": "present",
+   "ok": true
+  },
+  "b/tl_new_look": {
+   "rows": [
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 2.13,
+     "judged": true,
+     "fit_pct": 82.2,
+     "gone_pct": null,
+     "added_cm2": 0.0,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 2.13,
+     "judged": true,
+     "fit_pct": 82.2,
+     "gone_pct": null,
+     "added_cm2": 0.0,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 2.13,
+     "judged": true,
+     "fit_pct": 82.2,
+     "gone_pct": 0.0,
+     "added_cm2": 11.5,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 2.13,
+     "judged": true,
+     "fit_pct": 82.2,
+     "gone_pct": 0.0,
+     "added_cm2": 11.5,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 2.13,
+     "judged": true,
+     "fit_pct": 82.2,
+     "gone_pct": 0.0,
+     "added_cm2": 11.5,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 2.13,
+     "judged": true,
+     "fit_pct": 82.2,
+     "gone_pct": 0.0,
+     "added_cm2": 11.5,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 2.13,
+     "judged": true,
+     "fit_pct": 82.2,
+     "gone_pct": 0.0,
+     "added_cm2": 11.5,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 2.13,
+     "judged": true,
+     "fit_pct": 82.2,
+     "gone_pct": 0.0,
+     "added_cm2": 11.5,
+     "removed": []
+    }
+   ],
+   "lost_at_frame": null,
+   "final": "present",
+   "name": "새 지도 · 뒤에 찍은 장",
+   "want": "present",
+   "ok": true
+  },
+  "ma/tl_present_look": {
+   "rows": [
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 6.54,
+     "judged": true,
+     "fit_pct": 54.7,
+     "gone_pct": null,
+     "added_cm2": 0.0,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 6.54,
+     "judged": true,
+     "fit_pct": 54.7,
+     "gone_pct": null,
+     "added_cm2": 0.0,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 6.54,
+     "judged": true,
+     "fit_pct": 54.7,
+     "gone_pct": 0.5,
+     "added_cm2": 15.4,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 6.54,
+     "judged": true,
+     "fit_pct": 54.7,
+     "gone_pct": 0.5,
+     "added_cm2": 15.4,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 6.54,
+     "judged": true,
+     "fit_pct": 54.7,
+     "gone_pct": 0.5,
+     "added_cm2": 15.4,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 6.54,
+     "judged": true,
+     "fit_pct": 54.7,
+     "gone_pct": 0.5,
+     "added_cm2": 15.4,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 6.54,
+     "judged": true,
+     "fit_pct": 54.7,
+     "gone_pct": 0.5,
+     "added_cm2": 15.4,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 6.54,
+     "judged": true,
+     "fit_pct": 54.7,
+     "gone_pct": 0.5,
+     "added_cm2": 15.4,
+     "removed": []
+    }
+   ],
+   "lost_at_frame": null,
+   "final": "present",
+   "name": "제자리 · 바라보기 영상",
+   "want": "present",
+   "ok": true
+  },
+  "ma/tl_present_b": {
+   "rows": [
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 6.06,
+     "judged": true,
+     "fit_pct": 56.0,
+     "gone_pct": null,
+     "added_cm2": 0.0,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 6.06,
+     "judged": true,
+     "fit_pct": 56.0,
+     "gone_pct": null,
+     "added_cm2": 0.0,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 6.06,
+     "judged": true,
+     "fit_pct": 56.0,
+     "gone_pct": 0.5,
+     "added_cm2": 13.9,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 6.06,
+     "judged": true,
+     "fit_pct": 56.0,
+     "gone_pct": 0.5,
+     "added_cm2": 13.9,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 6.06,
+     "judged": true,
+     "fit_pct": 56.0,
+     "gone_pct": 0.5,
+     "added_cm2": 13.9,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 6.06,
+     "judged": true,
+     "fit_pct": 56.0,
+     "gone_pct": 0.5,
+     "added_cm2": 13.9,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 6.06,
+     "judged": true,
+     "fit_pct": 56.0,
+     "gone_pct": 0.5,
+     "added_cm2": 13.9,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 6.06,
+     "judged": true,
+     "fit_pct": 56.0,
+     "gone_pct": 0.5,
+     "added_cm2": 13.9,
+     "removed": []
+    }
+   ],
+   "lost_at_frame": null,
+   "final": "present",
+   "name": "제자리 · 뒤에 찍은 장 1",
+   "want": "present",
+   "ok": true
+  },
+  "ma/tl_present_c": {
+   "rows": [
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 6.18,
+     "judged": true,
+     "fit_pct": 54.0,
+     "gone_pct": null,
+     "added_cm2": 0.0,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 6.18,
+     "judged": true,
+     "fit_pct": 54.0,
+     "gone_pct": null,
+     "added_cm2": 0.0,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 6.18,
+     "judged": true,
+     "fit_pct": 54.0,
+     "gone_pct": 0.9,
+     "added_cm2": 21.8,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 6.18,
+     "judged": true,
+     "fit_pct": 54.0,
+     "gone_pct": 0.9,
+     "added_cm2": 21.8,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 6.18,
+     "judged": true,
+     "fit_pct": 54.0,
+     "gone_pct": 0.9,
+     "added_cm2": 21.8,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 6.18,
+     "judged": true,
+     "fit_pct": 54.0,
+     "gone_pct": 0.9,
+     "added_cm2": 21.8,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 6.18,
+     "judged": true,
+     "fit_pct": 54.0,
+     "gone_pct": 0.9,
+     "added_cm2": 21.8,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 6.18,
+     "judged": true,
+     "fit_pct": 54.0,
+     "gone_pct": 0.9,
+     "added_cm2": 21.8,
+     "removed": []
+    }
+   ],
+   "lost_at_frame": null,
+   "final": "present",
+   "name": "제자리 · 뒤에 찍은 장 2",
+   "want": "present",
+   "ok": true
+  },
+  "ma/tl_moved_a": {
+   "rows": [
+    {
+     "status": "no_depth",
+     "target": "unknown",
+     "err": null,
+     "judged": null,
+     "fit_pct": 23.7,
+     "gone_pct": null,
+     "added_cm2": 0.0,
+     "removed": []
+    },
+    {
+     "status": "no_depth",
+     "target": "unknown",
+     "err": null,
+     "judged": null,
+     "fit_pct": 23.7,
+     "gone_pct": null,
+     "added_cm2": 0.0,
+     "removed": []
+    },
+    {
+     "status": "no_depth",
+     "target": "lost",
+     "err": null,
+     "judged": null,
+     "fit_pct": 23.7,
+     "gone_pct": 54.6,
+     "added_cm2": 0.0,
+     "removed": []
+    },
+    {
+     "status": "no_depth",
+     "target": "lost",
+     "err": null,
+     "judged": null,
+     "fit_pct": 23.7,
+     "gone_pct": 54.6,
+     "added_cm2": 0.0,
+     "removed": []
+    },
+    {
+     "status": "no_depth",
+     "target": "lost",
+     "err": null,
+     "judged": null,
+     "fit_pct": 23.7,
+     "gone_pct": 54.6,
+     "added_cm2": 0.0,
+     "removed": []
+    },
+    {
+     "status": "no_depth",
+     "target": "lost",
+     "err": null,
+     "judged": null,
+     "fit_pct": 23.7,
+     "gone_pct": 54.6,
+     "added_cm2": 0.0,
+     "removed": []
+    },
+    {
+     "status": "no_depth",
+     "target": "lost",
+     "err": null,
+     "judged": null,
+     "fit_pct": 23.7,
+     "gone_pct": 54.6,
+     "added_cm2": 0.0,
+     "removed": []
+    },
+    {
+     "status": "no_depth",
+     "target": "lost",
+     "err": null,
+     "judged": null,
+     "fit_pct": 23.7,
+     "gone_pct": 54.6,
+     "added_cm2": 0.0,
+     "removed": []
+    }
+   ],
+   "lost_at_frame": 3,
+   "final": "lost",
+   "name": "사람이 옮긴 뒤(옛 지도)",
+   "want": "lost",
+   "ok": true
+  },
+  "ma/tl_new_present": {
+   "rows": [
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 19.54,
+     "judged": false,
+     "fit_pct": 54.2,
+     "gone_pct": null,
+     "added_cm2": 0.0,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 19.54,
+     "judged": false,
+     "fit_pct": 54.2,
+     "gone_pct": null,
+     "added_cm2": 0.0,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 19.54,
+     "judged": false,
+     "fit_pct": 54.2,
+     "gone_pct": 0.0,
+     "added_cm2": 0.0,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 19.54,
+     "judged": false,
+     "fit_pct": 54.2,
+     "gone_pct": 0.0,
+     "added_cm2": 0.0,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 19.54,
+     "judged": false,
+     "fit_pct": 54.2,
+     "gone_pct": 0.0,
+     "added_cm2": 0.0,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 19.54,
+     "judged": false,
+     "fit_pct": 54.2,
+     "gone_pct": 0.0,
+     "added_cm2": 0.0,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 19.54,
+     "judged": false,
+     "fit_pct": 54.2,
+     "gone_pct": 0.0,
+     "added_cm2": 0.0,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 19.54,
+     "judged": false,
+     "fit_pct": 54.2,
+     "gone_pct": 0.0,
+     "added_cm2": 0.0,
+     "removed": []
+    }
+   ],
+   "lost_at_frame": null,
+   "final": "present",
+   "name": "새 지도 · 바라보기 영상",
+   "want": "present",
+   "ok": true
+  },
+  "ma/tl_new_look": {
+   "rows": [
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 10.3,
+     "judged": true,
+     "fit_pct": 59.6,
+     "gone_pct": null,
+     "added_cm2": 0.0,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 10.3,
+     "judged": true,
+     "fit_pct": 59.6,
+     "gone_pct": null,
+     "added_cm2": 0.0,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 10.3,
+     "judged": true,
+     "fit_pct": 59.6,
+     "gone_pct": 0.0,
+     "added_cm2": 81.6,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 10.3,
+     "judged": true,
+     "fit_pct": 59.6,
+     "gone_pct": 0.0,
+     "added_cm2": 81.6,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 10.3,
+     "judged": true,
+     "fit_pct": 59.6,
+     "gone_pct": 0.0,
+     "added_cm2": 81.6,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 10.3,
+     "judged": true,
+     "fit_pct": 59.6,
+     "gone_pct": 0.0,
+     "added_cm2": 81.6,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 10.3,
+     "judged": true,
+     "fit_pct": 59.6,
+     "gone_pct": 0.0,
+     "added_cm2": 81.6,
+     "removed": []
+    },
+    {
+     "status": "ok",
+     "target": "present",
+     "err": 10.3,
+     "judged": true,
+     "fit_pct": 59.6,
+     "gone_pct": 0.0,
+     "added_cm2": 81.6,
+     "removed": []
+    }
+   ],
+   "lost_at_frame": null,
+   "final": "present",
+   "name": "새 지도 · 뒤에 찍은 장",
+   "want": "present",
+   "ok": true
+  }
+ }
+}

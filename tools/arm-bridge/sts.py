@@ -58,9 +58,17 @@ def packet(sid, inst, params=b""):
     return b"\xff\xff" + body + bytes([checksum(body)])
 
 
+def reply_start(buf):
+    """응답 머리(ff ff)의 자리, 없으면 -1. 앞에 잡음 ff가 붙어 ff ff ff …로 오면 마지막 ff ff를 머리로 본다(서보 id는 ff가 아니다)"""
+    i = buf.find(b"\xff\xff")
+    while i >= 0 and len(buf) > i + 2 and buf[i + 2] == 0xFF:
+        i += 1
+    return i
+
+
 def parse_reply(buf, sid):
     """응답 바이트 → (err, data). 형식이 틀리면 ServoError"""
-    i = buf.find(b"\xff\xff")
+    i = reply_start(buf)
     if i < 0 or len(buf) < i + 6:
         raise ServoError("응답이 짧다(%d바이트)" % len(buf))
     rid, n, err = buf[i + 2], buf[i + 3], buf[i + 4]
@@ -113,13 +121,19 @@ class Bus:
             self.s.write(packet(sid, inst, params))
             if not reply:
                 return b""
+            # 응답은 6~8바이트다. 모자란 만큼만 읽는다: read(64)처럼 넉넉히 읽으면 pyserial이 매번 timeout(50ms)을 다 기다려
+            # 서보 다섯의 자리 읽기가 0.25초, 부하까지 0.5초였다(실물 2026-12-10: 지나며 찍는 고리가 영상마다 0.53초에 한 번 돌았다)
             buf = b""
             t_end = time.time() + self.timeout * 2
             while time.time() < t_end:
-                buf += self.s.read(64)
-                j = buf.find(b"\xff\xff")
-                if j >= 0 and len(buf) >= j + 4 and len(buf) >= j + 4 + buf[j + 3]:
-                    break
+                j = reply_start(buf)
+                if j >= 0 and len(buf) >= j + 4:
+                    need = j + 4 + buf[j + 3] - len(buf)  # 머리(ff ff id 길이) 뒤로 '길이'바이트
+                    if need <= 0:
+                        break
+                else:
+                    need = (6 if j < 0 else j + 4) - len(buf)  # 가장 짧은 응답은 6바이트
+                buf += self.s.read(max(1, need))
             try:
                 err, data = parse_reply(buf, sid)
                 return data

@@ -13,6 +13,7 @@ import { ModeNav, type NavKey } from '../app/ModeNav';
 import { Analysis } from './Analysis';
 import { Debug } from './Debug';
 import { DevLog } from './DevLog';
+import { Compare } from './Compare';
 import { WeldFxResearch } from '../weldfx/WeldFx';
 import { getMeta, type Filters, type Meta } from './api';
 import { Detail } from './Detail';
@@ -55,7 +56,7 @@ export default function Admin() {
   const pick = (key: NavKey) => {
     if (key === 'records') go(loc.filters);
     else if (key === 'analysis') go({ ...loc.filters, q: '', page: 1 }, null, false, 'analysis');
-    else if (key === 'debug' || key === 'devlog' || key === 'weldfx') go(loc.filters, null, false, key);
+    else if (key === 'debug' || key === 'devlog' || key === 'weldfx' || key === 'compare') go(loc.filters, null, false, key);
     else return false;
     return true;
   };
@@ -66,6 +67,7 @@ export default function Admin() {
     debug: '실시간 디버그',
     devlog: '개발 기록',
     weldfx: '용접 외란',
+    compare: '지도 비교',
   };
   const pageTitle = TITLE[loc.ep ? 'list' : loc.view];
   useEffect(() => {
@@ -82,8 +84,10 @@ export default function Admin() {
               ? (meta.error ?? (m ? `현장에서 가져온 기록 ${m.total.toLocaleString()}건 · ${clock(m.scanned_ts)}에 읽음` : '읽는 중'))
               : loc.view === 'debug'
                 ? '브로커에 오는 토픽을 그대로 받아 본다. 인식·팔·작업 상태가 어디서 막혔는지 가르는 화면'
-                : loc.view === 'weldfx'
-                  ? '실물 둘러보기 영상에 가상 아크광·연기·불꽃을 3D로 입히고, 영상만 보정한 것과 지도로 되살린 것을 같은 자로 잰다'
+                : loc.view === 'compare'
+                  ? '떠 둔 화면 둘을 현장 대시보드 그대로 나란히 놓고, 정확도·만드는 시간·연동 시간을 같은 표로 견준다'
+                  : loc.view === 'weldfx'
+                    ? '실물 둘러보기 영상에 가상 아크광·연기·불꽃을 3D로 입히고, 영상만 보정한 것과 지도로 되살린 것을 같은 자로 잰다'
                   : '큰 작업마다 남긴 개발 기록과 설계 결정(ADR). 그림은 개발 서버에서 저장소 파일을 그대로 읽는다'}
           </p>
         </div>
@@ -108,6 +112,8 @@ export default function Admin() {
         <DevLog />
       ) : loc.view === 'weldfx' ? (
         <WeldFxResearch />
+      ) : loc.view === 'compare' ? (
+        <Compare />
       ) : loc.view === 'analysis' ? (
         <Analysis filters={loc.filters} meta={m} tick={tick} onFilters={(f, replace) => go(f, null, replace, 'analysis')} />
       ) : (

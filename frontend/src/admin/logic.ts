@@ -76,8 +76,8 @@ export const EMPTY: Filters = { tab: 'all', site: '', cell: '', model: '', from:
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** 화면: 목록(기본), 분석(3단계, ADR 0016), 실시간 디버그·개발 기록(ADR 0026) */
-export type View = 'list' | 'analysis' | 'debug' | 'devlog' | 'weldfx';
-const VIEWS: View[] = ['list', 'analysis', 'debug', 'devlog', 'weldfx'];
+export type View = 'list' | 'analysis' | 'debug' | 'devlog' | 'weldfx' | 'compare';
+const VIEWS: View[] = ['list', 'analysis', 'debug', 'devlog', 'weldfx', 'compare'];
 
 export function parseSearch(search: string): { filters: Filters; ep: string | null; view: View } {
   const q = new URLSearchParams(search);

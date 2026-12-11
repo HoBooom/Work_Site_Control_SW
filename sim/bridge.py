@@ -149,7 +149,7 @@ class Mqtt:
 
     def _on_connect(self, c, _u, _f, rc, _p=None):
         log("MQTT 연결" if rc == 0 else f"MQTT 연결 실패 {rc}")
-        for t in ("decision", "stop", "result", "scan"):
+        for t in ("decision", "stop", "result", "scan", "look"):
             c.subscribe(self.base + "arm/" + t, qos=1)
 
     def send(self, name: str, body: dict, qos: int = 0, retain: bool = False) -> None:
@@ -215,8 +215,12 @@ class SimArm:
         self.errors: list[float] = []
         self.task_count = 0
         self.scan_req: dict | None = None
+        self.look_req: dict | None = None  # 둘러보기 뒤 대상 바라보기 자세(arm/look, ADR 0029)
+        self.trace_req: dict | None = None  # 지도로 낸 이음선 경로 승인(arm/decision.trace, ADR 0030)
         self.clutter = list(CLUTTER)
         self.change_at: float | None = None
+        self.move_at: float | None = None  # 바라보기 자세에 선 뒤 작업물(대상)을 옮길 시각(--move-target-after-look, ADR 0031)
+        self.moves = 0
         self.new_workpiece()
 
     # ── 장면 ──
@@ -293,6 +297,18 @@ class SimArm:
             Image.fromarray(np.clip(np.round(self.ds.render_depth() * 1000.0), 0, 65535).astype(np.uint16)).save(dpng, "PNG")
             self.m.send("arm/depth", {"frame_size": [int(img.shape[1]), int(img.shape[0])],
                                       "depth_png": base64.b64encode(dpng.getvalue()).decode(), "camera": self.camera_site()})
+
+    def move_target(self) -> None:
+        """사람이 용접 대상을 옮긴 것처럼 작업물을 옮긴다(ADR 0031). 지도에는 옛 자리에 있다. 번갈아 저쪽 ↔ 제자리"""
+        dx, dy = (float(v) / 1000 for v in self.a.move_target_mm.split(","))
+        sign = 1 if self.moves % 2 == 0 else -1
+        self.moves += 1
+        q, off = self.ds.q, self.ds.offset
+        self.ds.place(off[0] + sign * dx, off[1] + sign * dy, math.degrees(self.ds.yaw))
+        self.ds.set_pose(q)
+        self._gt_dense = None
+        self.t_moved = time.time()
+        log(f"대상을 옮겼다: ({sign * dx * 1000:+.0f}, {sign * dy * 1000:+.0f})mm → 옮김(mm) {(self.ds.offset[:2] * 1000).round(1).tolist()} t={self.t_moved:.3f}")
 
     def change_clutter(self) -> None:
         """둘러보기 뒤 둘레 물체를 바꾼다(현장이 변한 것처럼). 지도는 옛 모습 그대로다. 둘러보기마다 옛 자리 ↔ 새 자리를 번갈아"""
@@ -559,6 +575,12 @@ class SimArm:
     # ── 메시지 ──
     def on_messages(self) -> None:
         for name, msg in self.m.messages():
+            if name == "decision" and msg.get("trace"):
+                if msg.get("approve") and self.phase in ("searching", "waiting"):
+                    self.trace_req = msg
+                elif msg.get("approve"):
+                    self.m.send("arm/status", {"phase": "failed", "task_id": msg.get("task_id"), "message": f"이음선 경로를 받을 수 없다({self.phase})"}, qos=1)
+                continue
             if name == "decision":
                 pid = msg.get("plan_id")
                 if not self.plan or pid != self.plan["plan_id"]:
@@ -580,6 +602,11 @@ class SimArm:
                     self.scan_req = msg
                 else:
                     log("둘러보기 거절(%s)" % self.phase)
+            elif name == "look":
+                if self.phase in ("searching", "waiting") and all(n in (msg.get("joints_deg") or {}) for n in JOINTS):
+                    self.look_req = msg
+                else:
+                    log("바라보기 자세 거절(%s)" % self.phase)
             elif name == "result":
                 log("확인 결과:", msg.get("task_id"), msg.get("result"))
                 if self.phase in ("done", "failed"):
@@ -595,38 +622,186 @@ class SimArm:
         self.progress = 0.0
         self.set_phase("scanning", None, "start")
         log(f"둘러보기 {scan_id}: 시점 {total}")
-        seq, cur = 0, q0
-        for k, (ring, q, view) in enumerate(steps):
-            q = np.asarray(q, float)
-            yield from self.move_to(np.radians(q), max(0.3, float(np.max(np.abs(q - cur))) / 60.0))
-            cur = q
-            if not view:
-                continue
+        motion = msg.get("motion") or "stop"
+        deg_s = float(msg.get("sweep_deg_s") or arm_scan.SWEEP_DEG_S)
+        rn = arm_scan.runs(steps) if motion == "sweep" else {}   # 서지 않고 지나는 줄(ADR 0032)
+        pace = self.a.real_pace                                    # 실물에서 잰 빠르기를 흉내 낸다(연동 시간을 실물처럼 보려고)
+        t_scan = time.time()
+        if rn:
+            log(f"지나며 찍기 {deg_s:.0f}°/s × {len(rn)}줄, 관절 각을 영상보다 {self.a.scan_lag_ms:.0f}ms 늦게 읽는다")
+        import base64
+        seq, cur = [0], q0
+
+        def shoot(ring, last, q_rep=None, rate=None):
+            """지금 자세에서 한 시점. q_rep·rate가 있으면 움직이는 중에 찍은 시점(관절 각은 조금 늦게 읽은 값)"""
             with self.ds.truth():
                 rgb = self.ds.render()
                 depth = self.ds.render_depth()
                 cam = self.camera_site()
-                laser_px = None  # 둘러보기는 레이저를 끄고 찍는다(가상 팔의 빛줄기는 실행 때만 켜진다). 레이저 점 없이 지도를 만든다
+                laser_px = self.laser_px()  # 둘러보기는 레이저를 끄고 찍는다(laser off: 지도 보정은 쓰지 않는다). 점 자리는 레이저 줄기 맞추기에 준다(ADR 0030)
             buf = io.BytesIO()
             Image.fromarray(rgb).save(buf, format="JPEG", quality=88)
             dpng = io.BytesIO()
             Image.fromarray(np.clip(np.round(depth * 1000.0), 0, 65535).astype(np.uint16)).save(dpng, "PNG")
-            import base64
             self.m.send("arm/view", {
-                "scan_id": scan_id, "seq": seq, "total": total, "last": k == len(steps) - 1, "ring": ring,
-                "joints_deg": self.joints_deg(), "laser_px": laser_px, "laser": "off", "frame_size": [int(rgb.shape[1]), int(rgb.shape[0])],
+                "scan_id": scan_id, "seq": seq[0], "total": total, "last": last, "ring": ring,
+                "joints_deg": self.joints_deg() if q_rep is None else arm_scan.joints_dict(q_rep),
+                **({} if rate is None else {"motion": "sweep", "joint_rate_deg_s": arm_scan.joints_dict(rate)}),
+                "laser_px": laser_px, "laser": "off", "frame_size": [int(rgb.shape[1]), int(rgb.shape[0])],
                 "jpeg": base64.b64encode(buf.getvalue()).decode(), "depth_png": base64.b64encode(dpng.getvalue()).decode(), "camera": cam,
             }, qos=1)
-            seq += 1
-            self.progress = seq / total
-            self.step = f"{ring} {seq}/{total}"
+            seq[0] += 1
+            self.progress = seq[0] / total
+            self.step = f"{ring} {seq[0]}/{total}"
             self.send_frame(rgb, force=True)
             self.status(force=True)
-            yield
+
+        def go(q):
+            d = float(np.max(np.abs(q - cur)))
+            sec = d / arm_scan.MOVE_DEG_S + 0.13 * math.ceil(d / arm_scan.CHUNK_DEG) if pace else max(0.3, d / 60.0)
+            yield from self.move_to(np.radians(q), max(0.1, sec))
+
+        def stand():  # 서서 찍는 곳의 고정 시간(실물: 흔들림 기다림 + 카메라 버퍼 + 서보 읽기)
+            t0 = time.time()
+            while pace and time.time() - t0 < arm_scan.STOP_S - 1.0 / FPS:
+                yield
+
+        k = 0
+        while k < len(steps):
+            ring, q, view = steps[k]
+            q = np.asarray(q, float)
+            if float(np.max(np.abs(q - cur))) > 0.01:
+                yield from go(q)
+            cur = q
+            if k in rn:
+                j = rn[k]
+                qs = [np.asarray(s_[1], float) for s_ in steps[k:j + 1]]
+                d = 1.0 if qs[-1][0] > qs[0][0] else -1.0
+                T, at = arm_scan.sweep_profile(qs[-1][0] - qs[0][0], deg_s)
+                pan = lambda t: qs[0][0] + d * at(t)[0]  # noqa: E731
+                yield from stand()
+                shoot(ring, False)
+                yield
+                frame_s, lag = 1.0 / 30.0, self.a.scan_lag_ms / 1000.0
+                marks = []   # (영상이 찍힌 때, 그 시점의 자세): 그 각을 지난 뒤의 첫 영상(카메라 30장/초)
+                for qk in qs[1:-1]:
+                    tc = arm_scan.crossing_time(at, T, abs(qk[0] - qs[0][0]) - arm_scan.SWEEP_EARLY_DEG)
+                    marks.append((math.ceil(tc / frame_s) * frame_s, qk))
+                t0, t = time.time(), 0.0
+                while t < T:
+                    t = min(T, time.time() - t0)
+                    while marks and marks[0][0] <= t:
+                        t_img, qk = marks.pop(0)
+                        self.ds.set_pose(np.radians(np.r_[pan(t_img), qk[1:]]))
+                        shoot(ring, False, q_rep=[pan(t_img + lag)] + list(qk[1:]), rate=[d * at(t_img + lag)[1], 0.0, 0.0, 0.0, 0.0])
+                    self.ds.set_pose(np.radians(np.r_[pan(t), qs[0][1:]]))
+                    yield
+                self.ds.set_pose(np.radians(qs[-1]))
+                cur = qs[-1]
+                yield from stand()
+                shoot(ring, j == len(steps) - 1)
+                yield
+                k = j + 1
+                continue
+            if view:
+                yield from stand()
+                shoot(ring, k == len(steps) - 1)
+                yield
+            k += 1
+        log(f"둘러보기 {scan_id} 끝: {time.time() - t_scan:.1f}초({motion}{', 실물 빠르기' if pace else ''})")
         self.progress = None
         self.set_phase("searching", "둘러보기 끝", None)
         if self.a.change_after_scan is not None:
             self.change_at = time.time() + self.a.change_after_scan
+        t_end = time.time()  # 지도가 대상 바라보기 자세를 낼 때까지 그 자리에서 기다린다(오면 loop가 look_pose로 바꾼다)
+        while time.time() - t_end < self.a.look_wait_s:
+            yield
+
+    def look_pose(self, msg: dict):
+        """대상 바라보기 자세(ADR 0029): 실물과 같은 길(arm_scan.look_route)로 가서 그 자리에 선다(look_hold_s 뒤 시연 흐름으로)"""
+        goal = [float(msg["joints_deg"][n]) for n in JOINTS]
+        label = msg.get("label") or "대상"
+        self.plan = None
+        self.progress = 0.0
+        self.set_phase("scanning", f"{label} 바라보는 자세로", "look")
+        cur = np.degrees(self.ds.q)
+        route = arm_scan.look_route(cur.tolist(), goal)
+        for k, q in enumerate(route):
+            q = np.asarray(q, float)
+            yield from self.move_to(np.radians(q), max(0.3, float(np.max(np.abs(q - cur))) / 60.0))
+            cur = q
+            self.progress = (k + 1) / len(route)
+        self.progress = None
+        log(f"바라보기 자세: {msg.get('scan_id')} {label} {self.joints_deg()}")
+        self.set_phase("searching", f"{label} 바라보는 중", None)
+        if msg.get("scan_id"):  # 닿은 자리에서 한 장(ring look): 지도가 이것으로 이음선 경로를 낸다(ADR 0030)
+            import base64
+            with self.ds.truth():
+                rgb = self.ds.render()
+                laser_px = self.laser_px()
+            buf = io.BytesIO()
+            Image.fromarray(rgb).save(buf, format="JPEG", quality=92)
+            self.m.send("arm/view", {"scan_id": msg["scan_id"], "seq": 0, "total": 1, "last": True, "ring": "look", "joints_deg": self.joints_deg(),
+                                     "laser_px": laser_px, "laser": "off", "frame_size": [int(rgb.shape[1]), int(rgb.shape[0])],
+                                     "jpeg": base64.b64encode(buf.getvalue()).decode()}, qos=1)
+        if self.a.move_target_after_look is not None and self.moves < self.a.move_target_times:
+            self.move_at = time.time() + self.a.move_target_after_look
+        t0 = time.time()
+        while time.time() - t0 < self.a.look_hold_s:
+            yield
+
+    def laser_px(self):
+        """레이저 줄기가 닿는 점의 영상 자리(빛줄기를 켜지 않아도 기하로 안다). 안 보이면 None"""
+        hit, _, _ = self.ds.s.laser_hit()
+        if hit is None:
+            return None
+        uv, z = self.ds.project(np.asarray(hit, float)[None])
+        u, v = float(uv[0][0]), float(uv[0][1])
+        if z[0] <= 0 or not (0 <= u < self.ds.w and 0 <= v < self.ds.h):
+            return None
+        return [round(u, 1), round(v, 1)]
+
+    def weld_trace(self, msg: dict):
+        """지도로 낸 이음선 경로(ADR 0030): 관절 경로를 따라가며 레이저 점이 이음선 정답에서 얼마나 떨어졌나를 잰다"""
+        tr = msg["trace"]
+        path = [np.asarray(q, float) for q in tr["joints_path"]]
+        back = np.asarray(tr["return_deg"], float)
+        self.task, self.plan, self.progress, self.errors = msg.get("task_id"), None, 0.0, []
+        self.set_phase("running", f"{tr.get('label') or '대상'} 이음선 따라가기", "approach")
+        cur = np.degrees(self.ds.q)
+        yield from self.move_to(np.radians(path[0]), max(0.3, float(np.max(np.abs(path[0] - cur))) / 60.0))
+        self.ds.beam, self.step = True, "weld"
+        n = len(path)
+        for k, q in enumerate(path):
+            if self.stop_req:
+                break
+            self.ds.set_pose(np.radians(q))
+            with self.ds.truth():
+                hit, _, _ = self.ds.s.laser_hit()
+            if hit is not None:
+                self.ds.trail.append(hit)
+                self.errors.append(self.gt_error_mm(hit))
+            self.progress = 0.02 + 0.93 * k / max(1, n - 1)
+            for _ in range(max(1, int(int(tr.get("step_ms", 330)) / 1000.0 * FPS))):
+                yield
+        self.ds.beam = False
+        e = np.array(self.errors) if self.errors else np.zeros(1)
+        log(f"이음선 따라가기 끝: 점 {n}, 레이저 점 ↔ 이음선 정답 평균 {e.mean():.2f}mm · 최대 {e.max():.2f}mm")
+        self.step = "retract"
+        yield from self.move_to(np.radians(back), 0.8)
+        stopped = self.stop_req
+        self.stop_req = None
+        self.progress = 1.0
+        self.set_phase("stopped" if stopped else "done", None if not stopped else "정지 명령",
+                       None)
+        t0 = time.time()
+        while time.time() - t0 < 1.0:
+            yield
+        self.task, self.progress = None, None
+        self.set_phase("searching", f"이음선 따라가기 끝 · 레이저 ↔ 정답 평균 {e.mean():.1f}mm", None)
+        t0 = time.time()
+        while time.time() - t0 < self.a.look_hold_s:
+            yield
 
     # ── 큰 흐름 ──
     def cycle(self):
@@ -689,6 +864,10 @@ class SimArm:
             self.on_messages()
             if self.scan_req is not None:
                 gen, self.scan_req = self.lookaround(self.scan_req), None
+            elif self.look_req is not None:
+                gen, self.look_req = self.look_pose(self.look_req), None
+            elif self.trace_req is not None:
+                gen, self.trace_req = self.weld_trace(self.trace_req), None
             try:
                 next(gen)
             except StopIteration:
@@ -696,6 +875,9 @@ class SimArm:
             if self.plan and self.phase == "waiting" and t - self.t_plan >= PLAN_EVERY:
                 self.t_plan = t
                 self.m.send("arm/plan", self.plan, qos=1)
+            if self.move_at is not None and t >= self.move_at:
+                self.move_at = None
+                self.move_target()
             if self.change_at is not None and t >= self.change_at:
                 self.change_at = None
                 self.change_clutter()
@@ -739,6 +921,16 @@ def make_parser() -> argparse.ArgumentParser:
                     help="가까이 보기·따라가기 중에는 지도를 쌓지 않는다(기본: 계속 쌓는다, ADR 0017)")
     ap.add_argument("--no-arm-depth", dest="arm_depth", action="store_false",
                     help="영상마다 렌더러 깊이·자세(arm/depth)를 내지 않는다(실물 인식 Mock이 쓴다, ADR 0028)")
+    ap.add_argument("--real-pace", action="store_true",
+                    help="둘러보기를 실물에서 잰 빠르기로(서는 곳마다 1.55초, 옮겨 가기 26°/s). 기본은 빠르게(연동 시간을 실물처럼 보려면 켠다, ADR 0032)")
+    ap.add_argument("--scan-lag-ms", type=float, default=60.0,
+                    help="지나며 찍을 때(arm/scan motion sweep) 관절 각을 영상보다 이만큼 늦게 읽는다. 지도가 스스로 풀어야 한다(ADR 0032)")
+    ap.add_argument("--look-wait-s", type=float, default=30.0, help="둘러보기 뒤 대상 바라보기 자세(arm/look)를 기다리는 시간(ADR 0029)")
+    ap.add_argument("--look-hold-s", type=float, default=60.0, help="바라보기 자세에 서 있는 시간. 그 뒤 시연 흐름(훑기·제안)으로 돌아간다")
+    ap.add_argument("--move-target-after-look", type=float, default=None, metavar="S",
+                    help="바라보기 자세에 선 지 S초 뒤 작업물(대상)을 옮긴다: 대상이 화각에서 사라지면 스스로 다시 둘러보는 흐름을 본다(ADR 0031)")
+    ap.add_argument("--move-target-mm", default="-55,-70", metavar="DX,DY", help="옮길 거리(mm, 팔 밑동 좌표). 번갈아 저쪽 ↔ 제자리")
+    ap.add_argument("--move-target-times", type=int, default=1, help="몇 번 옮길지(바라보기 자세에 설 때마다 한 번)")
     ap.add_argument("--change-after-scan", type=float, default=None, metavar="S",
                     help="둘러보기가 끝나고 S초 뒤 둘레 원기둥을 작업 자리 옆으로 옮긴다(지도 바뀜 시연, ADR 0028)")
     return ap

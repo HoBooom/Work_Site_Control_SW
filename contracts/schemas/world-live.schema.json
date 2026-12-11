@@ -299,7 +299,7 @@
         },
         "judged": {
           "type": "boolean",
-          "description": "이 장면으로 바뀜을 판단했나(깊이가 지도와 너무 어긋난 장면은 색만 칠하고 판단하지 않는다)"
+          "description": "이 장면으로 '새로 생김'을 판단했나(모든 칸의 높이 오차 중앙값이 15mm를 넘는 장면은 색만 칠하고 판단하지 않는다)"
         },
         "rise_mm": {
           "type": "number",
@@ -310,6 +310,16 @@
           "type": "integer",
           "minimum": 0,
           "description": "배율을 따로 맞춘 화면 조각 수"
+        },
+        "fit_pct": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "지도 깊이와 견준 픽셀 가운데 '지도대로' 맞은 몫(%). 가까이서 본 물체가 옮겨지면 낮아진다"
+        },
+        "judged_removed": {
+          "type": "boolean",
+          "description": "이 장면으로 '없어짐'을 판단했나. judged가 false여도 지도대로 맞은 칸의 오차가 작으면 true(대상이 옮겨져 화면의 절반이 바뀐 장면, ADR 0031)"
         }
       }
     }

@@ -22,6 +22,7 @@ from __future__ import annotations
 import copy
 import json
 import math
+import os
 import queue
 import threading
 import time
@@ -774,6 +775,19 @@ def hull_area(poly: np.ndarray) -> float:
     return 0.5 * abs(float(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1))))
 
 
+def poly_centroid(poly: np.ndarray) -> np.ndarray:
+    """다각형의 넓이 중심 (2,). 꼭짓점 평균은 꼭짓점이 한쪽에 몰리면(같은 윤곽이라도 계산마다 꼭짓점 수가 다르다) 몇 mm씩 흔들린다.
+    넓이가 없으면(점·선) 꼭짓점 평균"""
+    poly = np.asarray(poly, float)[:, :2]
+    x, y = poly[:, 0], poly[:, 1]
+    xn, yn = np.roll(x, -1), np.roll(y, -1)
+    cr = x * yn - xn * y
+    a2 = float(cr.sum())
+    if abs(a2) < 1e-6:
+        return poly.mean(0)
+    return np.array([float(((x + xn) * cr).sum()), float(((y + yn) * cr).sum())]) / (3.0 * a2)
+
+
 def obj_shape(P: np.ndarray, cell: float = 8.0) -> tuple[np.ndarray, float]:
     """바닥 윤곽(볼록 껍질, (K, 2))과 높이(작업대에서 95% 높이)"""
     c = np.unique(np.floor(P[:, :2] / cell).astype(np.int64), axis=0)
@@ -1001,6 +1015,7 @@ class ReconWorld:
         self.prompts = prompts or PROMPTS
         self.refine_above_px, self.max_points, self.out_dir, self.log = refine_above_px, max_points, out_dir, log
         self.refine_views = refine_views  # 시점마다 자세 다듬기(ADR 0022)
+        self.time_fix = os.environ.get("WORLD_TIME_FIX", "1") != "0"  # 움직이며 찍은 시점의 영상 ↔ 관절 각 시각 차이를 푼다(ADR 0032). 끄는 것은 실험용(WORLD_TIME_FIX=0)
         self._rf: tuple | None = None
         self.refine_kw: dict = {}  # RC.refine_views에 넘길 값(실험용)
         self._sparse: dict = {}
@@ -1025,6 +1040,7 @@ class ReconWorld:
         self._mcache: dict | None = None
         self._mhit = 0
         self._rf = None                # 미리 시작한 시점 자세 다듬기 (스레드, 결과 상자)
+        self._dt = None                # 영상 ↔ 관절 각 시각 차이를 푼 보고(ADR 0032, 한 번만)
         self._sparse = {}
         self.rig = copy.deepcopy(self.rig0) if self.rig0 is not None else None
         self.frames: list[dict] = []   # 고리 시점(지도에 쓴다)
@@ -1043,6 +1059,8 @@ class ReconWorld:
         rgb = _decode(view["jpeg"])
         f = {"seq": int(view.get("seq") or 0), "ring": view.get("ring"), "joints_deg": view["joints_deg"], "laser_px": view.get("laser_px"),
              "laser": view.get("laser", "always_on"), "rgb": rgb}
+        if view.get("joint_rate_deg_s"):  # 움직이는 중에 찍은 시점(ADR 0032): 시각 차이를 풀 때 쓴다(_time_fix)
+            f["rate"] = {k: float(v) for k, v in view["joint_rate_deg_s"].items()}
         if view.get("depth_png") and view.get("camera"):  # 가상 팔: Mock 대응점·깊이의 재료
             c = view["camera"]
             x, y, z, w = c["orientation_xyzw"]
@@ -1207,12 +1225,21 @@ class ReconWorld:
             self.final = {"P": np.zeros((0, 3)), "C": np.zeros((0, 3)), "objects": []}
             self.report = rep
             return
+        # 0. 움직이며 찍은 시점이 있으면 영상 ↔ 관절 각 시각 차이부터 푼다(ADR 0032). 뒤의 모든 계산이 고친 관절 각을 쓴다
+        tf = self._time_fix()
+        if tf and tf.get("moving_views"):
+            rep["time_offset"] = tf
         # 1. 보정: 저장해 둔 값으로 에피폴라 오차가 크면(팔을 다시 조립했다·카메라가 돌았다) 이 둘러보기로 다시 맞춘다
         S = RC.subsample(self.M, 200)
         T = [rig.pose(f["joints_deg"]) for f in frames]
         before = float(np.median(np.abs(np.concatenate([RC.sampson_px(rig, rig.p, T[i], T[j], xa, xb) for (i, j), (xa, xb, _) in S.items()])))) if S else 0.0
         rep["sampson_px"] = round(before, 2)
-        if before > self.refine_above_px and len(S) >= 20:
+        # 움직이며 찍은 둘러보기(ADR 0032)로는 다시 맞추지 않는다: 남은 오차는 시점마다의 시각 흔들림이라 장착 값 8개에 넣으면 값이 틀어진다
+        # (실물 2026-12-10: 1.75px에서 다시 맞추자 이음선이 25~32mm 옮겨 갔다). 그 흔들림은 아래 시점마다 자세 다듬기가 맡는다
+        moving = sum(1 for f in frames if f.get("rate"))
+        if moving and before > self.refine_above_px:
+            rep["recalibrate_skipped"] = f"움직이며 찍은 시점 {moving}"
+        if before > self.refine_above_px and len(S) >= 20 and not (moving and os.environ.get("WORLD_SWEEP_RECAL", "0") != "1"):
             try:
                 r2 = copy.deepcopy(rig)
                 cr = RC.calibrate(r2, frames, self.M, log=lambda *a: None)
@@ -1423,10 +1450,28 @@ class ReconWorld:
             return g, "fill"
         return gt, "tri"
 
+    def _time_fix(self) -> dict | None:
+        """움직이며 찍은 시점의 관절 각을 영상이 찍힌 때로 옮긴다(ADR 0032, RC.time_offset). 한 번만. 읽은 값은 joints_read에 둔다"""
+        if self._dt is not None or self.rig is None or not self.M or not self.time_fix:
+            return self._dt
+        try:
+            dt, rep = RC.time_offset(self.rig, self.frames, self.M)
+        except Exception as e:  # noqa: BLE001  안 되면 읽은 관절 각 그대로
+            dt, rep = None, {"error": str(e)[:200]}
+        self._dt = rep
+        if dt:
+            for f in self.frames:
+                if f.get("rate"):
+                    f["joints_read"] = dict(f["joints_deg"])
+                    f["joints_deg"] = RC.shifted(f, dt)
+            self.log(f"영상 ↔ 관절 각 시각 차이 {dt:+.0f}ms(에피폴라 {rep.get('px_before')} → {rep.get('px_after')}px, 밑동 {rep.get('shift_deg')}°)")
+        return rep
+
     def _start_refine(self) -> None:
         """시점 자세 다듬기를 뒤에서 미리 시작한다. 마지막 고리 시점 뒤에 팔이 시작 자세로 돌아오는 15초가 비어 있다"""
         if not self.refine_views or self._rf is not None or len(self.frames) < 3 or not self.M:
             return
+        self._time_fix()
         n, rig, frames, M = len(self.frames), self.rig, list(self.frames), dict(self.M)
         box: dict = {"n": n}
 
@@ -1619,6 +1664,71 @@ class ReconWorld:
                              "target": next((o["label"] or "덩어리" for o in objs if o["kind"] == "target"), None),
                              "heights": [round(o["height"]) for o in objs[:8]], **({"report": self.report} if self.final is not None else {})}
         return body
+
+    def look_message(self) -> dict:
+        """대상(연결핀)을 바라보는 팔 자세(world/look, ADR 0029). 지도가 끝난 뒤(final)에만. 바라보는 점 = 대상 윤곽 가운데, 높이의 절반"""
+        import look_pose as LP  # noqa: PLC0415
+
+        body = {"map_id": (self.scan_id or "scan")[:64]}
+        tgt = next((o for o in (self.final or {}).get("objects", []) if o["kind"] == "target"), None)
+        if tgt is None or self.rig is None or not self.homes:
+            return {**body, "status": "no_target", "message": "지도에 대상이 없다" if tgt is None else "시작 자세를 모른다"}
+        fp = np.asarray(tgt["footprint"], float)
+        # 바라보는 점 = 윤곽의 넓이 중심. 꼭짓점 평균을 쓰던 때는 같은 둘러보기를 다시 계산해도 바라보는 점이 9~16mm,
+        # 관절이 2~4° 달랐다(실물 2026-12-10: 윤곽을 싼 네모는 0.0mm 같았는데 꼭짓점 수가 달랐다)
+        aim = np.r_[poly_centroid(fp), max(float(tgt["height"]), 10.0) / 2.0]
+        site = lambda p: [round(float(v), 1) for v in self.place.to_site(np.asarray(p, float))[0]]  # noqa: E731
+        body.update(target_mm=site(aim), label=KO.get(tgt["label"], tgt["label"]) if tgt["label"] else "대상")
+        r = LP.solve(self.rig, self.A, aim, self.homes[-1]["joints_deg"])
+        if r is None:
+            return {**body, "status": "unreachable", "message": "대상을 둘러보기 범위 안의 자세로 바라볼 수 없다(밑동에 너무 가깝거나 멀다)"}
+        return {**body, "status": "ok", "joints_deg": r["joints_deg"], "camera_mm": site(r["camera_mm"]), "distance_mm": r["distance_mm"],
+                "down_deg": r["down_deg"], "center_err_px": r["center_err_px"]}
+
+    def weld_message(self, view: dict, seam: int | None = None) -> dict:
+        """바라보기 자세에서 찍은 한 장(arm/view ring look) → 연결핀 칼라 이음선 경로(world/weld, ADR 0030). 지도가 끝난 뒤에만"""
+        import weld_path as WP  # noqa: PLC0415
+
+        body = {"map_id": (self.scan_id or "scan")[:64]}
+        tgt = next((o for o in (self.final or {}).get("objects", []) if o["kind"] == "target"), None)
+        if tgt is None or self.rig is None:
+            return {**body, "status": "no_pin", "message": "지도에 대상이 없다"}
+        label = KO.get(tgt["label"], tgt["label"]) if tgt.get("label") else "대상"
+        body["label"] = label
+        beam = WP.beam_from_views(self.rig, self.A, [{"joints_deg": f["joints_deg"], "laser_px": f.get("laser_px"), "ring": f["ring"]}
+                                                     for f in self.frames + self.homes])
+        if beam is None:
+            return {**body, "status": "unreachable", "message": "둘러보기의 레이저 점이 모자라 레이저 줄기를 모른다"}
+        rgb = _decode(view["jpeg"])
+        gray = rgb.astype(np.float32) @ np.array([0.299, 0.587, 0.114], np.float32)
+        q = {k: float(v) for k, v in view["joints_deg"].items()}
+        pin, rep = WP.fit_pin(self.rig, self.A, tgt, gray, q, mask=WP.laser_mask(rgb, view.get("laser_px")))
+        if pin is None:
+            return {**body, "status": "no_seam" if "칼라" in rep.get("why", "") else "no_pin", "message": rep.get("why", "")[:500]}
+        r = WP.plan(self.rig, self.A, beam, pin, q, seam=seam)
+        site = lambda P: [[round(float(v), 1) for v in p] for p in self.place.to_site(self.A_inv(np.asarray(P, float)))]  # noqa: E731
+        body["pin"] = pin.to_json()
+        if r["status"] != "ok":
+            return {**body, "status": "unreachable", "message": f"레이저가 닿는 둘레가 {r['length_mm']:.0f}mm뿐이다(바라보기 자세에서 칼라 끝)"}
+        J = WP.order_from(r["joints"], q)
+        flip = J is not r["joints"]
+        px, P = (r["px"][::-1], r["points_mm"][::-1]) if flip else (r["px"], r["points_mm"])
+        w, h = self.rig.size
+        conf = float(min(1.0, 0.4 + 0.3 * min(1.0, min(pin.scores) / 40.0) + 0.3 * min(1.0, r["length_mm"] / 25.0)))
+        return {**body, "status": "ok", "plan_id": f"w-{(self.scan_id or 'scan')[-12:]}-{'plus' if r['seam'] else 'minus'}"[:64],
+                "seam": "plus" if r["seam"] else "minus",
+                "path_px": [[round(float(min(max(x, 0), w - 1)), 1), round(float(min(max(y, 0), h - 1)), 1)] for x, y in px],
+                "frame_size": [int(w), int(h)], "seam_mm": site(P), "joints_path": [[round(float(v), 2) for v in j] for j in J],
+                "return_deg": [round(q[n], 2) for n in WP.JOINTS], "length_mm": round(r["length_mm"], 1),
+                "standoff_mm": [round(v, 1) for v in r["standoff_mm"]], "incidence_deg": round(r["incidence_deg"], 1),
+                "clear_mm": round(r["clear_mm"], 1), "confidence": round(conf, 3),
+                "step_ms": int(round(WP.STEP_MM / WP.SPEED_MM_S * 1000)), "dwell_ms": 1200,
+                "message": f"칼라 끝 둘레 {r['length_mm']:.0f}mm, 레이저 {r['standoff_mm'][0]:.0f}~{r['standoff_mm'][1]:.0f}mm"}
+
+    def A_inv(self, P: np.ndarray) -> np.ndarray:
+        """작업대 좌표 → 밑동 좌표(place.to_site는 밑동 좌표를 받는다)"""
+        Ai = np.linalg.inv(self.A)
+        return P @ Ai[:3, :3].T + Ai[:3, 3]
 
     def home_drift(self) -> tuple[float, float] | None:
         if len(self.homes) < 2 or self.rig is None:

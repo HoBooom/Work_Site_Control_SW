@@ -34,3 +34,25 @@ describe('현장 대시보드 단계', () => {
     expect(v.headline).toContain('긴급정지');
   });
 });
+
+describe('대상 바라보기 자세(ADR 0029)', () => {
+  it('팔이 scanning·look이면 둘러보기가 아니라 용접 자리 찾기 단계다', () => {
+    const v = stepView({ task: 'idle', armPhase: 'scanning', armStep: 'look', hasWorld: true, hasTarget: true });
+    expect(v.current).toBe(1);
+    expect(v.headline).toContain('바라보는 자세');
+    expect(stepView({ task: 'idle', armPhase: 'scanning', armStep: 'near 3/59', hasWorld: false, hasTarget: false }).current).toBe(0);
+  });
+});
+
+describe('대상을 잃으면 다시 둘러보기(ADR 0031)', () => {
+  it('대상이 사라져 팔이 다시 둘러보면 그렇게 알린다', () => {
+    const v = stepView({ task: 'idle', armPhase: 'scanning', armStep: 'near 3/59', hasWorld: true, hasTarget: true, targetLost: true });
+    expect(v.current).toBe(0);
+    expect(v.headline).toContain('사라졌다');
+    expect(v.headline).toContain('다시 둘러보는 중');
+  });
+  it('아직 둘러보기 전이면 사라졌다고만 알린다. 실행 중에는 바꾸지 않는다', () => {
+    expect(stepView({ task: 'idle', armPhase: 'searching', hasWorld: true, hasTarget: true, targetLost: true }).headline).toContain('사라졌다');
+    expect(stepView({ task: 'running', armPhase: 'running', hasWorld: true, hasTarget: true, targetLost: true }).headline).not.toContain('사라졌다');
+  });
+});

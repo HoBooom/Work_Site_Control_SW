@@ -51,9 +51,10 @@
         "mid",
         "far",
         "up",
-        "high"
+        "high",
+        "look"
       ],
-      "description": "어느 줄의 시점인가: home 시작 자세, near 아래·가까이, mid 그 사이, far 멀리, up 수평·위, high 팔을 세워 더 높이서(chase 둘러보기)"
+      "description": "어느 줄의 시점인가: home 시작 자세, near 아래·가까이, mid 그 사이, far 멀리, up 수평·위, high 팔을 세워 더 높이서(chase 둘러보기). look: 둘러보기 뒤 대상 바라보기 자세에 닿아 찍은 한 장(ADR 0030, seq 0·total 1·last true, scan_id는 그 둘러보기). 지도는 이 장을 둘러보기에 넣지 않고 이음선 경로를 낸다"
     },
     "joints_deg": {
       "type": "object",
@@ -143,6 +144,21 @@
         "always_on"
       ],
       "description": "찍을 때 레이저 상태(arm/status의 laser와 같다). off가 기본이다: 둘러보기는 레이저를 끄고 찍는다"
+    },
+    "motion": {
+      "type": "string",
+      "enum": [
+        "stop",
+        "sweep"
+      ],
+      "description": "이 시점을 서서 찍었나(stop, 없으면 stop), 움직이는 중에 찍었나(sweep, ADR 0032)"
+    },
+    "joint_rate_deg_s": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "number"
+      },
+      "description": "sweep 시점: 찍는 순간 관절이 돌던 빠르기(모델 관절 이름 → deg/s, 부호 있음). 지도가 영상과 관절 각의 시각 차이를 풀 때 쓴다(관절 각 + 빠르기 × 시각 차이). 서서 찍은 시점은 없다"
     }
   }
 }

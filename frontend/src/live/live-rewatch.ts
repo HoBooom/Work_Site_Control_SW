@@ -1,6 +1,7 @@
 /**
  * 화각 칸 다시 보기(ADR 0028): world/live를 화면 좌표(작업 자리 m)로 옮기고, 지도를 회색으로 칠할 때 쓰는 셈.
- * 지도(world)는 한 번 세운 뒤 회색, 손목 카메라가 지금 보는 칸(view)만 컬러. 바뀐 곳(changes)은 카메라가 떠나도 남는다.
+ * 손목 카메라가 지금 보는 칸(view)을 지금 색으로 지도 위에 얹는다. 바뀐 곳(changes)은 카메라가 떠나도 남는다.
+ * 지도를 회색으로 칠하던 것은 2026-12-10 사용자 요청으로 기본에서 뺐다(제 색. 회색은 /live·/field ?grey=1)
  */
 import type { WorldLive } from "../contracts/messages.gen";
 

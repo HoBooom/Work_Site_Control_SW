@@ -78,6 +78,7 @@ class Runtime:
         if bind:
             bind(self)
         self._queue: asyncio.Queue | None = None
+        self._target_alarm: dict[str, tuple[str, str | None]] = {}  # 대상 사라짐 알람을 올린 (종류, 지도)(ADR 0031)
 
     # 카메라 성질(실제 팔 카메라만 다르다: adapters/arm_camera.py)
     def camera_static(self, cell: str) -> bool:
@@ -278,6 +279,7 @@ class Runtime:
         if not u:
             return
         cmd_id = payload.get("cmd_id")
+        auto = payload.get("reason") == "target_lost"  # 서버가 스스로(ADR 0031). 사람 명령이 아니니 거부를 알람으로 내지 않는다
         f = getattr(self.robot, "scan", None)
         why = None
         if f is None or not f(cell, dry=True):
@@ -286,10 +288,17 @@ class Runtime:
             why = f"작업 중({u.state})에는 둘러보지 않는다. 끝나거나 거부한 뒤에 한다"
         if why:
             log.info("%s scan → 거부: %s", cell, why)
-            self._send(cell, [m.alarm(u, "warning", "CMD_REJECTED", f"scan 거부: {why}", cmd_id=cmd_id)])
+            if not auto:
+                self._send(cell, [m.alarm(u, "warning", "CMD_REJECTED", f"scan 거부: {why}", cmd_id=cmd_id)])
             return
-        scan_id = f(cell)
-        log.info("%s scan → 팔에 보냄(%s)", cell, scan_id)
+        if auto:
+            scan_id = f(cell, reason="target_lost")
+            name = payload.get("label") or "용접 대상"
+            self._send(cell, [m.alarm(u, "warning", "TARGET_LOST", f"{name} 사라짐: 보던 자리가 비었다 → 주변을 다시 둘러본다", alarm_id=f"target-lost-{cell}")])
+            self._target_alarm[cell] = ("rescan", payload.get("map_id"))
+        else:
+            scan_id = f(cell)
+        log.info("%s scan → 팔에 보냄(%s%s)", cell, scan_id, ", 대상이 사라져 스스로" if auto else "")
 
     def invalid_command(self, cell: str | None, name: str, payload: object) -> None:
         cmd_id = payload.get("cmd_id") if isinstance(payload, dict) and isinstance(payload.get("cmd_id"), str) else None
@@ -302,6 +311,45 @@ class Runtime:
         f = getattr(self.robot, "arm_message", None)
         if f and cell in self.units:
             f(cell, name, payload)
+
+    def look_message(self, cell: str, payload: dict) -> None:
+        """둘러보기 지도가 낸 대상 바라보기 자세(world/look, ADR 0029). 팔 어댑터가 조건을 보고 팔에 보낸다. 작업 상태는 바꾸지 않는다"""
+        f = getattr(self.robot, "look", None)
+        u = self.units.get(cell)
+        if f and u:
+            f(cell, payload, u.state)
+
+    def target_message(self, cell: str, payload: dict) -> None:
+        """대상이 제자리에 있나(world/target, ADR 0031). lost면 팔 어댑터가 조건을 보고, 되면 다시 둘러보기를 줄에 넣는다.
+        그 지도로 낸 제안이 승인을 기다리고 있으면(proposed) 먼저 거둔다: 대상이 없으니 그 경로는 쓸 수 없다"""
+        u = self.units.get(cell)
+        if not u:
+            return
+        lost_map = self._target_alarm.get(cell)
+        if payload.get("status") == "present" and lost_map and payload.get("map_id") != lost_map[1]:  # 새 지도에서 다시 찾았다 → 알람을 내린다
+            self._target_alarm.pop(cell, None)
+            self._send(cell, [m.alarm(u, "warning", "TARGET_LOST", "대상을 다시 찾았다", active=False, alarm_id=f"target-lost-{cell}")])
+            return
+        f = getattr(self.robot, "target_lost", None)
+        if payload.get("status") != "lost" or f is None:
+            return
+        why = f(cell, payload, u.state)
+        gone = getattr(self.robot, "lost_plan", None)
+        if u.state == "proposed" and (why is None or (gone and gone(cell))):  # 대상이 없으니 그 경로는 쓸 수 없다(다시 둘러보지 못해도 거둔다)
+            self.submit(cell, "reject", {"task_id": u.task_id, "operator": "system", "reason": "대상이 사라졌다"})
+        if why is None:
+            self.submit(cell, "scan", {"reason": "target_lost", "map_id": payload.get("map_id"), "label": payload.get("label")})
+        elif why.startswith("스스로 둘러보기를") and self._target_alarm.get(cell) != ("limit", payload.get("map_id")):
+            self._target_alarm[cell] = ("limit", payload.get("map_id"))  # 사람 손이 필요하다: 한 번 알린다
+            name = payload.get("label") or "용접 대상"
+            self._send(cell, [m.alarm(u, "warning", "TARGET_LOST", f"{name} 사라짐: 보던 자리가 비었다 → '주변 둘러보기'를 눌러 다시 찾는다({why})", alarm_id=f"target-lost-{cell}")])
+
+    def weld_message(self, cell: str, payload: dict) -> None:
+        """지도로 낸 이음선 경로(world/weld, ADR 0030). 팔 어댑터가 조건을 보고 팔이 낸 경로처럼 들고 있으면, 비전 단계가 제안으로 낸다"""
+        f = getattr(self.robot, "weld_plan", None)
+        u = self.units.get(cell)
+        if f and u:
+            f(cell, payload, u.state)
 
     def env_message(self, source: str, payload: dict) -> None:
         """환경 값(env/{source}): 마지막 값을 들고, 열려 있는 작업 기록에 남긴다. 계약 검사는 앞에서 했다"""

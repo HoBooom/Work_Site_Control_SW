@@ -51,14 +51,14 @@
     "step": {
       "type": "string",
       "maxLength": 64,
-      "description": "팔 쪽 세부 단계(예: observe, calibrating, travel, arrived). 표시·기록용"
+      "description": "팔 쪽 세부 단계(예: observe, calibrating, travel, arrived). 둘러보기 중에는 '<줄> n/N', 대상 바라보기 자세로 가는 동안은 look(ADR 0029). 표시·기록용"
     },
     "joints_deg": {
       "type": "object",
       "additionalProperties": {
         "type": "number"
       },
-      "description": "관절 이름 → 각도(deg). 예: so101_1~so101_5"
+      "description": "관절 이름 → 각도(deg). 실물 브리지는 용접 중 so101_1~so101_5(서보 눈금을 편 값), 둘러보기·바라보기 자세로 선 뒤에는 모델 관절 이름(shoulder_pan…, 보정한 모델 각). 가상 팔은 늘 모델 관절 이름"
     },
     "message": {
       "type": "string",

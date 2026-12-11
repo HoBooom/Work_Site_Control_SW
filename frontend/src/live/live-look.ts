@@ -314,3 +314,60 @@ export function supportShare(gray: Uint8Array): Record<SupportKind, number> {
     n[k] = Math.round((1000 * n[k]) / all) / 10;
   return n;
 }
+
+/**
+ * 스플랫을 본 곳에만(현장 화면): 출처 칸이 이 값 이상인 칸만 남긴다. 3 = 세 시점 넘게 본 곳, 1 = 한 시점이라도 본 곳, 0 = 거르지 않음.
+ * 한두 시점·메운 곳·못 본 곳의 가우시안은 둘러보기가 받치지 못해 다른 각도에서 번진다(ADR 0024의 '받치는 몫')
+ */
+export type SeenLevel = 0 | 1 | 3;
+export const parseSeen = (q: string | null): SeenLevel =>
+  q === "0" ? 0 : q === "1" ? 1 : 3;
+
+/** 본 곳 가림판: 출처 칸(회색)에서 기준 이상인 칸을 1로, grow칸(1칸 = 1mm)만큼 넓힌다(가장자리 가우시안이 뜯기지 않게) */
+export function seenMask(
+  gray: Uint8Array,
+  width: number,
+  height: number,
+  level: SeenLevel,
+  grow = 3,
+): Uint8Array {
+  const min = level >= 3 ? SUPPORT.seen : SUPPORT.few;
+  const a = new Uint8Array(width * height);
+  for (let i = 0; i < a.length; i++) a[i] = gray[i] >= min - 16 ? 1 : 0;
+  if (grow <= 0) return a;
+  // 가로로 넓히고 세로로 넓힌다(네모 팽창)
+  const b = new Uint8Array(a.length);
+  for (let r = 0; r < height; r++) {
+    let last = -1e9;
+    for (let c = 0; c < width; c++) if (a[r * width + c]) last = c, (b[r * width + c] = 1);
+      else if (c - last <= grow) b[r * width + c] = 1;
+    last = 1e9;
+    for (let c = width - 1; c >= 0; c--) if (a[r * width + c]) last = c;
+      else if (last - c <= grow) b[r * width + c] = 1;
+  }
+  const out = new Uint8Array(a.length);
+  for (let c = 0; c < width; c++) {
+    let last = -1e9;
+    for (let r = 0; r < height; r++) if (b[r * width + c]) last = r, (out[r * width + c] = 1);
+      else if (r - last <= grow) out[r * width + c] = 1;
+    last = 1e9;
+    for (let r = height - 1; r >= 0; r--) if (b[r * width + c]) last = r;
+      else if (last - r <= grow) out[r * width + c] = 1;
+  }
+  return out;
+}
+
+/** 작업 자리의 점(x, y)이 본 곳 가림판 안인가. 사진 지도 밖은 못 본 곳이다 */
+export function seenAt(
+  pl: PhotoPlane,
+  mask: Uint8Array,
+  x: number,
+  y: number,
+): boolean {
+  const [u, v] = photoUv(pl, x, y, pl.origin[2]);
+  const c = Math.floor(u * pl.width);
+  const r = Math.floor(v * pl.height);
+  if (c < 0 || r < 0 || c >= pl.width || r >= pl.height) return false;
+  return mask[r * pl.width + c] === 1;
+}
+

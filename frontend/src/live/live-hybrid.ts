@@ -1,5 +1,5 @@
 import type { V3 } from "../scene/frame";
-import { type PhotoPlane, SPLAT_ROW } from "./live-look";
+import { type PhotoPlane, SPLAT_ROW, seenAt } from "./live-look";
 import { FOG_HEX, fogVisibility, type ShapeGrid } from "./live-shape";
 import { insidePolygon } from "./live-world";
 
@@ -145,6 +145,8 @@ export interface SplatCut {
   minZ?: number;
   /** 안개: 가운데(작업 자리 m)에서 수평 거리로 불투명도를 줄인다 */
   haze?: { center: [number, number]; near: number; far: number };
+  /** 본 곳에만: 가우시안 가운데가 이 가림판(사진 지도 칸, live-look.seenMask) 밖이면 버린다 */
+  seen?: { plane: PhotoPlane; mask: Uint8Array };
 }
 
 /**
@@ -159,6 +161,11 @@ export function cutSplat(bytes: Uint8Array, cut: SplatCut): Uint8Array {
   for (let i = 0; i < n; i++) {
     const o = i * SPLAT_ROW;
     if (cut.minZ !== undefined && view.getFloat32(o + 8, true) < cut.minZ)
+      continue;
+    if (
+      cut.seen &&
+      !seenAt(cut.seen.plane, cut.seen.mask, view.getFloat32(o, true), view.getFloat32(o + 4, true))
+    )
       continue;
     let alpha = bytes[o + 27];
     if (cut.haze) {

@@ -1,0 +1,11 @@
+{
+  "schema": "world-weld",
+  "why": "칼라 끝을 못 찾았다(경로 없음)",
+  "payload": {
+    "v": 1,
+    "ts": 1796890000000,
+    "map_id": "scan-spider-1-20261210-145805-1",
+    "status": "no_seam",
+    "message": "칼라 너비로 떨어진 두 끝이 없다"
+  }
+}

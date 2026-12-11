@@ -10,6 +10,10 @@ npm run demo                                    # 같은 것(준비 점검 없�
 SIM_ARGS="--scene pin" npm run demo             # 핀만. pipe·pin·alternate(기본)
 SIM_ARGS="--smoke 0.4 --glare 0.6" npm run demo # 연기·아크 빛 외란을 입힌다
 SIM_ARGS="--change-after-scan 25" npm run demo # 둘러보기 25초 뒤 원기둥을 옮겨 현장 바뀜을 만든다(화각 칸 다시 보기, ADR 0028). arm/depth는 기본으로 낸다(--no-arm-depth로 끔)
+SIM_ARGS="--look-hold-s 120" npm run demo      # 둘러보기 뒤 대상 바라보기 자세(arm/look, ADR 0029)에 120초 서 있는다(기본 60초, 기다리기 --look-wait-s 30)
+SIM_ARGS="--scene pin --look-hold-s 300" npm run demo   # 연결핀 장면: 둘러보기 → 바라보기 → world/weld → 제안 → 승인 → 레이저 따라가기(ADR 0030). world.py --depth recon-sim을 함께 띄운다. 끝나면 로그에 레이저 점 ↔ 이음선 정답 거리
+SIM_ARGS="--scene pin --look-hold-s 300 --move-target-after-look 60" npm run demo   # 바라본 지 60초 뒤 작업물을 옮긴다(--move-target-mm -55,-70, --move-target-times 1): 대상 사라짐 → 스스로 다시 둘러보기 → 다시 제안(ADR 0031). world.py --depth recon-sim, live.py --depth sim을 함께 띄운다
+SIM_ARGS="--scene pin --look-hold-s 300 --move-target-after-look 40 --move-target-mm=-40,-70 --real-pace" WELD_RESCAN_MOTION=sweep npm run demo   # 스스로 다시 둘러볼 때 줄을 서지 않고 지나며 찍는다(ADR 0032). --real-pace = 실물에서 잰 빠르기 흉내(서는 곳 1.55초), --scan-lag-ms 60 = 관절 각을 영상보다 늦게 읽는다(지도가 푼다)
 SIM_ARGS="--oracle" npm run demo                # 학습 모델 대신 정답 마스크(인식이 흔들릴 때의 대비)
 ```
 

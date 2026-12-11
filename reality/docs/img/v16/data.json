@@ -1,0 +1,192 @@
+{
+ "scans": {
+  "stop": "scan-spider-1-20261210-203416-1",
+  "sweep": "scan-spider-1-20261210-204335-1"
+ },
+ "arm_time_s": {
+  "stop": 147,
+  "sweep": 92
+ },
+ "map_after_last_view_s": {
+  "stop": 19,
+  "sweep": 73
+ },
+ "sweep_timeline_from_cmd_s": {
+  "servo_board_reset_wait": 132,
+  "first_view": 135.6,
+  "last_view": 226.4,
+  "world_look": 299.2,
+  "look_reached": 306.5,
+  "proposal": 324.5
+ },
+ "sweep_views": {
+  "moving": 51,
+  "missed": 0,
+  "late_frames": 51,
+  "loop_period_s": 0.53,
+  "pan_rate_deg_s": 11.1,
+  "commanded_deg_s": 15
+ },
+ "servo_board_resets_today_since_1546": {
+  "total": 14,
+  "slow_about_130s": 6
+ },
+ "compare": {
+  "stop": {
+   "time_offset": null,
+   "recalibrated": false,
+   "pairs": 215,
+   "matches": 2849855,
+   "epi_px": 1.26,
+   "epi_px_refined": 0.58,
+   "table_after_mm": [
+    -1.8,
+    -0.0,
+    1.7
+   ],
+   "objects": 15,
+   "target": "metal rod",
+   "target_h": 36.4,
+   "plan_seam": "minus",
+   "d_target_box_mm": 0.0,
+   "d_look_deg": 0.0,
+   "d_seam_mm": [
+    0.0,
+    0.0
+   ],
+   "seam_xyz": [
+    [
+     235.1,
+     82.7,
+     18.3
+    ],
+    [
+     222.7,
+     99.7,
+     18.3
+    ]
+   ]
+  },
+  "sweep": {
+   "time_offset": {
+    "moving_views": 51,
+    "pairs": 101,
+    "rate_deg_s": 11.3,
+    "px_before": 18.56,
+    "px_after": 2.3,
+    "dt_ms": 112.0,
+    "shift_deg": 1.26
+   },
+   "recalibrated": false,
+   "pairs": 197,
+   "matches": 2600411,
+   "epi_px": 1.75,
+   "epi_px_refined": 0.58,
+   "table_after_mm": [
+    -1.8,
+    -0.0,
+    1.5
+   ],
+   "objects": 12,
+   "target": "metal rod",
+   "target_h": 36.2,
+   "plan_seam": "minus",
+   "d_target_box_mm": 6.0,
+   "d_look_deg": 1.21,
+   "d_seam_mm": [
+    1.1,
+    1.0
+   ],
+   "seam_xyz": [
+    [
+     234.1,
+     82.3,
+     18.2
+    ],
+    [
+     221.8,
+     99.3,
+     18.2
+    ]
+   ]
+  },
+  "sweep-recal": {
+   "time_offset": {
+    "moving_views": 51,
+    "pairs": 101,
+    "rate_deg_s": 11.3,
+    "px_before": 18.56,
+    "px_after": 2.3,
+    "dt_ms": 112.0,
+    "shift_deg": 1.26
+   },
+   "recalibrated": true,
+   "pairs": 197,
+   "matches": 2600411,
+   "epi_px": 1.75,
+   "epi_px_refined": 0.47,
+   "table_after_mm": [
+    -1.5,
+    0.1,
+    1.8
+   ],
+   "objects": 15,
+   "target": "metal rod",
+   "target_h": 34.6,
+   "plan_seam": "plus",
+   "d_target_box_mm": 5.7,
+   "d_look_deg": 1.15,
+   "d_seam_mm": [
+    24.6,
+    31.6
+   ],
+   "seam_xyz": [
+    [
+     249.1,
+     62.6,
+     16.4
+    ],
+    [
+     241.0,
+     74.0,
+     16.4
+    ]
+   ]
+  },
+  "sweep-nofix": {
+   "time_offset": null,
+   "recalibrated": false,
+   "pairs": 197,
+   "matches": 2600411,
+   "epi_px": 3.64,
+   "epi_px_refined": 0.77,
+   "table_after_mm": [
+    -1.6,
+    -0.0,
+    1.6
+   ],
+   "objects": 17,
+   "target": "metal rod",
+   "target_h": 35.3,
+   "plan_seam": "minus",
+   "d_target_box_mm": 0.0,
+   "d_look_deg": 0.59,
+   "d_seam_mm": [
+    5.8,
+    5.7
+   ],
+   "seam_xyz": [
+    [
+     229.6,
+     80.8,
+     18.2
+    ],
+    [
+     218.0,
+     96.5,
+     18.2
+    ]
+   ]
+  }
+ }
+}

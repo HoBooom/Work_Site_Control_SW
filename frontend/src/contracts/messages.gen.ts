@@ -278,7 +278,7 @@ export interface AnalysisGroup {
 }
 
 /**
- * innoworks/{site}/{cell}/arm/decision. 서버→젯슨 팔, QoS 1, retained 금지. 사람이 경로를 승인(true)하거나 거부(false)했다. 승인이면 path_px(사람이 고쳤으면 고친 경로)를 따라 용접을 시작한다. 거부면 움직이지 않고 새 경로를 찾는다.
+ * innoworks/{site}/{cell}/arm/decision. 서버→젯슨 팔, QoS 1, retained 금지. 사람이 경로를 승인(true)하거나 거부(false)했다. 승인이면 path_px(사람이 고쳤으면 고친 경로)를 따라 용접을 시작한다. 거부면 움직이지 않고 새 경로를 찾는다. trace가 있으면(지도로 낸 경로, ADR 0030) 팔은 선 찾기 경로 대신 그 관절 경로를 우리 서보 드라이버로 따라간다
  */
 export interface ArmDecision {
   v: 1;
@@ -303,6 +303,38 @@ export interface ArmDecision {
    */
   edited?: boolean;
   operator?: string;
+  /**
+   * 지도로 낸 이음선 경로(ADR 0030, world/weld의 것). 관절 순서는 shoulder_pan, shoulder_lift, elbow_flex, wrist_flex, wrist_roll(모델 각, deg). 팔은 지금 자세 → 첫 점(10°씩) → 점마다 서서(dwell) → 끝나면 return_deg로 물러난다. 부하·정지 감시는 둘러보기와 같다
+   */
+  trace?: {
+    /**
+     * 경로 점마다 관절 각(점 간격 STEP_MM 둘레)
+     *
+     * @minItems 2
+     * @maxItems 400
+     */
+    joints_path: [
+      [number, number, number, number, number],
+      [number, number, number, number, number],
+      ...[number, number, number, number, number][]
+    ];
+    /**
+     * 끝나거나 멈추면 물러날 자세(바라보기 자세)
+     *
+     * @minItems 5
+     * @maxItems 5
+     */
+    return_deg: [number, number, number, number, number];
+    /**
+     * 점 하나에 머무는 시간(레이저 점 속도 = 점 간격 / step_ms)
+     */
+    step_ms?: number;
+    /**
+     * 첫 점·끝 점에서 머무는 시간(아크를 켜고 끄는 것처럼)
+     */
+    dwell_ms?: number;
+    label?: string;
+  };
 }
 
 /**
@@ -340,6 +372,33 @@ export interface ArmDepth {
     orientation_xyzw: [number, number, number, number];
     fov_deg: number;
   };
+}
+
+/**
+ * innoworks/{site}/{cell}/arm/look. 서버→팔, QoS 1, retained 금지. 둘러보기 뒤 대상(연결핀)을 바라보는 자세로 간다(ADR 0029). 팔은 둘러보기와 같은 길(둘러보기 자세로 서서 → 밑동을 돌리고 → 그 자세)로 10°씩 움직이며 부하를 본다. 움직이는 동안 arm/status phase=scanning, step=look. 닿으면 searching으로 돌아와 그 자리에 선다(joints_deg = 모델 관절 이름)
+ */
+export interface ArmLook {
+  v: 1;
+  /**
+   * epoch ms
+   */
+  ts: number;
+  /**
+   * 이 자세를 낸 둘러보기 id(world/look.map_id)
+   */
+  scan_id: string;
+  /**
+   * 모델 관절 이름 → 각(deg). arm/view.joints_deg와 같은 보정한 모델 각(tools/arm-bridge/joint_calib.json)
+   */
+  joints_deg: {
+    shoulder_pan: number;
+    shoulder_lift: number;
+    elbow_flex: number;
+    wrist_flex: number;
+    wrist_roll: number;
+  };
+  label?: string;
+  message?: string;
 }
 
 /**
@@ -419,7 +478,7 @@ export interface ArmResult {
 }
 
 /**
- * innoworks/{site}/{cell}/arm/scan. 서버→팔, QoS 1, retained 금지. 작업 전에 팔을 여러 방향으로 돌려 주위를 찍는다(ADR 0019). 팔은 둘러보는 동안 arm/status phase=scanning, 시점마다 arm/view, 끝나면 시작 자세로 돌아와 searching
+ * innoworks/{site}/{cell}/arm/scan. 서버→팔, QoS 1, retained 금지. 작업 전에 팔을 여러 방향으로 돌려 주위를 찍는다(ADR 0019). 팔은 둘러보는 동안 arm/status phase=scanning, 시점마다 arm/view, 끝나면 시작 자세로 돌아와 searching. 그 뒤 지도가 대상을 찾으면 서버가 arm/look으로 대상을 바라보는 자세를 보낸다(ADR 0029)
  */
 export interface ArmScan {
   v: 1;
@@ -432,9 +491,9 @@ export interface ArmScan {
    */
   scan_id: string;
   /**
-   * around 기본(밑동 ±90°, 세 줄 57곳), chase = around + 높은 줄 10곳(뒤 위에서 보는 화면용, ADR 0024), quick 시험용(가운데 줄 3곳)
+   * around 기본(밑동 ±90°, 세 줄 57곳), chase = around + 높은 줄 10곳(뒤 위에서 보는 화면용, ADR 0024), refind = 가까운·가운데 줄을 20°마다 20곳(대상이 사라져 스스로 다시 둘러볼 때, ADR 0031), quick 시험용(가운데 줄 3곳)
    */
-  preset?: 'around' | 'chase' | 'quick';
+  preset?: 'around' | 'chase' | 'refind' | 'quick';
   message?: string;
   /**
    * 바깥 줄(far)과 높은 줄(high)에서 밑동을 돌릴 범위 [작은 각, 큰 각](deg). 한쪽에 가까운 물체(의자 등)가 있어 레이저 근접 감시가 멈출 때 그쪽을 뺀다. 없으면 전부(−90~+90). near·mid 줄은 그대로 돈다
@@ -443,6 +502,18 @@ export interface ArmScan {
    * @maxItems 2
    */
   outer_pan_deg?: [number, number];
+  /**
+   * 누가 시켰나: operator = 사람(cmd/scan), target_lost = 대상이 화각에서 사라져 서버가 스스로(world/target lost, ADR 0031). 없으면 operator
+   */
+  reason?: 'operator' | 'target_lost';
+  /**
+   * 시점마다 서서 찍나(stop, 기본), 한 줄을 서지 않고 지나며 찍나(sweep, ADR 0032). sweep이면 줄의 처음·끝만 서고 사이 시점은 움직이는 중에 찍는다(arm/view.motion·joint_rate_deg_s)
+   */
+  motion?: 'stop' | 'sweep';
+  /**
+   * sweep일 때 밑동이 도는 빠르기(deg/s). 없으면 팔이 정한 값(15)
+   */
+  sweep_deg_s?: number;
 }
 
 /**
@@ -471,11 +542,11 @@ export interface ArmStatus {
    */
   progress?: number;
   /**
-   * 팔 쪽 세부 단계(예: observe, calibrating, travel, arrived). 표시·기록용
+   * 팔 쪽 세부 단계(예: observe, calibrating, travel, arrived). 둘러보기 중에는 '<줄> n/N', 대상 바라보기 자세로 가는 동안은 look(ADR 0029). 표시·기록용
    */
   step?: string;
   /**
-   * 관절 이름 → 각도(deg). 예: so101_1~so101_5
+   * 관절 이름 → 각도(deg). 실물 브리지는 용접 중 so101_1~so101_5(서보 눈금을 편 값), 둘러보기·바라보기 자세로 선 뒤에는 모델 관절 이름(shoulder_pan…, 보정한 모델 각). 가상 팔은 늘 모델 관절 이름
    */
   joints_deg?: {
     [k: string]: number;
@@ -527,9 +598,9 @@ export interface ArmView {
    */
   last?: boolean;
   /**
-   * 어느 줄의 시점인가: home 시작 자세, near 아래·가까이, mid 그 사이, far 멀리, up 수평·위, high 팔을 세워 더 높이서(chase 둘러보기)
+   * 어느 줄의 시점인가: home 시작 자세, near 아래·가까이, mid 그 사이, far 멀리, up 수평·위, high 팔을 세워 더 높이서(chase 둘러보기). look: 둘러보기 뒤 대상 바라보기 자세에 닿아 찍은 한 장(ADR 0030, seq 0·total 1·last true, scan_id는 그 둘러보기). 지도는 이 장을 둘러보기에 넣지 않고 이음선 경로를 낸다
    */
-  ring?: 'home' | 'near' | 'mid' | 'far' | 'up' | 'high';
+  ring?: 'home' | 'near' | 'mid' | 'far' | 'up' | 'high' | 'look';
   /**
    * 모델 관절 이름(shoulder_pan, shoulder_lift, elbow_flex, wrist_flex, wrist_roll) → deg
    */
@@ -587,6 +658,16 @@ export interface ArmView {
    * 찍을 때 레이저 상태(arm/status의 laser와 같다). off가 기본이다: 둘러보기는 레이저를 끄고 찍는다
    */
   laser?: 'on' | 'off' | 'always_on';
+  /**
+   * 이 시점을 서서 찍었나(stop, 없으면 stop), 움직이는 중에 찍었나(sweep, ADR 0032)
+   */
+  motion?: 'stop' | 'sweep';
+  /**
+   * sweep 시점: 찍는 순간 관절이 돌던 빠르기(모델 관절 이름 → deg/s, 부호 있음). 지도가 영상과 관절 각의 시각 차이를 풀 때 쓴다(관절 각 + 빠르기 × 시각 차이). 서서 찍은 시점은 없다
+   */
+  joint_rate_deg_s?: {
+    [k: string]: number;
+  };
 }
 
 /**
@@ -1837,7 +1918,7 @@ export interface WorldLive {
      */
     ms?: number;
     /**
-     * 이 장면으로 바뀜을 판단했나(깊이가 지도와 너무 어긋난 장면은 색만 칠하고 판단하지 않는다)
+     * 이 장면으로 '새로 생김'을 판단했나(모든 칸의 높이 오차 중앙값이 15mm를 넘는 장면은 색만 칠하고 판단하지 않는다)
      */
     judged?: boolean;
     /**
@@ -1848,7 +1929,75 @@ export interface WorldLive {
      * 배율을 따로 맞춘 화면 조각 수
      */
     tiles?: number;
+    /**
+     * 지도 깊이와 견준 픽셀 가운데 '지도대로' 맞은 몫(%). 가까이서 본 물체가 옮겨지면 낮아진다
+     */
+    fit_pct?: number;
+    /**
+     * 이 장면으로 '없어짐'을 판단했나. judged가 false여도 지도대로 맞은 칸의 오차가 작으면 true(대상이 옮겨져 화면의 절반이 바뀐 장면, ADR 0031)
+     */
+    judged_removed?: boolean;
   };
+}
+
+/**
+ * innoworks/{site}/{cell}/world/look. Spark world.py → 서버(웹도 읽는다), QoS 1, retained. 둘러보기 지도를 세운 뒤, 용접할 대상(연결핀)을 손목 카메라 화면 가운데에 두고 비스듬히 내려다보는 팔 자세(ADR 0029). 서버는 방금 자기가 시킨 둘러보기(map_id = scan_id)의 것이고 팔이 쉴 때만 arm/look으로 팔에 보낸다
+ */
+export interface WorldLook {
+  v: 1;
+  /**
+   * epoch ms
+   */
+  ts: number;
+  /**
+   * world.map_id(= 둘러보기 scan_id)
+   */
+  map_id: string;
+  /**
+   * ok = 자세를 찾았다, no_target = 지도에 대상이 없다, unreachable = 대상이 팔이 닿는 범위 밖(바라볼 자세가 없다)
+   */
+  status: 'ok' | 'no_target' | 'unreachable';
+  /**
+   * 모델 관절 이름 → 각(deg). arm/view.joints_deg와 같은 보정한 모델 각(tools/arm-bridge/joint_calib.json)
+   */
+  joints_deg?: {
+    shoulder_pan: number;
+    shoulder_lift: number;
+    elbow_flex: number;
+    wrist_flex: number;
+    wrist_roll: number;
+  };
+  /**
+   * 바라보는 점(작업 자리 mm): 대상 윤곽의 가운데, 높이의 절반
+   *
+   * @minItems 3
+   * @maxItems 3
+   */
+  target_mm?: [number, number, number];
+  /**
+   * 그 자세의 카메라 자리(작업 자리 mm)
+   *
+   * @minItems 3
+   * @maxItems 3
+   */
+  camera_mm?: [number, number, number];
+  /**
+   * 카메라 → 바라보는 점 거리
+   */
+  distance_mm?: number;
+  /**
+   * 광축이 작업대 아래로 기운 각
+   */
+  down_deg?: number;
+  /**
+   * 그 자세에서 바라보는 점이 영상 가운데서 떨어진 거리(px)
+   */
+  center_err_px?: number;
+  /**
+   * 대상 이름(화면에 쓴 것)
+   */
+  label?: string;
+  message?: string;
 }
 
 /**
@@ -1964,6 +2113,138 @@ export interface WorldSplat {
   seconds?: number;
 }
 
+/**
+ * innoworks/{site}/{cell}/world/target. Spark live.py → 서버(웹도 읽는다), QoS 1, retained. 지도의 용접 대상(map.objects의 kind target)이 지금 화각에서도 제자리에 있는가(ADR 0031). 화각 칸 다시 보기(world/live)의 '없어짐'이 대상 물체에 걸리면 lost. 서버는 lost를 받으면 팔이 쉬고 작업이 없을 때(또는 그 지도로 낸 제안을 거두고) 다시 둘러보기(arm/scan, reason target_lost)를 시킨다. 상태가 바뀔 때와 5초마다 낸다
+ */
+export type WorldTarget = {
+  v: 1;
+  /**
+   * epoch ms. 이 판단을 낸 영상의 시각
+   */
+  ts: number;
+  /**
+   * 견준 지도(world.map_id = 둘러보기 scan_id)
+   */
+  map_id: string;
+  /**
+   * present = 대상 자리가 화각 안에 있고 지도대로다, lost = 대상이 있던 자리가 비었다: 가까이서 볼 때 몸통의 20% 넘게 꺼졌거나 물체째 없어짐(연달아 세 장 본 뒤 확정). 옮겨진 것도 여기에 든다, unknown = 지금은 알 수 없다(대상이 화각 밖, 자세·깊이 모름, 팔이 움직이는 중), no_target = 지도에 대상이 없다
+   */
+  status: 'present' | 'lost' | 'unknown' | 'no_target';
+  /**
+   * 대상 물체의 id(map.objects[].id)
+   */
+  object_id?: string;
+  /**
+   * 대상 이름(화면용)
+   */
+  label?: string;
+  /**
+   * lost: 대상 자리가 처음 빈 것으로 보인 영상의 시각(epoch ms). ts − lost_ts가 확정까지 걸린 시간
+   */
+  lost_ts?: number;
+  /**
+   * 이 status가 시작된 시각(epoch ms)
+   */
+  since_ts?: number;
+  /**
+   * 판단에 쓴 실시간 깊이(모델 이름·sim-render)
+   */
+  depth_source?: string;
+  message?: string;
+  /**
+   * 대상 몸통 칸(안쪽) 가운데 꺼짐으로 확정된 몫(%). 카메라가 대상에서 300mm 안일 때 20%를 넘으면 lost
+   */
+  gone_pct?: number;
+};
+
+/**
+ * innoworks/{site}/{cell}/world/weld. Spark world.py → 서버(웹도 읽는다), QoS 1, retained. 둘러보기 지도와 바라보기 자세의 영상(arm/view ring look)으로 낸 연결핀 칼라 이음선 경로(ADR 0030): 원기둥을 영상 윤곽에 맞추고 칼라 끝을 찾아, 레이저가 그 둘레를 지나가는 관절 경로. 서버는 자기가 시킨 둘러보기이고 팔이 바라보기 자세에 쉬고 있을 때만 제안(task/proposal)으로 내고, 승인되면 arm/decision.trace로 팔에 보낸다
+ */
+export interface WorldWeld {
+  v: 1;
+  /**
+   * epoch ms
+   */
+  ts: number;
+  /**
+   * world.map_id(= 둘러보기 scan_id)
+   */
+  map_id: string;
+  /**
+   * ok 경로 있음, no_pin 누운 관을 영상에 못 맞춤, no_seam 칼라 끝을 못 찾음, unreachable 레이저가 닿는 둘레가 짧다
+   */
+  status: 'ok' | 'no_pin' | 'no_seam' | 'unreachable';
+  plan_id?: string;
+  label?: string;
+  /**
+   * 칼라 어느 끝(축 −쪽·+쪽)
+   */
+  seam?: 'minus' | 'plus';
+  /**
+   * 경로를 바라보기 영상(원본 픽셀)에 투영한 것. 제안 화면에 그린다
+   *
+   * @minItems 2
+   * @maxItems 400
+   */
+  path_px?: [[number, number], [number, number], ...[number, number][]];
+  /**
+   * @minItems 2
+   * @maxItems 2
+   */
+  frame_size?: [number, number];
+  /**
+   * 경로 점(사이트 mm)
+   *
+   * @maxItems 400
+   */
+  seam_mm?: [number, number, number][];
+  /**
+   * 경로 점마다 관절 각(모델 각, deg, 순서는 arm/decision.trace)
+   *
+   * @minItems 2
+   * @maxItems 400
+   */
+  joints_path?: [
+    [number, number, number, number, number],
+    [number, number, number, number, number],
+    ...[number, number, number, number, number][]
+  ];
+  /**
+   * 바라보기 자세(끝나면 물러날 곳)
+   *
+   * @minItems 5
+   * @maxItems 5
+   */
+  return_deg?: [number, number, number, number, number];
+  /**
+   * 경로 길이(둘레)
+   */
+  length_mm?: number;
+  /**
+   * 레이저 출구에서 점까지 [최소, 최대]
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  standoff_mm?: [number, number];
+  /**
+   * 레이저와 표면 법선 사이 가장 큰 각
+   */
+  incidence_deg?: number;
+  /**
+   * 카메라·레이저 출구와 핀 표면 사이 가장 작은 거리
+   */
+  clear_mm?: number;
+  /**
+   * 영상에 맞춘 원기둥(작업대 좌표 mm): c0_mm, axis, r_mm, seams_s_mm
+   */
+  pin?: {};
+  confidence?: number;
+  step_ms?: number;
+  dwell_ms?: number;
+  message?: string;
+}
+
 export const TOPIC_PREFIX = 'innoworks';
 
 /** 셀 토픽 접미사 → payload 타입 */
@@ -1981,11 +2262,14 @@ export interface CellTopicPayloads {
   'world/photo': WorldPhoto;
   'world/splat': WorldSplat;
   'world/live': WorldLive;
+  'world/look': WorldLook;
+  'world/weld': WorldWeld;
+  'world/target': WorldTarget;
 }
 
 export type CellTopicSuffix = keyof CellTopicPayloads;
 
-export const CELL_TOPIC_SUFFIXES: readonly CellTopicSuffix[] = ['robot/state', 'task/state', 'task/proposal', 'task/snap', 'task/progress', 'alarm', 'status', 'vision/metrics', 'map', 'world', 'world/photo', 'world/splat', 'world/live'];
+export const CELL_TOPIC_SUFFIXES: readonly CellTopicSuffix[] = ['robot/state', 'task/state', 'task/proposal', 'task/snap', 'task/progress', 'alarm', 'status', 'vision/metrics', 'map', 'world', 'world/photo', 'world/splat', 'world/live', 'world/look', 'world/weld', 'world/target'];
 
 /** 명령 토픽 접미사(cmd/…) → payload 타입. 웹→서버 */
 export interface CommandPayloads {

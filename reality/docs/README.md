@@ -67,7 +67,7 @@ npm run dev -w frontend
    6. `overlay_path`(경로가 없을 때) → `_on_ground` → `pick_target`: 경로에 가장 가까운 덩어리가 대상.
    7. `live_message`: 보낼 점을 고른다(대상·이음선 띠는 전부, 작업판은 성기게).
 4. **기하 계산 하나하나** — `reality/perceive.py`(numpy만, 모델 없이 돈다). 검사 `tests/reality/test_perceive.py`가 하나씩 확인한다.
-5. **깊이 모델** — `reality/depth.py`: `mapanything`(K도 낸다), `da3-mono`(K는 `--fov`로), `flat`(Mock).
+5. **깊이 모델** — `reality/depth.py`: `mapanything`(K도 낸다), `da3-mono`(K는 `--fov`로), `flat`(Mock). 견줘 본 것: `depthpro2-s`·`depthpro2-b`(Apple Depth Pro 2, Spark `~/env_dp2`, 연구용. 평가 `eval_rewatch.py --depth depthpro2-b`, 흔들림 `depth_jitter.py`, 기록 `devlog/2026-12-10-실시간-깊이-모델-Depth-Pro-2.md`). 실시간에 붙이기: `LIVE_ENV=$HOME/env_dp2 DEPTH=depthpro2-b LIVE_FOV=50.8 bash reality/spark.sh start live`(초당 1.9 → 3.7장, 지연 0.95 → 0.53초. `spark.sh` 기본값은 `mapanything` 그대로이고 채택은 아직 정하지 않았다). 지도 채우기에도 넣어 봤지만 MoGe-2가 낫다(`eval_fill.py`, 기록 `devlog/2026-12-10-Depth-Pro-2-실시간-서비스와-지도-채우기.md`).
 6. **서비스** — `reality/live.py`: 최신 영상만 처리한다(초당 3장 상한, 밀린 영상은 건너뛴다). 모델 K는 지수 평균으로 고르게 하고, `map`은 retain으로 낸다.
 
 ## 숫자(2026-12-08, 실물)
@@ -259,6 +259,53 @@ uv run --project sim --with scipy python reality/live.py --broker localhost --si
 
 - `live.py`는 기본으로 화각 칸을 다시 본다(`--no-rewatch`로 끔, 시작 자세 기준 `--pose-min 0.25`, 둘러보기 폴더 `--scans data/scans`). 가상 팔 깊이는 `--depth sim`(렌더러 깊이를 `arm/depth`에서 받는다).
 - 실물 셋(172장, MapAnything): 가짜 상자 40mm 9/9(자리 0~4.5mm, 높이 40mm), 지도 그대로의 거짓 경보 1.6만~2.5만 mm², 판단한 장 47~56%, 장면 190~220ms. 숫자·그림은 [devlog/2026-12-10-화각-칸-다시-보기.md](devlog/2026-12-10-화각-칸-다시-보기.md).
+
+### 둘러보기 뒤 대상을 바라보는 자세(ADR 0029)
+
+| 무엇 | 코드 | 하는 일 |
+| --- | --- | --- |
+| 자세 풀기 | `look_pose.solve` | 바라보는 점(대상 윤곽 가운데, 높이 절반)이 영상 가운데에 오고 190mm(안 되면 230·270·160)·45° 내려다보는 관절 각. 둘러보기 범위(`BOUNDS`) 안, 손목 돌림 그대로, 카메라 70mm·손목 마디 30mm 위. 거친 격자 → least_squares, 실물 0.8초 |
+| 메시지 | `recon_map.ReconWorld.look_message` | 지도가 끝나면 `world/look`(ok·no_target·unreachable). `world.py`가 지도 바로 뒤에 낸다(`--replay … --publish`도 낸다. 서버가 거른다) |
+| 팔까지 | 서버 `adapters/arm_mqtt.ArmRobot.look` → `arm/look` → 브리지 `Scanner.goto` | 서버는 자기가 시킨 둘러보기이고 팔이 쉴 때만, 팔은 둘러보기와 같은 길(`arm_scan.look_route`) |
+
+- 실물(2026-12-10): 핀이 가운데서 20~25px, 152~160mm, 58~61° 내려다봄. 둘러보기 끝 → 지도 42초 → 팔이 닿기까지 9초. 그 자리에서 화각 다시 보기가 관절 각으로 돌지만, 15cm 근접이라 깊이 모델이 핀을 늘여 거짓 '새로 생김'이 선다(남음). 기록 [devlog/2026-12-10-대상-바라보기-자세.md](devlog/2026-12-10-대상-바라보기-자세.md).
+
+### 지도로 낸 이음선 경로를 레이저로 따라가기(ADR 0030)
+
+| 무엇 | 코드 | 하는 일 |
+| --- | --- | --- |
+| 레이저 줄기 | `weld_path.beam_from_views` | 둘러보기 시점들의 레이저 점이 작업대에 맺혔다고 보고 `x = x∞ + b/z`(실물 22시점 0.37px, 간격 30.2mm). 시작 자세 시점은 뺀다 |
+| 핀·칼라 | `weld_path.fit_pin` | 지도 대상의 높이 격자로 어림 → 바라보기 영상의 윤곽에 원기둥 → 레이저 점 가림(`laser_mask`) → 축을 따라 윤곽이 굵은 구간 + 축 방향 밝기 변화(`_axis_profile`)로 칼라 두 끝 |
+| 관절 경로 | `weld_path.plan` | 칼라 끝 0.8mm 바깥 둘레를 점마다: 줄기가 지나고(0.6mm) 거리 110mm·입사 50°·링크·카메라 여유·영상 안·앞 점과 6° 안. 경계가 센 끝부터 |
+| 메시지 | `recon_map.ReconWorld.weld_message`, `world.weld_from_look` | 바라보기 한 장(`arm/view` ring `look`, 둘러보기 폴더에 `look.jpg`·`look.json`) → `world/weld`. `--replay` 폴더에 `look.json`이 있으면 다시 계산(`--publish`로 낸다) |
+| 재기 | `eval_weld.py`, 그림 `devfig_weld.py` | 따라가기 기록의 점마다: 모델 이음선까지, 영상의 진짜 칼라 끝까지(`edge_offset`), 예상 점 ↔ 찍힌 점, 관절 차이 |
+
+- 실물(2026-12-10, 23점·22mm): 레이저 점 → 모델 이음선 −0.5mm, → 진짜 칼라 끝 +6.7mm(4.3~10mm). 가상 팔 0.2mm. 기록 [devlog/2026-12-10-연결핀-이음선-레이저-따라가기.md](devlog/2026-12-10-연결핀-이음선-레이저-따라가기.md).
+
+### 서지 않고 지나며 찍은 둘러보기(ADR 0032)
+
+| 무엇 | 코드 | 하는 일 |
+| --- | --- | --- |
+| 시각 차이 풀기 | `recon.time_offset`, `recon.shifted`, `ReconWorld._time_fix` | 움직이며 찍은 시점(`arm/view.joint_rate_deg_s`)의 관절 각을 영상이 찍힌 때로 옮긴다: 관절 각 = 읽은 값 + 빠르기 × dt. dt 하나를 에피폴라 오차가 가장 작게(10ms → 1ms 눈금). 빠르기가 다른 쌍만 쓴다(같은 줄끼리는 함께 돌 뿐이다). 오차가 10% 넘게 줄지 않으면 0. 읽은 값은 `joints_read`에 남긴다. 지도 계산의 맨 앞에서 한 번 |
+| 짝짓기 여유 | `recon.pair_list` | 밑동 각 여유 0.5° → 4°(지나며 찍은 시점은 10° 눈금에서 벗어난다). 서서 찍은 시점은 그대로 |
+| 가상 팔로 재기 | `eval_sweep.py` | 서서 찍기 ↔ 지나며 찍기(읽기 지연 0·60·120ms, 흔들림 15ms, 풀기 켬·끔, 두 줄·세 줄) → `data/sweep/eval.json` |
+| 실물 영상에 번짐 입히기 | `sweep_blur.py` | 서서 찍은 실물 둘러보기에 노출 10·20·33ms의 번짐을 입힌 사본(작업대 면을 거친 호모그래피 아홉 장 평균) → `world.py --replay`로 다시 계산 |
+| 그림 | `devfig_sweep.py` | `docs/img/v15/` |
+
+### 대상이 사라지면 다시 세팅(ADR 0031)
+
+| 무엇 | 코드 | 하는 일 |
+| --- | --- | --- |
+| 대상 판단 | `live_world.target_status`, `LiveWorld.gone_share` | 지도의 대상(kind target)이 제자리에 있나: 물체 단위 '없어짐'이 걸리거나, 카메라가 300mm 안일 때 몸통의 20%(12칸 넘게)가 세 장 연달아 꺼져 보이면 lost. `lost_ts`는 처음 빈 것으로 본 장 |
+| 절반이 바뀐 장면 | `LiveWorld.step`의 3b, `fit_scale(mode=True)` | 판단을 쉬는 장(높이 오차 > 15mm)만 배율을 최빈값에서 다시 맞추고, 지도대로 맞은 칸의 오차가 작으면 물체 몸통의 꺼짐만 따로 센다(`t_down`·`t_gone`). 화면에 내는 바뀜에는 쓰지 않는다 |
+| 내기 | `live.Live.publish_target` | `world/target`(retained): 바뀔 때와 5초마다 |
+| 시간 재기 | `eval_retarget.py` | 토픽 시각표(JSONL) → 사라짐 확정·서버·팔 출발·둘러보기·지도·바라보기·이음선 경로·제안까지 단계별 초. 듣기만 한다(`--scan`은 둘러보기를 시킨다) |
+| 실물 영상 판단 | `eval_target.py` | 받아 둔 실물 영상과 깊이(`data/retarget/tl/`)로 대상 판단을 다시 돌린다(제자리 5 + 옮긴 뒤 1, 모델 둘) |
+| 화면 떠 두기 | `snap_export.py` | 한 셀의 화면 토픽 마지막 값을 `data/snaps/<이름>/`에. `/field?snap=`·`/admin?view=compare`가 읽는다 |
+| 그림 | `devfig_retarget.py` | `docs/img/v14/` |
+
+- 실물(2026-12-10): 사람이 핀을 옮김 → 확정 0.4초(그 전 약 60초는 판단 쉼, 고친 뒤 세 장째) → 59곳 둘러보기 140초 → 지도 20초 → 바라보기 7초 → 경로 19초 = 190초. 가상 팔 20곳(`refind`)은 50초.
+- 짧게 다시 둘러보기: 실물 59장에서 가까운·가운데 줄 20°마다 20장만 남기면 대상 자리 0.5mm·이음선 0.6mm 차이. 가운데 줄이 없으면 레이저 줄기를 못 맞춘다. 기록 [devlog/2026-12-10-대상-사라짐과-다시-세팅.md](devlog/2026-12-10-대상-사라짐과-다시-세팅.md)
 
 ### 용접 외란과 지도 복원(ADR 0027)
 

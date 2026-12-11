@@ -180,3 +180,35 @@ def test_partly_lower_object_is_not_called_removed():
     assert all(c["kind"] != "removed" for c in out["changes"])
     out = run(lw, [], n=4)                     # 통째로 치우면 낸다
     assert [c["kind"] for c in out["changes"]] == ["removed"]
+
+
+def test_target_status_present_lost_unknown():
+    """지도의 용접 대상이 제자리에 있나(world/target, ADR 0031): 화각 안에 지도대로면 present, 그 자리가 비면 lost"""
+    jsonschema = pytest.importorskip("jsonschema")
+    schema = json.loads((ROOT / "contracts/schemas/world-target.schema.json").read_text())
+    tgt = dict(box("a", 300, 0, 40, 40), kind="target", label="연결핀")
+    objs = [tgt, box("b", 330, 50, 24, 30)]
+    lw = LW.LiveWorld(PLACE)
+    lw.set_world(world(objs))
+    assert LW.target_status(None, lw.base_body(1, "no_world", "x"))["status"] == "no_target"
+    out = run(lw, objs, n=3)
+    assert LW.target_status(tgt, out)["status"] == "present"
+    far = run(lw, objs, n=1, T=pose(x=300.0, y=260.0))          # 카메라가 다른 곳을 본다: 대상이 화각 밖
+    assert LW.target_status(tgt, far)["status"] == "unknown"
+    assert LW.target_status(tgt, lw.base_body(1, "no_pose", "자세 모름"))["status"] == "unknown"
+    d, rgb = render([objs[1]], CAM, pose())                      # 대상을 치웠다
+    st = []
+    for k in range(3):
+        out = lw.step(rgb, d, CAM, pose(), 2_000_000 + k * 400)
+        st.append(LW.target_status(tgt, out))
+    assert [s["status"] for s in st] == ["present", "present", "lost"], "세 장 연달아 봐야 확정한다"
+    assert st[-1]["object_id"] == "a" and st[-1]["label"] == "연결핀"
+    assert st[-1]["lost_ts"] == 2_000_000, "처음 빈 것으로 보인 장의 시각(확정한 장이 아니라)"
+    body = dict(v=1, ts=out["ts"], map_id=out["map_id"], since_ts=out["ts"], **st[-1])
+    jsonschema.validate(body, schema)
+    gone = run(lw, [objs[1]], n=1, T=pose(x=300.0, y=260.0))     # 카메라가 떠나도 사라짐은 남는다
+    assert LW.target_status(tgt, gone)["status"] == "lost"
+    # 실물 지도의 윤곽 점은 [x, y, z]다(2026-12-10: 이 꼴에서 깨져 실시간 인식이 world/live를 못 냈다). 몸통이 꺼진 몫도 함께 낸다
+    tgt3 = dict(tgt, footprint_mm=[[p[0], p[1], 0.0] for p in tgt["footprint_mm"]])
+    assert LW.target_status(tgt3, out, lw)["status"] == "lost"
+    assert LW.target_status(tgt3, dict(out, changes=[]), lw)["gone_pct"] > 50, "물체 단위 없어짐이 없어도 몸통이 꺼진 몫을 따로 센다"

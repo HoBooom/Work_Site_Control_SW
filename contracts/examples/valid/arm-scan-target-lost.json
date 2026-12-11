@@ -1,0 +1,11 @@
+{
+  "schema": "arm-scan",
+  "why": "대상이 사라져 서버가 스스로 시킨 둘러보기(ADR 0031)",
+  "payload": {
+    "v": 1,
+    "ts": 1796900001000,
+    "scan_id": "scan-spider-1-20261210-181500-3",
+    "preset": "refind",
+    "reason": "target_lost"
+  }
+}

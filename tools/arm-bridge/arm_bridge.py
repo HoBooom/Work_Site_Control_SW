@@ -123,7 +123,7 @@ class Mqtt:
 
     def _on_connect(self, c, _u, _f, rc):
         log("MQTT 연결" if rc == 0 else "MQTT 연결 실패 %s" % rc)
-        for t in ("decision", "stop", "result", "scan"):
+        for t in ("decision", "stop", "result", "scan", "look"):
             c.subscribe(self.base + t, qos=1)
 
     def send(self, name, body, qos=0):
@@ -155,9 +155,11 @@ class Bridge:
         self.task = None
         self.hold_until = 0.0
         self.posed, self.pose_tried = False, False
+        self._bus = None  # 우리 서보 드라이버 연결. 한 번 열면 쥐고 있는다(servo_bus)
         self.so101 = os.path.expanduser("~/so101_arm")
         self.last_status = 0.0
         self.joints = None
+        self.model_q = None  # 우리 서보 드라이버로 세운 자세(모델 관절 이름, 보정한 각). 둘러보기·바라보기 뒤에만, follow5가 돌면 지운다
         self.snap = os.path.join("/tmp", "arm-bridge-%s.jpg" % args.cell)
         self.dark = False
         self.lost_t = None
@@ -178,7 +180,9 @@ class Bridge:
             body["task_id"] = self.task
         if self.msg:
             body["message"] = self.msg[:500]
-        if self.joints:
+        if self.model_q and self.phase != "scanning":
+            body["joints_deg"] = self.model_q  # 지금 선 자리를 안다: 실시간 인식(live.py)이 이 각으로 카메라 자세를 낸다(ADR 0028·0029)
+        elif self.joints:
             body["joints_deg"] = self.joints
         body["laser"] = self.laser.state
         body.update(extra)
@@ -229,6 +233,7 @@ class Bridge:
         import cv2
 
         log("카메라를 내준다:", who)
+        self.release_servo("다른 팔 프로그램: %s" % who)
         held, gone_since, t_send, snap_mt = None, None, 0.0, 0.0
         if last_vis is not None:
             held = (last_vis * 0.35).astype(last_vis.dtype)
@@ -340,6 +345,12 @@ class Bridge:
                     if name == "scan":
                         self.scan(msg, read)
                         continue
+                    if name == "look":
+                        self.look(msg, read)
+                        continue
+                    if name == "decision" and msg.get("trace"):  # 지도로 낸 이음선 경로(ADR 0030): follow5 대신 우리 서보 드라이버로
+                        self.weld(msg, read)
+                        continue
                     if not self.a.camera_only and self.on_message(name, msg):
                         return  # 승인: 카메라를 놓고 follow5로
                 if self.a.video:
@@ -430,10 +441,7 @@ class Bridge:
         self.plan, self.cand = None, None  # 팔이 움직이면 지금 경로는 쓸모없다
         log("레이저:", self.laser.set(False), "(둘러보기)")  # 끄고 둘러본다. 스위치가 없으면 always_on(지도 쪽이 점을 지운다)
         self.set_phase("scanning", None, progress=0.0, step="start")
-        fake = bool(self.a.video or self.a.fake_follow5)
-        if not fake and not self.reset_board():
-            log("서보 보드 리셋 못 함: 그래도 연결해 본다")
-        bus = SC.FakeBus() if fake else sts.Bus(ids=SC.Calib().ids)
+        bus = None
         stop = {"why": None}
 
         def publish(body, frame):
@@ -456,21 +464,141 @@ class Bridge:
                     stop["why"] = "정지 명령(%s)" % m.get("reason")
             return stop["why"]
 
-        ok, why = False, None
+        ok, why, sc = False, None, None
         try:
-            bus.open()
+            bus = self.servo_bus()
             sc = SC.Scanner(bus, SC.Calib(), read, publish, status, stop_requested, log=log, beat=lambda: self.status(),
                             laser_state=lambda: self.laser.state)
-            ok, why = sc.run(scan_id, preset, msg.get("outer_pan_deg"))
+            ok, why = sc.run(scan_id, preset, msg.get("outer_pan_deg"), motion=msg.get("motion") or "stop", sweep_deg_s=msg.get("sweep_deg_s"))
         except Exception as e:  # noqa: BLE001  서보 연결 실패 등
             why = "둘러보기 실패: %s" % e
             log(why)
+            self.release_servo("둘러보기 중 오류")
         finally:
-            bus.close()
             self.laser.set(True)
         log("둘러보기 끝:", scan_id, "완료" if ok else why)
         self.posed = False
+        self.model_q = getattr(sc, "last_q", None) if ok else None
         self.set_phase("searching", None if ok else (why or "둘러보기 그만둠")[:500])
+
+    # ── 대상 바라보기 자세(ADR 0029): 둘러보기 지도가 정한 자세로, 둘러보기와 같은 길·같은 감시로 ──
+    def look(self, msg, read):
+        q = msg.get("joints_deg") or {}
+        label = (msg.get("label") or "대상")[:32]
+        if self.a.camera_only or self.phase not in ("searching", "waiting") or not all(n in q for n in SC.JOINTS):
+            log("바라보기 자세 거절(%s):" % ("영상만" if self.a.camera_only else self.phase if self.phase not in ("searching", "waiting") else "관절 각 없음"),
+                msg.get("scan_id"))
+            self.status(force=True)
+            return
+        goal = [float(q[n]) for n in SC.JOINTS]
+        self.plan, self.cand = None, None  # 팔이 움직이면 지금 경로는 쓸모없다
+        self.set_phase("scanning", "%s 바라보는 자세로" % label, progress=0.0, step="look")
+        stop = {"why": None}
+
+        def status(phase, progress, step):
+            self.status(force=True, progress=round(min(1.0, max(0.0, progress)), 3), step=step[:64])
+
+        def stop_requested():
+            if STOP:
+                return "브리지 종료"
+            for name, m in self.inbox():
+                if name == "stop":
+                    stop["why"] = "정지 명령(%s)" % m.get("reason")
+            return stop["why"]
+
+        ok, why, sc = False, None, None
+        try:
+            bus = self.servo_bus()
+            sc = SC.Scanner(bus, SC.Calib(), read, lambda *_: None, status, stop_requested, log=log, beat=lambda: self.status(),
+                            laser_state=lambda: self.laser.state)
+            ok, why = sc.goto(goal, "look")
+            self.model_q = SC.joints_dict(sc.q_now())
+            if ok and msg.get("scan_id"):  # 닿은 자리에서 한 장(ring look): 지도가 이것으로 이음선 경로를 낸다(ADR 0030)
+                sc.publish = lambda body, frame: self.m.send("view", body, qos=1)
+                sc.shoot(msg["scan_id"], 0, 1, "look", True)
+        except Exception as e:  # noqa: BLE001
+            why = "바라보기 자세 실패: %s" % e
+            log(why)
+            self.model_q = None
+            self.release_servo("바라보기 중 오류")
+        log("바라보기 자세:", msg.get("scan_id"), "닿음" if ok else why, self.model_q)
+        self.set_phase("searching", ("%s 바라보는 중" % label) if ok else (why or "바라보기 자세 그만둠")[:500])
+
+    # ── 지도로 낸 이음선 경로(ADR 0030): 서버가 승인한 관절 경로를 우리 서보 드라이버로 ──
+    def weld(self, msg, read):
+        import cv2
+
+        tr = msg["trace"]
+        label = (tr.get("label") or "연결핀")[:32]
+        path = [[float(v) for v in q] for q in tr["joints_path"]]
+        back = [float(v) for v in tr["return_deg"]]
+        if self.a.camera_only or self.phase not in ("searching", "waiting") or len(path) < 2 or any(len(q) != 5 for q in path + [back]):
+            log("이음선 경로 거절(%s):" % ("영상만" if self.a.camera_only else self.phase), msg.get("plan_id"))
+            self.m.send("status", {"phase": "failed", "task_id": msg.get("task_id"), "message": "이음선 경로를 받을 수 없다(%s)" % self.phase}, qos=1)
+            return
+        self.task = msg.get("task_id")
+        self.plan, self.cand = None, None
+        self.laser.set(True)
+        self.set_phase("running", "%s 이음선 따라가기" % label, progress=0.0, step="start")
+        stop = {"why": None}
+        rec_dir = os.path.join(self.log_dir, "weld-traces", "%s-%s" % (time.strftime("%Y%m%d-%H%M%S"), msg.get("plan_id") or "plan"))
+        os.makedirs(rec_dir, exist_ok=True)
+        rows = open(os.path.join(rec_dir, "trace.jsonl"), "a")
+
+        def status(phase, progress, step):
+            self.status(force=True, progress=round(min(1.0, max(0.0, progress)), 3), step=step[:64])
+
+        def stop_requested():
+            if STOP:
+                return "브리지 종료"
+            for name, m in self.inbox():
+                if name == "stop":
+                    stop["why"] = "정지 명령(%s)" % m.get("reason")
+            return stop["why"]
+
+        def record(k, n, q_target, q_read):
+            frame = None
+            for _ in range(2):  # 버퍼의 옛 영상을 하나 버린다
+                frame = read()
+            spot = SC.find_laser(frame) if frame is not None else None
+            rows.write(json.dumps({"k": k, "n": n, "t": now_ms(), "target": [round(v, 2) for v in q_target], "read": [round(v, 2) for v in q_read],
+                                   "laser_px": None if spot is None else [round(spot[0], 1), round(spot[1], 1)]}) + "\n")
+            rows.flush()
+            self.joints = {"so101_%d" % (i + 1): round(v, 2) for i, v in enumerate(q_read)}
+            self.model_q = SC.joints_dict(q_read)
+            if frame is not None:
+                cv2.imwrite(os.path.join(rec_dir, "%03d.jpg" % k), frame, [cv2.IMWRITE_JPEG_QUALITY, 90])
+                vis = frame.copy()
+                cv2.putText(vis, "WELD %d/%d" % (k + 1, n), (20, 40), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 140, 255), 2, cv2.LINE_AA)
+                ok, jpg = cv2.imencode(".jpg", vis, [cv2.IMWRITE_JPEG_QUALITY, 75])
+                if ok:
+                    self.m.frame(jpg.tobytes())
+
+        ok, why = False, None
+        try:
+            bus = self.servo_bus()
+            sc = SC.Scanner(bus, SC.Calib(), read, lambda *_: None, status, stop_requested, log=log, beat=lambda: self.status(),
+                            laser_state=lambda: self.laser.state)
+            ok, why = sc.trace(path, back, step_s=int(tr.get("step_ms", 330)) / 1000.0, dwell_s=int(tr.get("dwell_ms", 1200)) / 1000.0,
+                               label=label, record=record)
+            self.model_q = SC.joints_dict(sc.q_now())
+        except Exception as e:  # noqa: BLE001
+            why = "이음선 따라가기 실패: %s" % e
+            log(why)
+            self.model_q = None
+            self.release_servo("이음선 따라가기 중 오류")
+        finally:
+            rows.close()
+        log("이음선 따라가기:", msg.get("plan_id"), "끝" if ok else why, "기록", rec_dir)
+        if ok:
+            self.set_phase("done", None, progress=1.0)
+        elif stop["why"]:
+            self.set_phase("stopped", why[:500])
+        else:
+            self.set_phase("failed", (why or "이음선 따라가기 그만둠")[:500])
+        self.task = None
+        time.sleep(1.0)
+        self.set_phase("searching", "%s 이음선 따라가기 %s · 바라보기 자세" % (label, "끝" if ok else "그만둠"))
 
     def open_camera(self):
         if self.a.video:
@@ -518,6 +646,7 @@ class Bridge:
         if self.posed or self.pose_tried or self.a.video or not self.a.observe or self.a.camera_only:
             return
         self.pose_tried = True
+        self.release_servo("팀원 코드로 관측 자세")
         self.reset_board()
         try:
             AP.move_to("observe")
@@ -527,18 +656,61 @@ class Bridge:
             self.msg = "팔을 관측 자세로 못 올렸다(다시 하려면 브리지를 다시 띄운다): %s" % e
             log(self.msg)
 
+    def servo_bus(self):
+        """우리 서보 드라이버(sts.Bus) 연결. 브리지가 한 번 열고 계속 쥐고 있는다: 이 보드는 닫았다 다시 열면 서보가 답하지 않을 때가 있어
+        예전에는 팔을 쓸 때마다 USB를 리셋했는데, 그 리셋이 가끔 130초 걸렸다(2026-12-10, 14번에 6번).
+        쥐고 있던 연결이 답하지 않으면(보드가 빠졌다 등) 그때만 놓고 리셋해서 다시 연다"""
+        if self.a.video or self.a.fake_follow5:
+            return SC.FakeBus()
+        b = self._bus
+        if b is not None:
+            if all(b.ping(i) for i in b.ids):
+                return b
+            log("쥐고 있던 서보 연결이 답하지 않는다: 놓고 리셋해서 다시 연다")
+            self.release_servo()
+        if not self.reset_board():
+            log("서보 보드 리셋 못 함: 그래도 연결해 본다")
+        b = sts.Bus(ids=SC.Calib().ids)
+        b.open()
+        self._bus = b
+        log("서보 연결을 열었다(%s): 이제 쥐고 있는다" % b.port)
+        return b
+
+    def release_servo(self, why=None):
+        """서보 연결을 놓는다(팀원 코드가 서보 포트를 쓸 때, 연결이 의심스러울 때, 끝낼 때). 다음에 쓸 때 리셋해서 다시 연다"""
+        b, self._bus = self._bus, None
+        if b is not None:
+            try:
+                b.close()
+            except Exception:  # noqa: BLE001
+                pass
+            if why:
+                log("서보 연결을 놓았다:", why)
+
     def reset_board(self):
         """팔을 쓰기 직전에 서보 보드를 소프트웨어로 다시 꽂는다(이 보드는 그 직후의 첫 연결만 확실히 된다)"""
         if self.a.video or self.a.fake_follow5:
             return True
-        ok, why = AP.reset_servo_board()
+        # 보드가 USB에서 빠졌다가 다시 잡히기까지 1분 넘게 걸릴 때가 있다(2026-12-10 64초). 그동안 상태를 계속 내야
+        # 서버가 '팔 응답 없음'(5초)으로 일시정지하지 않는다. 리셋은 뒤 스레드에서, 여기서는 1초마다 살아 있음을 알린다
+        box = {}
+        th = threading.Thread(target=lambda: box.update(r=AP.reset_servo_board()), daemon=True)
+        th.start()
+        t0 = time.time()
+        while th.is_alive():
+            th.join(1.0)
+            if th.is_alive():
+                self.status(force=True, step="servo board %ds" % int(time.time() - t0))
+        ok, why = box.get("r", (False, "서보 보드 리셋이 값을 내지 않았다"))
         log(why)
         self.reset_hint = None if ok else why
         return ok
 
     # ── 실행: follow5.py ──
     def run(self):
+        self.release_servo("follow5가 서보 포트를 쓴다")
         self.laser.set(True)  # 용접 실행: 레이저를 켠다
+        self.model_q = None  # follow5가 팔을 움직인다: 우리가 세운 자세는 더 맞지 않다
         self.set_phase("running", None, step="start", progress=0.0)
         if self.a.fake_follow5:
             cmd = [sys.executable, "-u", "-c", FAKE_FOLLOW5, "--snap", self.snap]
@@ -635,6 +807,7 @@ class Bridge:
                 self.run()
                 self.set_phase("searching")
         self.set_phase("searching", "브리지 종료")
+        self.release_servo()
         if self.posed and not self.a.video:
             try:
                 AP.move_to("rest")

@@ -1,0 +1,188 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "world-weld",
+  "title": "WorldWeld",
+  "description": "innoworks/{site}/{cell}/world/weld. Spark world.py → 서버(웹도 읽는다), QoS 1, retained. 둘러보기 지도와 바라보기 자세의 영상(arm/view ring look)으로 낸 연결핀 칼라 이음선 경로(ADR 0030): 원기둥을 영상 윤곽에 맞추고 칼라 끝을 찾아, 레이저가 그 둘레를 지나가는 관절 경로. 서버는 자기가 시킨 둘러보기이고 팔이 바라보기 자세에 쉬고 있을 때만 제안(task/proposal)으로 내고, 승인되면 arm/decision.trace로 팔에 보낸다",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "v",
+    "ts",
+    "map_id",
+    "status"
+  ],
+  "if": {
+    "properties": {
+      "status": {
+        "const": "ok"
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "plan_id": true,
+      "path_px": true,
+      "joints_path": true,
+      "return_deg": true,
+      "frame_size": true
+    },
+    "required": [
+      "plan_id",
+      "path_px",
+      "frame_size",
+      "joints_path",
+      "return_deg"
+    ]
+  },
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "ts": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "epoch ms"
+    },
+    "map_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "world.map_id(= 둘러보기 scan_id)"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "ok",
+        "no_pin",
+        "no_seam",
+        "unreachable"
+      ],
+      "description": "ok 경로 있음, no_pin 누운 관을 영상에 못 맞춤, no_seam 칼라 끝을 못 찾음, unreachable 레이저가 닿는 둘레가 짧다"
+    },
+    "plan_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "label": {
+      "type": "string",
+      "maxLength": 64
+    },
+    "seam": {
+      "type": "string",
+      "enum": [
+        "minus",
+        "plus"
+      ],
+      "description": "칼라 어느 끝(축 −쪽·+쪽)"
+    },
+    "path_px": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 400,
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "number",
+          "minimum": 0
+        },
+        "minItems": 2,
+        "maxItems": 2
+      },
+      "description": "경로를 바라보기 영상(원본 픽셀)에 투영한 것. 제안 화면에 그린다"
+    },
+    "frame_size": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "seam_mm": {
+      "type": "array",
+      "maxItems": 400,
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "minItems": 3,
+        "maxItems": 3
+      },
+      "description": "경로 점(사이트 mm)"
+    },
+    "joints_path": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 400,
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+        },
+        "minItems": 5,
+        "maxItems": 5
+      },
+      "description": "경로 점마다 관절 각(모델 각, deg, 순서는 arm/decision.trace)"
+    },
+    "return_deg": {
+      "type": "array",
+      "items": {
+        "type": "number",
+        "minimum": -180,
+        "maximum": 180
+      },
+      "minItems": 5,
+      "maxItems": 5,
+      "description": "바라보기 자세(끝나면 물러날 곳)"
+    },
+    "length_mm": {
+      "type": "number",
+      "description": "경로 길이(둘레)"
+    },
+    "standoff_mm": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 2,
+      "maxItems": 2,
+      "description": "레이저 출구에서 점까지 [최소, 최대]"
+    },
+    "incidence_deg": {
+      "type": "number",
+      "description": "레이저와 표면 법선 사이 가장 큰 각"
+    },
+    "clear_mm": {
+      "type": "number",
+      "description": "카메라·레이저 출구와 핀 표면 사이 가장 작은 거리"
+    },
+    "pin": {
+      "type": "object",
+      "description": "영상에 맞춘 원기둥(작업대 좌표 mm): c0_mm, axis, r_mm, seams_s_mm"
+    },
+    "confidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "step_ms": {
+      "type": "integer",
+      "minimum": 50,
+      "maximum": 5000
+    },
+    "dwell_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000
+    },
+    "message": {
+      "type": "string",
+      "maxLength": 500
+    }
+  }
+}

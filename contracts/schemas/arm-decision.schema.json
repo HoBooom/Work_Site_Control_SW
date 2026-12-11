@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "arm-decision",
   "title": "ArmDecision",
-  "description": "innoworks/{site}/{cell}/arm/decision. 서버→젯슨 팔, QoS 1, retained 금지. 사람이 경로를 승인(true)하거나 거부(false)했다. 승인이면 path_px(사람이 고쳤으면 고친 경로)를 따라 용접을 시작한다. 거부면 움직이지 않고 새 경로를 찾는다.",
+  "description": "innoworks/{site}/{cell}/arm/decision. 서버→젯슨 팔, QoS 1, retained 금지. 사람이 경로를 승인(true)하거나 거부(false)했다. 승인이면 path_px(사람이 고쳤으면 고친 경로)를 따라 용접을 시작한다. 거부면 움직이지 않고 새 경로를 찾는다. trace가 있으면(지도로 낸 경로, ADR 0030) 팔은 선 찾기 경로 대신 그 관절 경로를 우리 서보 드라이버로 따라간다",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -53,6 +53,60 @@
     },
     "operator": {
       "type": "string"
+    },
+    "trace": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "joints_path",
+        "return_deg"
+      ],
+      "description": "지도로 낸 이음선 경로(ADR 0030, world/weld의 것). 관절 순서는 shoulder_pan, shoulder_lift, elbow_flex, wrist_flex, wrist_roll(모델 각, deg). 팔은 지금 자세 → 첫 점(10°씩) → 점마다 서서(dwell) → 끝나면 return_deg로 물러난다. 부하·정지 감시는 둘러보기와 같다",
+      "properties": {
+        "joints_path": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 400,
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": -180,
+              "maximum": 180
+            },
+            "minItems": 5,
+            "maxItems": 5
+          },
+          "description": "경로 점마다 관절 각(점 간격 STEP_MM 둘레)"
+        },
+        "return_deg": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+          },
+          "minItems": 5,
+          "maxItems": 5,
+          "description": "끝나거나 멈추면 물러날 자세(바라보기 자세)"
+        },
+        "step_ms": {
+          "type": "integer",
+          "minimum": 50,
+          "maximum": 5000,
+          "description": "점 하나에 머무는 시간(레이저 점 속도 = 점 간격 / step_ms)"
+        },
+        "dwell_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000,
+          "description": "첫 점·끝 점에서 머무는 시간(아크를 켜고 끄는 것처럼)"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 64
+        }
+      }
     }
   }
 }

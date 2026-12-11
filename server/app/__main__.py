@@ -118,6 +118,24 @@ async def main(argv: list[str]) -> None:
             else:
                 log.warning("젯슨 팔 메시지가 계약에 맞지 않다: %s %s", what["name"], contracts.errors(spec.schema, payload)[:3])
             return
+        if what["kind"] == "look":
+            if contracts.valid(spec.schema, payload):
+                rt.look_message(what["cell"], payload)
+            else:
+                log.warning("바라보기 자세가 계약에 맞지 않다: %s", contracts.errors(spec.schema, payload)[:3])
+            return
+        if what["kind"] == "weld":
+            if contracts.valid(spec.schema, payload):
+                rt.weld_message(what["cell"], payload)
+            else:
+                log.warning("이음선 경로가 계약에 맞지 않다: %s", contracts.errors(spec.schema, payload)[:3])
+            return
+        if what["kind"] == "target":
+            if contracts.valid(spec.schema, payload):
+                rt.target_message(what["cell"], payload)
+            else:
+                log.warning("대상 상태가 계약에 맞지 않다: %s", contracts.errors(spec.schema, payload)[:3])
+            return
         if what["kind"] == "env":
             if contracts.valid(spec.schema, payload):
                 rt.env_message(what["source"], payload)

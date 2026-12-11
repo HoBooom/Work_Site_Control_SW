@@ -84,6 +84,8 @@ export default function LivePage() {
     photo,
     splat,
     scanning,
+    looking,
+    look: lookPose,
     scan,
     lat,
     stale,
@@ -94,6 +96,8 @@ export default function LivePage() {
     targetName,
     rewatch,
     rewatchLive,
+    targetState,
+    targetLost,
   } = useLiveFeed();
   // 화각 칸 다시 보기(ADR 0028): 기본으로 켠다. ?fov=0 이면 예전 화면(지도를 제 색으로)
   const [fov, setFov] = useState(
@@ -170,7 +174,9 @@ export default function LivePage() {
         <header className="live-top">
           <div>
             <div className="live-title">
-              {scanning
+              {looking
+                ? "대상 바라보는 자세로"
+                : scanning
                 ? "주변 둘러보는 중"
                 : world
                   ? (PHASE_KO[world.phase] ?? world.phase)
@@ -194,10 +200,33 @@ export default function LivePage() {
             </span>
             {scanning && (
               <span className="live-pill ok">
-                둘러보기 {armStep.step ?? ""}
+                {looking ? "바라보기 자세로 가는 중" : `둘러보기 ${armStep.step ?? ""}`}
                 {armStep.progress != null
                   ? ` · ${Math.round(armStep.progress * 100)}%`
                   : ""}
+              </span>
+            )}
+            {lookPose && !scanning && (
+              <span
+                className={`live-pill ${lookPose.status === "ok" ? "" : "warn"}`}
+                data-testid="live-look"
+                title={lookPose.message ?? undefined}
+              >
+                {lookPose.status === "ok"
+                  ? `${lookPose.label ?? "대상"} 바라보기 자세 · ${Math.round(lookPose.distance_mm ?? 0)}mm`
+                  : lookPose.status === "no_target"
+                    ? "바라볼 대상 없음 · 시작 자세에 둔다"
+                    : "대상이 팔 범위 밖 · 시작 자세에 둔다"}
+              </span>
+            )}
+            {targetLost && (
+              <span
+                className="live-pill warn"
+                data-testid="live-target-lost"
+                title="지도의 대상이 있던 자리가 비었다. 서버가 팔이 쉴 때 스스로 다시 둘러보기를 시킨다(ADR 0031)"
+              >
+                {targetState?.label ?? targetName ?? "대상"} 사라짐 ·{" "}
+                {scanning ? "다시 둘러보는 중" : "다시 둘러보기 대기"}
               </span>
             )}
             {around && !scanning && (
@@ -280,7 +309,7 @@ export default function LivePage() {
               <>
                 <span>
                   <i className="live-chip-fov" />
-                  지금 화각(컬러) · 지도(회색)
+                  지금 화각 · 지도(본 곳만 스플랫)
                 </span>
                 <span>
                   <i style={{ background: CHANGE_COLORS.added }} />
@@ -323,7 +352,7 @@ export default function LivePage() {
             onClick={scan}
             title="팔을 여러 방향으로 돌려 주위를 찍고 주변 지도를 만든다(작업 중이 아닐 때만)"
           >
-            {scanning ? "둘러보는 중…" : "주변 둘러보기"}
+            {looking ? "바라보기 자세로…" : scanning ? "둘러보는 중…" : "주변 둘러보기"}
           </button>
           {around && (
             <div className="live-modes" role="group" aria-label="보이는 모습">
@@ -381,7 +410,7 @@ export default function LivePage() {
                 className={fov ? "on" : ""}
                 aria-pressed={fov}
                 onClick={() => setFov((f) => !f)}
-                title="지도는 한 번 본 대로 회색으로, 손목 카메라가 지금 보는 칸만 컬러로 다시 본다. 지도와 달라진 곳(새로 생김·없어짐)을 표시한다"
+                title="손목 카메라가 지금 보는 칸을 지금 색으로 지도 위에 얹어 다시 본다(지도는 제 색, 예전 회색은 ?grey=1). 지도와 달라진 곳(새로 생김·없어짐)을 표시한다"
               >
                 실시간 화각
               </button>

@@ -92,6 +92,27 @@
       "dir": "arm->web",
       "qos": 0,
       "retained": true
+    },
+    {
+      "suffix": "world/look",
+      "schema": "world-look",
+      "dir": "map->server",
+      "qos": 1,
+      "retained": true
+    },
+    {
+      "suffix": "world/weld",
+      "schema": "world-weld",
+      "dir": "map->server",
+      "qos": 1,
+      "retained": true
+    },
+    {
+      "suffix": "world/target",
+      "schema": "world-target",
+      "dir": "map->server",
+      "qos": 1,
+      "retained": true
     }
   ],
   "command_topics": [
@@ -244,6 +265,13 @@
     {
       "suffix": "arm/scan",
       "schema": "arm-scan",
+      "dir": "server->arm",
+      "qos": 1,
+      "retained": false
+    },
+    {
+      "suffix": "arm/look",
+      "schema": "arm-look",
       "dir": "server->arm",
       "qos": 1,
       "retained": false

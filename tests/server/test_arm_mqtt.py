@@ -66,6 +66,9 @@ class Harness:
 def h():
     x = Harness()
     yield x
+    for t in asyncio.all_tasks(x.loop):  # 명령 줄 일꾼(submit)이 남아 있으면 닫기 전에 거둔다
+        t.cancel()
+    x.loop.run_until_complete(asyncio.sleep(0))
     x.loop.close()
 
 
@@ -279,3 +282,224 @@ def test_scan_goes_to_idle_arm_only(h):
 def test_scan_contract_routes():
     assert C.parse("ship-block", "innoworks/ship-block/spider-1/cmd/scan")["name"] == "scan"
     assert C.parse("ship-block", "innoworks/ship-block/spider-1/arm/view") is None, "둘러보기 시점은 지도 쪽이 받는다(서버는 무시)"
+
+
+LOOK_Q = {"shoulder_pan": -18.6, "shoulder_lift": -72.3, "elbow_flex": 41.0, "wrist_flex": 92.0, "wrist_roll": 2.5}
+
+
+def look(map_id, status="ok", **kw):
+    body = {"v": 1, "ts": 1, "map_id": map_id, "status": status, **kw}
+    if status == "ok":
+        body.setdefault("joints_deg", LOOK_Q)
+        body.setdefault("target_mm", [0.0, 0.0, 20.0])
+    assert not C.errors("world-look", body)
+    return body
+
+
+def test_look_after_own_scan_only(h):
+    """둘러보기 뒤 바라보기 자세(world/look → arm/look, ADR 0029): 이 서버가 시킨 둘러보기의 것을, 팔이 쉴 때 한 번만"""
+    h.arm("arm/status", status("searching"))
+    h.rt.look_message("spider-1", look("scan-old"))
+    assert not h.out("arm/look"), "서버가 시킨 적 없는 둘러보기(지난 지도·다시 계산)로는 움직이지 않는다"
+    h.cmd("scan")
+    sid = h.out("arm/scan")[-1]["scan_id"]
+    h.arm("arm/status", status("scanning", progress=0.4))
+    h.rt.look_message("spider-1", look(sid))
+    assert not h.out("arm/look"), "둘러보는 중에는 보내지 않는다"
+    h.arm("arm/status", status("searching"))
+    h.rt.look_message("spider-1", look(sid, "unreachable", message="닿지 않는다"))
+    assert not h.out("arm/look")
+    h.rt.look_message("spider-1", look(sid, label="연결핀", distance_mm=151.4))
+    lk = h.out("arm/look")
+    assert len(lk) == 1 and lk[0]["scan_id"] == sid and lk[0]["joints_deg"] == LOOK_Q and lk[0]["label"] == "연결핀"
+    assert h.unit.state == "idle", "바라보기 자세는 작업 상태를 바꾸지 않는다"
+    h.rt.look_message("spider-1", look(sid))
+    assert len(h.out("arm/look")) == 1, "retained라 다시 와도 한 번만"
+
+
+def test_look_not_while_proposed_or_disabled(h, monkeypatch):
+    h.arm("arm/status", status("searching"))
+    h.cmd("scan")
+    sid = h.out("arm/scan")[-1]["scan_id"]
+    h.arm("arm/status", status("waiting", plan_id="p-1"))
+    h.arm("arm/plan", plan())
+    h.run(h.rt.propose("spider-1"))
+    assert h.unit.state == "proposed"
+    h.rt.look_message("spider-1", look(sid))
+    assert not h.out("arm/look"), "승인 대기 중(제안 경로가 있을 때)에는 팔을 옮기지 않는다"
+    h.robot.look_on = False
+    assert h.robot.look("spider-1", look(sid), "idle") == "WELD_SCAN_LOOK=0"
+
+
+def test_look_contract_routes():
+    assert "innoworks/ship-block/+/world/look" in C.subscriptions("ship-block")
+    w = C.parse("ship-block", "innoworks/ship-block/spider-1/world/look")
+    assert w["kind"] == "look" and w["cell"] == "spider-1" and w["spec"].schema == "world-look"
+    assert C.parse("ship-block", "innoworks/ship-block/spider-1/world") is None, "지도 자체는 서버가 받지 않는다"
+    assert C.arm["arm/look"].direction == "server->arm"
+
+
+TRACE_Q = [[-13.4, -87.7, 62.1, 79.5, 2.55], [-13.0, -87.2, 62.6, 80.0, 2.55], [-12.6, -86.8, 63.1, 80.4, 2.55]]
+BACK_Q = [-18.6, -72.3, 41.0, 92.0, 2.5]  # 바라보기 자세(LOOK_Q)를 관절 순서대로
+
+
+def weld(map_id, status_="ok", pid=None, **kw):
+    body = {"v": 1, "ts": 1, "map_id": map_id, "status": status_, "label": "연결핀"}
+    if status_ == "ok":
+        body.update(plan_id=pid or f"w-{map_id[-12:]}-minus", seam="minus", path_px=[[400.0, 240.0], [398.0, 280.0], [392.0, 320.0]],
+                    frame_size=[960, 600], joints_path=TRACE_Q, return_deg=BACK_Q, length_mm=22.0, confidence=0.77, step_ms=333, dwell_ms=1200)
+    body.update(kw)
+    return body
+
+
+def scanned_and_looked(h):
+    h.arm("arm/status", status("searching"))
+    h.cmd("scan")
+    sid = h.out("arm/scan")[-1]["scan_id"]
+    h.arm("arm/status", status("searching"))
+    h.rt.look_message("spider-1", look(sid))
+    assert h.out("arm/look")
+    return sid
+
+
+def test_weld_path_becomes_proposal_and_trace(h):
+    """지도로 낸 이음선 경로(world/weld, ADR 0030): 이 서버가 시킨 둘러보기 + 보낸 바라보기 자세의 것만 제안이 되고, 승인하면 관절 경로가 팔로 간다"""
+    h.arm("arm/status", status("searching"))
+    h.rt.weld_message("spider-1", weld("scan-old"))
+    h.run(h.rt.propose("spider-1"))
+    assert h.unit.state == "idle", "서버가 시킨 적 없는 둘러보기의 경로는 제안하지 않는다"
+    sid = scanned_and_looked(h)
+    h.rt.weld_message("spider-1", weld(sid, "no_seam", message="칼라 끝을 찾지 못했다"))
+    h.run(h.rt.propose("spider-1"))
+    assert h.unit.state == "idle"
+    h.rt.weld_message("spider-1", weld(sid))
+    h.run(h.rt.propose("spider-1"))
+    assert h.unit.state == "proposed" and h.unit.proposal.path_px[0] == [400.0, 240.0]
+    h.cmd("approve", task_id=h.unit.task_id)
+    d = h.out("arm/decision")[-1]
+    assert d["approve"] and d["plan_id"] == f"w-{sid[-12:]}-minus"
+    assert d["trace"]["joints_path"] == TRACE_Q and d["trace"]["return_deg"] == BACK_Q and d["trace"]["step_ms"] == 333
+    assert h.unit.state == "running"
+
+
+def test_weld_path_refused_while_busy_or_disabled(h):
+    sid = scanned_and_looked(h)
+    h.arm("arm/status", status("scanning", step="look"))
+    assert "쉬지 않는다" in h.robot.weld_plan("spider-1", weld(sid), "idle")
+    h.arm("arm/status", status("searching"))
+    assert "작업 중" in h.robot.weld_plan("spider-1", weld(sid), "running")
+    h.robot.map_seam_on = False
+    assert h.robot.weld_plan("spider-1", weld(sid), "idle") == "WELD_MAP_SEAM=0"
+    h.robot.map_seam_on = True
+    assert h.robot.weld_plan("spider-1", weld(sid), "idle") is None
+    assert h.robot.weld_plan("spider-1", weld(sid), "idle") == "이미 받은 경로다", "retained라 다시 와도 한 번만"
+
+
+def test_weld_contract_routes():
+    assert "innoworks/ship-block/+/world/weld" in C.subscriptions("ship-block")
+    w = C.parse("ship-block", "innoworks/ship-block/spider-1/world/weld")
+    assert w["kind"] == "weld" and w["cell"] == "spider-1" and w["spec"].schema == "world-weld"
+    assert not C.errors("world-weld", weld("scan-x"))
+    assert C.errors("world-weld", {k: v for k, v in weld("scan-x").items() if k != "joints_path"}), "ok면 관절 경로가 있어야 한다"
+
+
+def target(map_id, status_="lost", **kw):
+    body = {"v": 1, "ts": arm_mqtt.now_ms(), "map_id": map_id, "status": status_, "object_id": "obj-3", "label": "연결핀", **kw}
+    if status_ == "lost":
+        body.setdefault("lost_ts", body["ts"] - 800)
+    assert not C.errors("world-target", body)
+    return body
+
+
+def feed_target(h, body):
+    """target_message는 명령 줄(submit)에 넣는다: 줄이 돌 틈을 준다"""
+    async def go():
+        h.rt.target_message("spider-1", body)
+        await asyncio.sleep(0.05)
+    asyncio.set_event_loop(h.loop)
+    h.run(go())
+
+
+def test_target_lost_rescans_once(h):
+    """대상이 보던 자리에서 사라지면 스스로 다시 둘러본다(world/target lost → arm/scan reason target_lost, ADR 0031)"""
+    h.arm("arm/status", status("searching"))
+    h.cmd("scan")
+    sid = h.out("arm/scan")[-1]["scan_id"]
+    feed_target(h, target(sid, "present"))
+    assert len(h.out("arm/scan")) == 1, "제자리에 있으면 아무것도 하지 않는다"
+    h.arm("arm/status", status("scanning", progress=0.5))
+    feed_target(h, target(sid))
+    assert len(h.out("arm/scan")) == 1, "팔이 움직이는 중에는 시키지 않는다"
+    h.arm("arm/status", status("searching"))
+    old = target(sid)
+    old["ts"] -= 60_000
+    feed_target(h, old)
+    assert len(h.out("arm/scan")) == 1, "오래된 판단(retained)은 따르지 않는다"
+    feed_target(h, target(sid))
+    sc = h.out("arm/scan")
+    assert len(sc) == 2 and sc[-1]["reason"] == "target_lost" and sc[-1]["scan_id"] != sid
+    assert h.robot.last_scan[0] == sc[-1]["scan_id"], "새 둘러보기의 바라보기 자세·이음선 경로를 받도록 last_scan이 바뀐다"
+    feed_target(h, target(sid))
+    assert len(h.out("arm/scan")) == 2, "한 지도에 한 번"
+    # 새 지도에서 다시 찾으면 그 둘러보기의 바라보기 자세를 보낸다(ADR 0029 그대로)
+    h.rt.look_message("spider-1", look(sc[-1]["scan_id"], label="연결핀"))
+    assert h.out("arm/look")[-1]["scan_id"] == sc[-1]["scan_id"]
+
+
+def test_target_lost_withdraws_proposal_and_limits(h):
+    h.arm("arm/status", status("searching"))
+    h.cmd("scan")
+    sid = h.out("arm/scan")[-1]["scan_id"]
+    h.arm("arm/status", status("waiting", plan_id="p-1"))
+    h.arm("arm/plan", plan())
+    h.run(h.rt.propose("spider-1"))
+    assert h.unit.state == "proposed"
+    feed_target(h, target(sid))
+    assert h.unit.state == "idle", "대상이 없으니 승인을 기다리던 제안을 거둔다"
+    assert h.out("arm/decision")[-1]["approve"] is False
+    assert h.out("arm/scan")[-1]["reason"] == "target_lost"
+    # 사람 손 없이 연달아 두 번까지만(잘못 본 '사라짐'으로 팔이 끝없이 돌지 않게)
+    h.arm("arm/status", status("searching"))
+    s2 = h.out("arm/scan")[-1]["scan_id"]
+    feed_target(h, target(s2))
+    assert len(h.out("arm/scan")) == 3
+    s3 = h.out("arm/scan")[-1]["scan_id"]
+    feed_target(h, target(s3))
+    assert len(h.out("arm/scan")) == 3, "세 번째는 사람이 눌러야 한다"
+    al = [m_ for c, m_ in h.sent if isinstance(m_, dict) and m_.get("code") == "TARGET_LOST" or (isinstance(m_, dict) and (m_.get("payload") or {}).get("code") == "TARGET_LOST")]
+    assert al, "사람 손이 필요하다고 알린다"
+    # 대상이 사라진 지도로 낸 경로는 제안으로 올리지 않는다
+    h.robot.looked.add(s3)
+    assert h.robot.weld_plan("spider-1", weld(s3), "idle") == "대상이 사라진 지도다"
+    h.cmd("scan")
+    s4 = h.out("arm/scan")[-1]["scan_id"]
+    assert "reason" not in h.out("arm/scan")[-1]
+    feed_target(h, target(s4))
+    assert h.out("arm/scan")[-1]["reason"] == "target_lost", "사람이 둘러보기를 시키면 다시 센다"
+
+
+def test_target_lost_not_while_running_or_disabled(h):
+    h.arm("arm/status", status("searching"))
+    h.cmd("scan")
+    sid = h.out("arm/scan")[-1]["scan_id"]
+    assert h.robot.target_lost("spider-1", target(sid), "running") == "작업 중(running)"
+    h.robot.rescan_on = False
+    assert h.robot.target_lost("spider-1", target(sid), "idle") == "WELD_AUTO_RESCAN=0"
+    w = C.parse("ship-block", "innoworks/ship-block/spider-1/world/target")
+    assert w["kind"] == "target" and w["spec"].schema == "world-target"
+
+
+def test_scan_motion_sweep_is_opt_in(h):
+    """둘러보기를 서지 않고 지나며 찍게 하는 것은 켠 때만(ADR 0032). 스스로 다시 둘러볼 때만 켤 수도 있다"""
+    h.arm("arm/status", status("searching"))
+    h.cmd("scan")
+    first = h.out("arm/scan")[-1]
+    assert "motion" not in first and "sweep_deg_s" not in first, "기본은 서서 찍는다"
+    h.robot.rescan_motion, h.robot.sweep_deg_s = "sweep", 15.0
+    feed_target(h, target(first["scan_id"]))
+    sc = h.out("arm/scan")[-1]
+    assert sc["reason"] == "target_lost" and sc["motion"] == "sweep" and sc["sweep_deg_s"] == 15.0
+    h.robot.scan_motion = "sweep"
+    h.arm("arm/status", status("searching"))
+    h.cmd("scan")
+    assert h.out("arm/scan")[-1]["motion"] == "sweep"

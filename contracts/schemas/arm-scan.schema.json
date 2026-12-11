@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "arm-scan",
   "title": "ArmScan",
-  "description": "innoworks/{site}/{cell}/arm/scan. 서버→팔, QoS 1, retained 금지. 작업 전에 팔을 여러 방향으로 돌려 주위를 찍는다(ADR 0019). 팔은 둘러보는 동안 arm/status phase=scanning, 시점마다 arm/view, 끝나면 시작 자세로 돌아와 searching",
+  "description": "innoworks/{site}/{cell}/arm/scan. 서버→팔, QoS 1, retained 금지. 작업 전에 팔을 여러 방향으로 돌려 주위를 찍는다(ADR 0019). 팔은 둘러보는 동안 arm/status phase=scanning, 시점마다 arm/view, 끝나면 시작 자세로 돌아와 searching. 그 뒤 지도가 대상을 찾으면 서버가 arm/look으로 대상을 바라보는 자세를 보낸다(ADR 0029)",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -30,9 +30,10 @@
       "enum": [
         "around",
         "chase",
+        "refind",
         "quick"
       ],
-      "description": "around 기본(밑동 ±90°, 세 줄 57곳), chase = around + 높은 줄 10곳(뒤 위에서 보는 화면용, ADR 0024), quick 시험용(가운데 줄 3곳)"
+      "description": "around 기본(밑동 ±90°, 세 줄 57곳), chase = around + 높은 줄 10곳(뒤 위에서 보는 화면용, ADR 0024), refind = 가까운·가운데 줄을 20°마다 20곳(대상이 사라져 스스로 다시 둘러볼 때, ADR 0031), quick 시험용(가운데 줄 3곳)"
     },
     "message": {
       "type": "string",
@@ -48,6 +49,28 @@
       "minItems": 2,
       "maxItems": 2,
       "description": "바깥 줄(far)과 높은 줄(high)에서 밑동을 돌릴 범위 [작은 각, 큰 각](deg). 한쪽에 가까운 물체(의자 등)가 있어 레이저 근접 감시가 멈출 때 그쪽을 뺀다. 없으면 전부(−90~+90). near·mid 줄은 그대로 돈다"
+    },
+    "reason": {
+      "type": "string",
+      "enum": [
+        "operator",
+        "target_lost"
+      ],
+      "description": "누가 시켰나: operator = 사람(cmd/scan), target_lost = 대상이 화각에서 사라져 서버가 스스로(world/target lost, ADR 0031). 없으면 operator"
+    },
+    "motion": {
+      "type": "string",
+      "enum": [
+        "stop",
+        "sweep"
+      ],
+      "description": "시점마다 서서 찍나(stop, 기본), 한 줄을 서지 않고 지나며 찍나(sweep, ADR 0032). sweep이면 줄의 처음·끝만 서고 사이 시점은 움직이는 중에 찍는다(arm/view.motion·joint_rate_deg_s)"
+    },
+    "sweep_deg_s": {
+      "type": "number",
+      "minimum": 3,
+      "maximum": 40,
+      "description": "sweep일 때 밑동이 도는 빠르기(deg/s). 없으면 팔이 정한 값(15)"
     }
   }
 }

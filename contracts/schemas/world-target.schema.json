@@ -1,0 +1,99 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "world-target",
+  "title": "WorldTarget",
+  "description": "innoworks/{site}/{cell}/world/target. Spark live.py → 서버(웹도 읽는다), QoS 1, retained. 지도의 용접 대상(map.objects의 kind target)이 지금 화각에서도 제자리에 있는가(ADR 0031). 화각 칸 다시 보기(world/live)의 '없어짐'이 대상 물체에 걸리면 lost. 서버는 lost를 받으면 팔이 쉬고 작업이 없을 때(또는 그 지도로 낸 제안을 거두고) 다시 둘러보기(arm/scan, reason target_lost)를 시킨다. 상태가 바뀔 때와 5초마다 낸다",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "v",
+    "ts",
+    "map_id",
+    "status"
+  ],
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "ts": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "epoch ms. 이 판단을 낸 영상의 시각"
+    },
+    "map_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "견준 지도(world.map_id = 둘러보기 scan_id)"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "present",
+        "lost",
+        "unknown",
+        "no_target"
+      ],
+      "description": "present = 대상 자리가 화각 안에 있고 지도대로다, lost = 대상이 있던 자리가 비었다: 가까이서 볼 때 몸통의 20% 넘게 꺼졌거나 물체째 없어짐(연달아 세 장 본 뒤 확정). 옮겨진 것도 여기에 든다, unknown = 지금은 알 수 없다(대상이 화각 밖, 자세·깊이 모름, 팔이 움직이는 중), no_target = 지도에 대상이 없다"
+    },
+    "object_id": {
+      "type": "string",
+      "maxLength": 64,
+      "description": "대상 물체의 id(map.objects[].id)"
+    },
+    "label": {
+      "type": "string",
+      "maxLength": 80,
+      "description": "대상 이름(화면용)"
+    },
+    "lost_ts": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "lost: 대상 자리가 처음 빈 것으로 보인 영상의 시각(epoch ms). ts − lost_ts가 확정까지 걸린 시간"
+    },
+    "since_ts": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "이 status가 시작된 시각(epoch ms)"
+    },
+    "depth_source": {
+      "type": "string",
+      "maxLength": 80,
+      "description": "판단에 쓴 실시간 깊이(모델 이름·sim-render)"
+    },
+    "message": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "gone_pct": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "대상 몸통 칸(안쪽) 가운데 꺼짐으로 확정된 몫(%). 카메라가 대상에서 300mm 안일 때 20%를 넘으면 lost"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "lost"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "required": [
+          "object_id",
+          "lost_ts"
+        ],
+        "properties": {
+          "object_id": true,
+          "lost_ts": true
+        }
+      }
+    }
+  ]
+}

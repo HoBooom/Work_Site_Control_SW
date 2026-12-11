@@ -122,8 +122,10 @@ export default function FieldPage() {
   const steps = stepView({
     task,
     armPhase: feed.armPhase,
+    armStep: feed.armStep.step,
     hasWorld: !!feed.around,
     hasTarget: !!target || (feed.scene?.seams.length ?? 0) > 0,
+    targetLost: feed.targetLost,
   });
 
   // 보이는 모습: 사진·스플랫이 오면 혼합(ADR 0024), 아니면 인식 그대로. 보기는 /live의 기본과 같다(뒤 위에서)
@@ -252,7 +254,7 @@ export default function FieldPage() {
             {feed.rewatch && (
               <span data-testid="field-rewatch" title={feed.rewatch.message ?? undefined}>
                 <i style={{ background: CHANGE_COLORS.added }} />
-                {feed.rewatchLive ? '지금 화각만 컬러' : REWATCH_STATUS_KO[feed.rewatch.status]} · {changeSummary(feed.rewatch)}
+                {feed.rewatchLive ? '지금 화각 다시 보는 중' : REWATCH_STATUS_KO[feed.rewatch.status]} · {changeSummary(feed.rewatch)}
               </span>
             )}
             <span className="field-legend-facts">
@@ -283,7 +285,15 @@ export default function FieldPage() {
           <div className="field-cards">
             <div className="field-card">
               <div className="field-card-k">팔</div>
-              <div className="field-card-v">{feed.armPhase ? (ARM_KO[feed.armPhase] ?? feed.armPhase) : '소식 없음'}</div>
+              <div className="field-card-v">
+                {feed.looking
+                  ? '대상 바라보는 자세로'
+                  : feed.targetLost && feed.scanning
+                    ? '대상을 다시 찾는 중'
+                    : feed.armPhase
+                      ? (ARM_KO[feed.armPhase] ?? feed.armPhase)
+                      : '소식 없음'}
+              </div>
               {armProgress != null && (feed.scanning || task === 'running') && (
                 <div className="field-bar" aria-label="진행">
                   <i style={{ width: `${Math.round(armProgress * 100)}%` }} />
@@ -336,7 +346,11 @@ export default function FieldPage() {
               용접 외란 시연
             </button>
             <button className="field-btn" disabled={!canScan} onClick={feed.scan} data-testid="field-btn-scan">
-              {feed.scanning ? `둘러보는 중… ${feed.armStep.progress != null ? Math.round(feed.armStep.progress * 100) + '%' : ''}` : '주변 둘러보기'}
+              {feed.looking
+                ? '대상 바라보는 자세로…'
+                : feed.scanning
+                  ? `둘러보는 중… ${feed.armStep.progress != null ? Math.round(feed.armStep.progress * 100) + '%' : ''}`
+                  : '주변 둘러보기'}
             </button>
           </div>
 

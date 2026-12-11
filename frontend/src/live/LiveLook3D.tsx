@@ -134,6 +134,40 @@ export function PhotoDesk({ skin }: { skin: PhotoSkin }) {
   );
 }
 
+/** world/photo의 support_png → 출처 칸(회색, 왼쪽 위부터 width × height). 스플랫을 본 곳에만 남길 때 쓴다. 없으면 null */
+export function useSupportGray(p: WorldPhoto | null): Uint8Array | null {
+  const [out, setOut] = useState<Uint8Array | null>(null);
+  useEffect(() => {
+    if (!p?.support_png) {
+      setOut(null);
+      return;
+    }
+    let dead = false;
+    loadImage(`data:image/png;base64,${p.support_png}`)
+      .then((im) => {
+        if (dead) return;
+        const c = document.createElement("canvas");
+        c.width = p.width;
+        c.height = p.height;
+        const g = c.getContext("2d", { willReadFrequently: true });
+        if (!g) return;
+        g.drawImage(im, 0, 0, p.width, p.height);
+        const d = g.getImageData(0, 0, p.width, p.height).data;
+        const one = new Uint8Array(p.width * p.height);
+        for (let i = 0; i < one.length; i++) one[i] = d[i * 4];
+        setOut(one);
+      })
+      .catch((e) => {
+        console.warn("[live] 출처 칸:", e);
+        if (!dead) setOut(null);
+      });
+    return () => {
+      dead = true;
+    };
+  }, [p]);
+  return out;
+}
+
 /** 출처 겹(ADR 0025): 칠할 텍스처와 종류마다의 몫(%) */
 export interface SupportSkin {
   texture: Texture;

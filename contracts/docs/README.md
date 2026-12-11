@@ -51,17 +51,21 @@ innoworks/operator/{client_id}/heartbeat 웹→서버  1초마다, QoS 0
 innoworks/{site}/{cell}/arm/plan         젯슨 팔→서버  찾은 경로(픽셀), 결정 전까지 2초마다 같은 plan_id
 innoworks/{site}/{cell}/arm/frame        젯슨 팔→서버  카메라 JPEG 바이트(JSON 아님)
 innoworks/{site}/{cell}/arm/status       젯슨 팔→서버  단계·진행률·관절, 0.5초마다
-innoworks/{site}/{cell}/arm/decision     서버→젯슨 팔  승인(경로)·거부
+innoworks/{site}/{cell}/arm/decision     서버→젯슨 팔  승인(경로)·거부. 지도로 낸 경로면 trace(joints_path·return_deg·step_ms·dwell_ms, ADR 0030): 팔은 관절 경로를 그대로 따라간다
 innoworks/{site}/{cell}/arm/stop         서버→젯슨 팔  긴급정지·일시정지
 innoworks/{site}/{cell}/arm/result       서버→젯슨 팔  완료 확인(ok·fail)
-innoworks/{site}/{cell}/arm/scan         서버→팔  작업 전 둘러보기 시작(ADR 0019). preset around·chase(높은 줄 10곳 추가, ADR 0024)·quick, outer_pan_deg(먼 고리·높은 줄의 밑동 범위)
+innoworks/{site}/{cell}/arm/scan         서버→팔  작업 전 둘러보기 시작(ADR 0019). preset around·chase(높은 줄 10곳 추가, ADR 0024)·refind(가까운·가운데 줄 20곳, ADR 0031)·quick, outer_pan_deg(먼 고리·높은 줄의 밑동 범위), reason(operator·target_lost: 대상이 사라져 서버가 스스로 시킴, ADR 0031), motion(stop 기본·sweep: 줄을 서지 않고 지나며 찍는다, sweep_deg_s 밑동 빠르기, ADR 0032)
+innoworks/{site}/{cell}/arm/look         서버→팔  둘러보기 뒤 대상(연결핀)을 바라보는 자세(ADR 0029): scan_id, joints_deg(모델 관절 이름), label. 팔은 둘러보기와 같은 길로 가며 status scanning·step look
 innoworks/{site}/{cell}/arm/depth        팔→지도  가상 팔만: arm/frame 짝의 렌더러 깊이(16비트 PNG, mm)와 진짜 카메라 자세(ADR 0028)
-innoworks/{site}/{cell}/arm/view         팔→지도  둘러보기 한 시점: 원본 영상 base64 + 관절(ADR 0019), ring near·mid·far·high + 레이저 상태 laser(on·off·always_on, ADR 0020. arm/status에도)
+innoworks/{site}/{cell}/arm/view         팔→지도  둘러보기 한 시점: 원본 영상 base64 + 관절(ADR 0019), ring near·mid·far·high·look(바라보기 자세에 닿은 한 장, ADR 0030) + 레이저 상태 laser(on·off·always_on, ADR 0020. arm/status에도). 움직이는 중에 찍은 시점은 motion sweep + joint_rate_deg_s(찍는 순간 관절 빠르기: 지도가 영상 ↔ 관절 각 시각 차이를 푼다, ADR 0032)
 innoworks/{site}/{cell}/map              팔→웹  실시간 3D 지도와 그 위의 이음선, QoS 0, retained
 innoworks/{site}/{cell}/world            지도→웹  둘러보기로 쌓은 주변 지도(map 형식, view_poses·base_mm), QoS 1, retained(ADR 0019). 2판은 objects[].label·seen_views, scale_source arm(ADR 0020). 물체의 실제 모양 objects[].shape(높이 격자: origin_mm·u_mm·v_mm·cols·rows·step_mm·heights, ADR 0021). 이름이 갈리면 label이 없다
 innoworks/{site}/{cell}/world/photo      지도→웹  둘러보기 사진 지도: 실제 사진을 지도 윗면에 입힌 한 장(JPEG + 불투명도 PNG, origin_mm·u_mm·v_mm), QoS 1, retained(ADR 0023 A안). world와 map_id가 같을 때만 쓴다. 선택 support_png(칸마다 출처: 255 셋 넘게 봄 · 192 한두 시점 · 128 메움 · 64 생성 · 0 못 봄)·seen3_pct·generated_pct(ADR 0025)
 innoworks/{site}/{cell}/world/splat      지도→웹  둘러보기 가우시안 스플랫(splat32: 가우시안 하나 32바이트, 사이트 mm), QoS 1, retained(ADR 0023 B안). 화면용: 형태가 world와 다를 수 있다
 innoworks/{site}/{cell}/world/live       지도→웹  화각 칸 다시 보기(ADR 0028): 상태(ok·no_world·no_pose·pose_mismatch·no_depth)·자세 출처·카메라·화각 테두리, 지금 본 칸 view(jpeg + height_png, origin_mm·u_mm·v_mm), 지도와 달라진 곳 changes[](added·removed, polygon_mm·height_mm·in_view·object_id), stats(judged·rise_mm 등). QoS 0, retained. world와 map_id가 같을 때만 쓴다
+innoworks/{site}/{cell}/world/look       지도→서버  대상 바라보기 자세(ADR 0029): status(ok·no_target·unreachable), joints_deg, target_mm·camera_mm, distance_mm·down_deg·center_err_px, label. QoS 1, retained. 서버는 자기가 시킨 둘러보기(map_id = scan_id)이고 팔이 쉴 때만 arm/look으로 보낸다. 웹은 알리기만
+innoworks/{site}/{cell}/world/target     지도→서버  대상이 제자리에 있나(ADR 0031): status(present·lost·unknown·no_target), lost면 object_id·lost_ts, gone_pct(몸통이 꺼져 보인 몫). QoS 1, retained. lost면 서버가 다시 둘러보기(arm/scan reason target_lost, preset refind)
+innoworks/{site}/{cell}/world/weld       지도→서버  지도로 낸 이음선 경로(ADR 0030): status(ok·no_pin·no_seam·unreachable), plan_id, seam(minus·plus), path_px·frame_size(바라보기 영상), joints_path(점마다 5관절, 모델 각), return_deg, length_mm·standoff_mm·incidence_deg·clear_mm, pin, step_ms·dwell_ms. QoS 1, retained. 서버는 자기가 시킨 둘러보기의 바라보기 뒤에만 제안으로 들고, 승인하면 arm/decision.trace로 보낸다
 innoworks/{site}/env/{source}            센서→서버  날씨·현장 센서 값, retained, QoS 0
 ```
 

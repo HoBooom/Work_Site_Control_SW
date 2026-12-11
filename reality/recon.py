@@ -130,7 +130,9 @@ def pair_list(frames: list[dict], max_pan: float = 20.0) -> list[tuple[int, int]
             b = frames[j]
             dp = abs(a["joints_deg"]["shoulder_pan"] - b["joints_deg"]["shoulder_pan"])
             dr = abs(RINGS.index(a["ring"]) - RINGS.index(b["ring"]))
-            if (dr == 0 and 1.0 < dp <= max_pan + 0.5) or (dr == 1 and dp <= 10.5):
+            # 여유 4°: 지나며 찍은 시점(ADR 0032)은 밑동 각이 10° 눈금에서 벗어난다(고른 영상 0.5° + 시각 차이를 풀기 전 1~2°,
+            # 줄마다 도는 방향이 반대라 줄 사이는 그 두 배). 서서 찍은 시점은 눈금 그대로라 달라지지 않는다
+            if (dr == 0 and 1.0 < dp <= max_pan + 4.0) or (dr == 1 and dp <= 14.0):
                 out.append((i, j))
     return out
 
@@ -218,6 +220,53 @@ def sampson_px(rig: Rig, p: np.ndarray, Ta: np.ndarray, Tb: np.ndarray, xa: np.n
     num = (rb * Ea).sum(1)
     den = np.sqrt(Ea[:, 0] ** 2 + Ea[:, 1] ** 2 + Etb[:, 0] ** 2 + Etb[:, 1] ** 2) + 1e-12
     return num / den * rig.f(p)
+
+
+def shifted(f: dict, dt_ms: float) -> dict:
+    """움직이며 찍은 시점의 관절 각을 dt만큼 옮긴 값(읽은 값 + 빠르기 × dt). 서서 찍은 시점은 그대로"""
+    r = f.get("rate")
+    q = f.get("joints_read") or f["joints_deg"]
+    if not r:
+        return dict(q)
+    return {k: float(v) + float(r.get(k, 0.0)) * dt_ms / 1000.0 for k, v in q.items()}
+
+
+def time_offset(rig: Rig, frames: list[dict], M: dict, span_ms: float = 150.0, per_pair: int = 150, need: float = 0.9,
+                curve: bool = False) -> tuple[float | None, dict]:
+    """움직이며 찍은 시점(ADR 0032)에서 영상이 찍힌 때와 관절 각을 읽은 때의 차이 dt(ms)를 푼다.
+    왜: 팔은 영상이 도착한 때의 관절 각을 싣는다. 영상은 그보다 수십 ms 먼저 찍혔다(카메라 노출·USB·버퍼).
+        밑동이 15°/s로 돌면 50ms가 0.75°이고, 줄마다 도는 방향이 반대라 줄 사이가 그 두 배(1.5°) 어긋난다.
+    어떻게: 관절 각(dt) = 읽은 값 + 빠르기 × dt 로 놓고, 대응점의 에피폴라 오차(중앙값)가 가장 작은 dt를 찾는다(10ms 눈금 → 1ms 눈금).
+        같은 줄의 두 시점은 같은 빠르기로 돌아 dt가 둘을 함께 돌릴 뿐이다(에피폴라 오차가 그대로) → 빠르기가 다른 쌍
+        (줄이 다르거나 한쪽이 서서 찍었다)만 쓴다. 그런 쌍이 모자라거나 오차가 need 배 아래로 줄지 않으면 0으로 둔다.
+    돌려주는 값: (dt_ms 또는 None(움직인 시점이 없다), 보고). 고친 관절 각은 shifted(f, dt)"""
+    mov = [i for i, f in enumerate(frames) if f.get("rate")]
+    if len(mov) < 3:
+        return None, {"moving_views": len(mov)}
+    rate = np.array([[float((f.get("rate") or {}).get(k, 0.0)) for k in sorted(f["joints_deg"])] for f in frames])
+    top = float(np.abs(rate).max())
+    S = {k: v for k, v in subsample(M, per_pair, min_conf=0.5).items() if np.abs(rate[k[0]] - rate[k[1]]).max() > 0.2 * top}
+    out = {"moving_views": len(mov), "pairs": len(S), "rate_deg_s": round(top, 1)}
+    if len(S) < 6:
+        return 0.0, dict(out, skipped="빠르기가 다른 쌍이 모자라다")
+
+    def cost(dt):
+        T = [rig.pose(shifted(f, dt)) for f in frames]
+        return float(np.median(np.abs(np.concatenate([sampson_px(rig, rig.p, T[i], T[j], xa, xb) for (i, j), (xa, xb, _) in S.items()]))))
+
+    c0 = cost(0.0)
+    grid = np.arange(-span_ms, span_ms + 1, 10.0)
+    c = [cost(float(d)) for d in grid]
+    d1 = float(grid[int(np.argmin(c))])
+    fine = np.arange(d1 - 10.0, d1 + 10.5, 1.0)
+    cf = [cost(float(d)) for d in fine]
+    dt, best = float(fine[int(np.argmin(cf))]), float(min(cf))
+    out.update(px_before=round(c0, 2), px_after=round(best, 2))
+    if curve:  # 그림용: dt마다의 에피폴라 오차
+        out["curve"] = [[float(d), round(v, 3)] for d, v in zip(grid, c)]
+    if best > need * c0 or abs(dt) >= span_ms:
+        return 0.0, dict(out, dt_ms=0.0, skipped="오차가 줄지 않는다" if best > need * c0 else "찾는 범위 끝")
+    return dt, dict(out, dt_ms=round(dt, 1), shift_deg=round(top * abs(dt) / 1000.0, 2))
 
 
 def subsample(M: dict, per_pair: int = 400, min_conf: float = 0.6, seed: int = 0) -> dict:

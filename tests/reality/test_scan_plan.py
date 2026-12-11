@@ -66,6 +66,18 @@ def test_chase_plan_adds_a_high_ring_on_top_of_around():
     assert z(high[0]) > z(far) + 0.06
 
 
+def test_refind_plan_is_a_subset_of_around():
+    """refind(대상이 사라졌을 때 다시 둘러보기, ADR 0031): around의 near·mid 줄에서 20°마다 20곳. 서는 자세는 모두 around에 있는 자세다"""
+    q0 = [0.0, -100.0, 90.0, 60.0, 0.0]
+    a, r = S.plan(q0, "around"), S.plan(q0, "refind")
+    va = {(ring, tuple(q)) for ring, q, v in a if v}
+    vr = [(ring, tuple(q)) for ring, q, v in r if v]
+    assert len(vr) == 22 and all(x in va for x in vr)
+    n = lambda ring: [q[0] for rr, q in vr if rr == ring]  # noqa: E731
+    assert n("near") == [-90.0 + 20.0 * k for k in range(10)] and n("mid") == [90.0 - 20.0 * k for k in range(10)]
+    assert not n("far") and r[0][0] == r[-1][0] == "home"
+
+
 def test_outer_pan_limits_only_the_far_and_high_rings():
     """한쪽에 가까운 물체가 있으면 바깥·높은 줄만 그쪽을 뺀다: near·mid는 그대로, far 13곳(−90~+30), high 7곳(+30~−90)"""
     q0 = [0.0, -100.0, 90.0, 60.0, 0.0]
@@ -218,7 +230,7 @@ def test_plan_is_collision_free_in_sim():
     from demo_scene import DemoScene
     ds = DemoScene("scene_pin")
     cal = S.Calib()
-    for name, t, preset in [(n, t, p) for n, t in STARTS.items() for p in (("around",), ("chase",), ("chase", (-90, 30)))]:
+    for name, t, preset in [(n, t, p) for n, t in STARTS.items() for p in (("around",), ("chase",), ("chase", (-90, 30)), ("refind",))]:
         q0 = cal.to_deg(t)
         ds.set_pose(np.radians(q0))
         touching0 = ds.s.in_collision()
@@ -259,3 +271,152 @@ def test_laser_finder_on_real_frame_skips_red_reflection():
     rgb = np.array(Image.open(ROOT / "tests" / "reality" / "data" / "arm-frame.jpg").convert("RGB"))
     spot = S.find_laser(rgb[..., ::-1].copy())
     assert spot is not None and abs(spot[0] - 618) < 8 and abs(spot[1] - 364) < 8
+
+
+# ── 서지 않고 지나며 찍기(ADR 0032) ──
+class _Clock:
+    def __init__(self):
+        self.t = 0.0
+
+    def __call__(self):
+        return self.t
+
+
+class _MovingBus(S.FakeBus):
+    """가짜 시계에 맞춰 목표로 일정한 빠르기로 가는 버스(지나며 찍기 검사용)"""
+    instant = False
+
+    def __init__(self, clock, ticks):
+        super().__init__(ticks=ticks)
+        self.clock, self.pos, self.goal_t, self.t_last, self.speed = clock, [float(v) for v in ticks], [float(v) for v in ticks], 0.0, 300.0
+
+    def _step(self):
+        dt, self.t_last = self.clock.t - self.t_last, self.clock.t
+        for i, g in enumerate(self.goal_t):
+            d = g - self.pos[i]
+            self.pos[i] += math.copysign(min(abs(d), self.speed * dt), d)
+
+    def positions(self):
+        self._step()
+        return [int(round(v)) for v in self.pos]
+
+    def moving(self):
+        self._step()
+        return any(abs(g - p) > 0.5 for g, p in zip(self.goal_t, self.pos))
+
+    def set_speed(self, speed=300, accel=20):
+        self._step()
+        self.speed = float(speed)
+
+    def goal(self, ticks):
+        self._step()
+        self.goals.append([int(v) for v in ticks])
+        self.goal_t = [float(v) for v in ticks]
+
+
+def _sweep_scanner(camera_dies_at=None):
+    clock = _Clock()
+    bus = _MovingBus(clock, STARTS["observe"])
+    sent, img = [], np.full((600, 960, 3), 120, np.uint8)
+
+    def grab():  # 카메라 30장/초: 다음 영상이 올 때까지 기다린다
+        clock.t += 1.0 / 30.0
+        return None if camera_dies_at is not None and clock.t > camera_dies_at else img
+
+    sc = S.Scanner(bus, S.Calib(), grab, lambda body, f: sent.append(body), lambda *a: None, lambda: None, log=lambda *a: None,
+                   trip_dir=None, clock=clock)
+    sc.laser_line = None
+    sc._wait_real = sc._wait
+
+    def wait(target, timeout=5.0):  # 서서 가는 구간: 가짜 시계를 돌려 닿게 한다
+        for _ in range(400):
+            if not bus.moving():
+                break
+            clock.t += 0.02
+        return bus.positions()
+
+    sc._wait = wait
+    return sc, sent, bus, clock
+
+
+def test_runs_finds_the_rings_and_estimates_time():
+    q0 = [0, -42, 40, 95, 2]
+    st = S.plan(q0, "around")
+    rn = S.runs(st)
+    assert [(st[k][0], j - k + 1) for k, j in rn.items()] == [("near", 19), ("mid", 19), ("far", 19)]
+    assert [(S.plan(q0, "refind")[k][0], j - k + 1) for k, j in S.runs(S.plan(q0, "refind")).items()] == [("near", 10), ("mid", 10)]
+    assert S.runs(S.plan(q0, "quick")) == {2: 4} and S.runs([("home", q0, True)]) == {}
+    # 실물 59곳은 139초였다(2026-12-10). 어림이 그 둘레이고, 지나며 찍으면 절반 아래
+    stop, sweep = S.estimate_s(st), S.estimate_s(st, "sweep")
+    assert 125 < stop < 150 and sweep < 0.55 * stop
+    T, at = S.sweep_profile(180.0, 15.0)
+    assert math.isclose(at(T)[0], 180.0) and math.isclose(at(T / 2)[1], 15.0) and math.isclose(at(S.crossing_time(at, T, 90.0))[0], 90.0, abs_tol=0.01)
+
+
+def test_sweep_shoots_while_moving_and_reports_rate():
+    """한 줄을 서지 않고 지난다: 처음·끝은 서서, 사이는 움직이는 중에. 사이 시점은 밑동이 그 각을 막 지난 영상이고 빠르기가 실린다.
+    줄마다 도는 방향이 반대다(지도가 영상 ↔ 관절 각 시각 차이를 풀 수 있는 까닭)"""
+    sc, sent, bus, clock = _sweep_scanner()
+    ok, why = sc.run("scan-t", "refind", motion="sweep", sweep_deg_s=15)
+    assert ok, why
+    assert [b["seq"] for b in sent] == list(range(22)) and sent[-1]["last"] and sc.missed == 0
+    for ring, sign in (("near", 1.0), ("mid", -1.0)):   # near는 −90 → +90, mid는 +90 → −90
+        vs = [b for b in sent if b["ring"] == ring]
+        assert len(vs) == 10 and "motion" not in vs[0] and "motion" not in vs[-1]
+        for b, pan in zip(vs[1:-1], (S.PANS_HIGH if ring == "mid" else tuple(reversed(S.PANS_HIGH)))[1:-1]):
+            assert b["motion"] == "sweep"
+            r = b["joint_rate_deg_s"]["shoulder_pan"]
+            assert math.isclose(r, sign * 15.0, abs_tol=1.5) and abs(b["joints_deg"]["shoulder_pan"] - pan) < 0.9
+            assert (b["joints_deg"]["shoulder_pan"] - pan) * sign >= -S.SWEEP_EARLY_DEG - 0.1   # 그 각을 지난 뒤의 첫 영상
+            assert all(abs(v) < 0.5 for k, v in b["joint_rate_deg_s"].items() if k != "shoulder_pan")
+    assert bus.speed == 300.0                                 # 줄이 끝나면 둘러보기 속도로 되돌린다
+    assert bus.positions() == list(STARTS["observe"])          # 시작 자세로 돌아왔다
+
+
+def test_sweep_with_an_instant_bus_falls_back_to_stopping():
+    sc, sent = _scanner(S.FakeBus(ticks=STARTS["observe"]))
+    ok, why = sc.run("scan-t", "refind", motion="sweep")
+    assert ok and len(sent) == 22 and all("motion" not in b for b in sent)
+
+
+def test_sweep_holds_and_goes_back_when_the_camera_stalls():
+    """지나는 중에 영상이 끊기면 그 자리에 서고(보지 않고 움직이지 않는다) 그만둔 뒤 되짚어 돌아온다"""
+    sc, sent, bus, clock = _sweep_scanner(camera_dies_at=9.0)
+    held = []
+    bus.hold = lambda: (bus._step(), held.append(list(bus.pos)), setattr(bus, "goal_t", list(bus.pos)))
+    sc.home_near_limit = lambda: (S.NEAR_R_PX, None)
+    ok, why = sc.run("scan-t", "refind", motion="sweep")
+    assert not ok and "카메라" in why and held
+    assert 2 <= len(sent) < 22 and bus.positions() == list(STARTS["observe"])
+
+
+def test_sweep_never_commands_far_ahead_and_falls_back_to_late_frames():
+    """지나는 동안 목표는 지금 자리에서 SWEEP_AHEAD_DEG 앞까지만: 영상·감시가 끊겨도 팔이 그 안에서 선다(실물 카메라 읽기는 2초까지 막힌다).
+    영상이 늘 와 있어 '기다려 받은' 것이 없어도 시점을 놓치지 않고 와 있던 영상을 쓴다"""
+    sc, sent, bus, clock = _sweep_scanner()
+    cal, ahead = S.Calib(), []
+    goal0 = bus.goal
+
+    def goal(ticks):
+        ahead.append(abs(cal.to_deg(ticks)[0] - cal.to_deg(bus.positions())[0]))
+        goal0(ticks)
+
+    bus.goal = goal
+    bus.set_speed(171)  # 지나는 줄의 빠르기에서만 잰다(서서 옮겨 갈 때는 10°씩이다)
+    q0 = cal.to_deg(bus.positions())
+    qs = [[q0[0] + 10.0 * i] + q0[1:] for i in range(10)]
+    went, missed = sc.sweep("scan-t", 0, 10, "near", qs, 15.0)
+    assert missed == 0 and len(sent) == 10 and max(ahead) <= S.SWEEP_AHEAD_DEG + 0.2 and len(ahead) > 10
+
+    # 영상이 늘 와 있다(읽기가 기다리지 않는다): 시계는 서보 읽기에서만 간다
+    sc, sent, bus, clock = _sweep_scanner()
+    img = np.full((600, 960, 3), 120, np.uint8)
+    sc.grab = lambda: img
+    q_now = sc.q_now
+    sc.q_now = lambda: (setattr(clock, "t", clock.t + 0.04), q_now())[1]
+    q0 = cal.to_deg(bus.positions())
+    qs = [[q0[0] + 10.0 * i] + q0[1:] for i in range(10)]
+    went, missed = sc.sweep("scan-t", 0, 10, "near", qs, 15.0)
+    assert missed == 0 and len(sent) == 10 and sc.late == 8
+    for b, q in zip(sent[1:-1], qs[1:-1]):
+        assert 0.9 <= b["joints_deg"]["shoulder_pan"] - q[0] < 2.5   # 찍을 각을 1°쯤 지나서 쓴다

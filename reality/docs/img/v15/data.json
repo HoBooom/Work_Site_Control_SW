@@ -1,0 +1,745 @@
+{
+ "stages": {
+  "confirm": "사라짐 확정",
+  "start": "팔 출발",
+  "scan": "둘러보기",
+  "map": "지도",
+  "look": "바라보기",
+  "weld": "이음선 경로·제안"
+ },
+ "blur_sheet": {
+  "crop": "가운데 400×300px을 1.2배",
+  "panels": [
+   "서서 찍음(원본)",
+   "노출 10ms · 가운데 2.0px 번짐",
+   "노출 20ms · 가운데 3.9px 번짐",
+   "노출 33ms · 가운데 6.5px 번짐",
+   "줄 단위 셔터 33ms + 노출 20ms"
+  ]
+ },
+ "time_offset": {
+  "lag60": {
+   "dt_ms": -60.0,
+   "px_before": 10.95,
+   "px_after": 0.15,
+   "pairs": 118,
+   "moving_views": 51,
+   "shift_deg": 0.9
+  },
+  "lag120": {
+   "dt_ms": -120.0,
+   "px_before": 22.18,
+   "px_after": 0.15,
+   "pairs": 118,
+   "moving_views": 51,
+   "shift_deg": 1.8
+  }
+ },
+ "scan_time_estimate_s": {
+  "세 줄 57곳 · 서서 찍기(지금)": 133.6,
+  "세 줄 57곳 · 지나며 15°/s": 64.1,
+  "세 줄 57곳 · 지나며 26°/s": 49.3,
+  "두 줄 20곳 · 서서 찍기(refind)": 66.2,
+  "두 줄 20곳 · 지나며 15°/s": 47.8,
+  "두 줄 20곳 · 지나며 26°/s": 37.9
+ },
+ "sim_chain_real_pace": {
+  "sweep": {
+   "confirm": 2.1,
+   "start": 0.0,
+   "scan": 46.6,
+   "map": 3.1,
+   "look": 1.2,
+   "weld": 32.5,
+   "to_look_s": 53.0,
+   "to_proposal_s": 85.5
+  },
+  "stop": {
+   "confirm": 2.4,
+   "start": 0.1,
+   "scan": 64.6,
+   "map": 3.1,
+   "look": 1.3,
+   "weld": 34.1,
+   "to_look_s": 71.5,
+   "to_proposal_s": 105.6
+  }
+ },
+ "sim_eval": {
+  "stop": {
+   "views": 57,
+   "objects": 4,
+   "epi_px": 0.14,
+   "epi_px_refined": null,
+   "table_z_mm": 0.2,
+   "table_tilt_deg": 0.0,
+   "desk_std_mm": 0.45,
+   "clutter_pos_mm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "clutter_height_mm": [
+    0.1,
+    0.1,
+    0.2
+   ],
+   "target_xy_mm": [
+    238.0,
+    0.0
+   ],
+   "look": "ok",
+   "look_joints": {
+    "shoulder_pan": -7.69,
+    "shoulder_lift": -75.87,
+    "elbow_flex": 41.0,
+    "wrist_flex": 92.0,
+    "wrist_roll": 0.0
+   },
+   "time_offset": null,
+   "scan_s": 133.6,
+   "preset": "around",
+   "motion": "stop",
+   "lag_ms": 0,
+   "jitter_ms": 0,
+   "time_fix": true,
+   "build_s": 13.8
+  },
+  "sweep-lag0": {
+   "views": 57,
+   "objects": 4,
+   "epi_px": 0.14,
+   "epi_px_refined": null,
+   "table_z_mm": 0.2,
+   "table_tilt_deg": 0.01,
+   "desk_std_mm": 0.44,
+   "clutter_pos_mm": [
+    0.0,
+    0.0,
+    2.8
+   ],
+   "clutter_height_mm": [
+    0.1,
+    0.1,
+    0.2
+   ],
+   "target_xy_mm": [
+    238.0,
+    0.0
+   ],
+   "look": "ok",
+   "look_joints": {
+    "shoulder_pan": -7.68,
+    "shoulder_lift": -75.86,
+    "elbow_flex": 41.0,
+    "wrist_flex": 92.0,
+    "wrist_roll": 0.0
+   },
+   "time_offset": {
+    "moving_views": 51,
+    "pairs": 118,
+    "rate_deg_s": 15.0,
+    "px_before": 0.15,
+    "px_after": 0.15,
+    "dt_ms": 0.0,
+    "skipped": "오차가 줄지 않는다"
+   },
+   "scan_s": 64.1,
+   "target_vs_stop_mm": 0.0,
+   "look_vs_stop_deg": 0.01,
+   "preset": "around",
+   "motion": "sweep",
+   "lag_ms": 0,
+   "jitter_ms": 0,
+   "time_fix": true,
+   "build_s": 13.3
+  },
+  "sweep-lag60-nofix": {
+   "views": 57,
+   "objects": 4,
+   "epi_px": 1.75,
+   "epi_px_refined": null,
+   "table_z_mm": -0.1,
+   "table_tilt_deg": 0.15,
+   "desk_std_mm": 0.44,
+   "clutter_pos_mm": [
+    2.0,
+    0.0,
+    4.0
+   ],
+   "clutter_height_mm": [
+    0.2,
+    0.0,
+    0.5
+   ],
+   "target_xy_mm": [
+    238.0,
+    0.0
+   ],
+   "look": "ok",
+   "look_joints": {
+    "shoulder_pan": -7.67,
+    "shoulder_lift": -75.87,
+    "elbow_flex": 41.0,
+    "wrist_flex": 92.0,
+    "wrist_roll": 0.0
+   },
+   "time_offset": null,
+   "scan_s": 64.1,
+   "target_vs_stop_mm": 0.0,
+   "look_vs_stop_deg": 0.02,
+   "preset": "around",
+   "motion": "sweep",
+   "lag_ms": 60,
+   "jitter_ms": 0,
+   "time_fix": false,
+   "build_s": 24.1
+  },
+  "sweep-lag60": {
+   "views": 57,
+   "objects": 4,
+   "epi_px": 0.14,
+   "epi_px_refined": null,
+   "table_z_mm": 0.2,
+   "table_tilt_deg": 0.01,
+   "desk_std_mm": 0.44,
+   "clutter_pos_mm": [
+    0.0,
+    0.0,
+    2.8
+   ],
+   "clutter_height_mm": [
+    0.1,
+    0.1,
+    0.3
+   ],
+   "target_xy_mm": [
+    238.0,
+    0.0
+   ],
+   "look": "ok",
+   "look_joints": {
+    "shoulder_pan": -7.68,
+    "shoulder_lift": -75.86,
+    "elbow_flex": 41.0,
+    "wrist_flex": 92.0,
+    "wrist_roll": 0.0
+   },
+   "time_offset": {
+    "moving_views": 51,
+    "pairs": 118,
+    "rate_deg_s": 15.0,
+    "px_before": 10.95,
+    "px_after": 0.15,
+    "dt_ms": -60.0,
+    "shift_deg": 0.9
+   },
+   "scan_s": 64.1,
+   "target_vs_stop_mm": 0.0,
+   "look_vs_stop_deg": 0.01,
+   "preset": "around",
+   "motion": "sweep",
+   "lag_ms": 60,
+   "jitter_ms": 0,
+   "time_fix": true,
+   "build_s": 13.1
+  },
+  "sweep-lag120-nofix": {
+   "views": 57,
+   "objects": 10,
+   "epi_px": 3.47,
+   "epi_px_refined": null,
+   "table_z_mm": -0.1,
+   "table_tilt_deg": 0.06,
+   "desk_std_mm": 0.57,
+   "clutter_pos_mm": [
+    2.8,
+    2.0,
+    2.0
+   ],
+   "clutter_height_mm": [
+    0.1,
+    0.1,
+    0.2
+   ],
+   "target_xy_mm": [
+    238.0,
+    -2.0
+   ],
+   "look": "ok",
+   "look_joints": {
+    "shoulder_pan": -7.56,
+    "shoulder_lift": -75.88,
+    "elbow_flex": 41.0,
+    "wrist_flex": 92.0,
+    "wrist_roll": 0.0
+   },
+   "time_offset": null,
+   "scan_s": 64.1,
+   "target_vs_stop_mm": 2.0,
+   "look_vs_stop_deg": 0.13,
+   "preset": "around",
+   "motion": "sweep",
+   "lag_ms": 120,
+   "jitter_ms": 0,
+   "time_fix": false,
+   "build_s": 23.4
+  },
+  "sweep-lag120": {
+   "views": 57,
+   "objects": 4,
+   "epi_px": 0.14,
+   "epi_px_refined": null,
+   "table_z_mm": 0.2,
+   "table_tilt_deg": 0.01,
+   "desk_std_mm": 0.44,
+   "clutter_pos_mm": [
+    0.0,
+    0.0,
+    2.8
+   ],
+   "clutter_height_mm": [
+    0.1,
+    0.1,
+    0.2
+   ],
+   "target_xy_mm": [
+    238.0,
+    0.0
+   ],
+   "look": "ok",
+   "look_joints": {
+    "shoulder_pan": -7.68,
+    "shoulder_lift": -75.86,
+    "elbow_flex": 41.0,
+    "wrist_flex": 92.0,
+    "wrist_roll": 0.0
+   },
+   "time_offset": {
+    "moving_views": 51,
+    "pairs": 118,
+    "rate_deg_s": 15.0,
+    "px_before": 22.18,
+    "px_after": 0.15,
+    "dt_ms": -120.0,
+    "shift_deg": 1.8
+   },
+   "scan_s": 64.1,
+   "target_vs_stop_mm": 0.0,
+   "look_vs_stop_deg": 0.01,
+   "preset": "around",
+   "motion": "sweep",
+   "lag_ms": 120,
+   "jitter_ms": 0,
+   "time_fix": true,
+   "build_s": 13.0
+  },
+  "sweep-lag60-jit15": {
+   "views": 57,
+   "objects": 4,
+   "epi_px": 0.41,
+   "epi_px_refined": null,
+   "table_z_mm": -0.3,
+   "table_tilt_deg": 0.12,
+   "desk_std_mm": 0.45,
+   "clutter_pos_mm": [
+    0.0,
+    0.0,
+    2.8
+   ],
+   "clutter_height_mm": [
+    0.1,
+    0.0,
+    0.3
+   ],
+   "target_xy_mm": [
+    238.0,
+    0.0
+   ],
+   "look": "ok",
+   "look_joints": {
+    "shoulder_pan": -7.68,
+    "shoulder_lift": -75.84,
+    "elbow_flex": 41.0,
+    "wrist_flex": 92.0,
+    "wrist_roll": 0.0
+   },
+   "time_offset": {
+    "moving_views": 51,
+    "pairs": 118,
+    "rate_deg_s": 15.0,
+    "px_before": 10.94,
+    "px_after": 0.92,
+    "dt_ms": -65.0,
+    "shift_deg": 0.97
+   },
+   "scan_s": 64.1,
+   "target_vs_stop_mm": 0.0,
+   "look_vs_stop_deg": 0.03,
+   "preset": "around",
+   "motion": "sweep",
+   "lag_ms": 60,
+   "jitter_ms": 15,
+   "time_fix": true,
+   "build_s": 12.9
+  },
+  "refind-stop": {
+   "views": 20,
+   "objects": 4,
+   "epi_px": 0.15,
+   "epi_px_refined": null,
+   "table_z_mm": 0.1,
+   "table_tilt_deg": 0.02,
+   "desk_std_mm": 0.43,
+   "clutter_pos_mm": [
+    2.0,
+    0.0,
+    0.0
+   ],
+   "clutter_height_mm": [
+    0.2,
+    0.1,
+    0.4
+   ],
+   "target_xy_mm": [
+    236.0,
+    0.0
+   ],
+   "look": "ok",
+   "look_joints": {
+    "shoulder_pan": -7.88,
+    "shoulder_lift": -75.6,
+    "elbow_flex": 41.0,
+    "wrist_flex": 92.0,
+    "wrist_roll": 0.0
+   },
+   "time_offset": null,
+   "scan_s": 66.2,
+   "preset": "refind",
+   "motion": "stop",
+   "lag_ms": 0,
+   "jitter_ms": 0,
+   "time_fix": true,
+   "build_s": 3.2
+  },
+  "refind-sweep-lag60": {
+   "views": 20,
+   "objects": 4,
+   "epi_px": 0.14,
+   "epi_px_refined": null,
+   "table_z_mm": 0.1,
+   "table_tilt_deg": 0.02,
+   "desk_std_mm": 0.42,
+   "clutter_pos_mm": [
+    2.0,
+    0.0,
+    0.0
+   ],
+   "clutter_height_mm": [
+    0.3,
+    0.2,
+    0.5
+   ],
+   "target_xy_mm": [
+    238.0,
+    0.0
+   ],
+   "look": "ok",
+   "look_joints": {
+    "shoulder_pan": -7.27,
+    "shoulder_lift": -75.96,
+    "elbow_flex": 41.0,
+    "wrist_flex": 92.0,
+    "wrist_roll": 0.0
+   },
+   "time_offset": {
+    "moving_views": 16,
+    "pairs": 12,
+    "rate_deg_s": 15.0,
+    "px_before": 12.16,
+    "px_after": 0.15,
+    "dt_ms": -60.0,
+    "shift_deg": 0.9
+   },
+   "scan_s": 47.8,
+   "target_vs_stop_mm": 2.0,
+   "look_vs_stop_deg": 0.61,
+   "preset": "refind",
+   "motion": "sweep",
+   "lag_ms": 60,
+   "jitter_ms": 0,
+   "time_fix": true,
+   "build_s": 3.2
+  },
+  "refind-sweep10-lag60": {
+   "views": 38,
+   "objects": 4,
+   "epi_px": 0.14,
+   "epi_px_refined": null,
+   "table_z_mm": 0.2,
+   "table_tilt_deg": 0.01,
+   "desk_std_mm": 0.43,
+   "clutter_pos_mm": [
+    0.0,
+    0.0,
+    2.8
+   ],
+   "clutter_height_mm": [
+    0.2,
+    0.1,
+    0.3
+   ],
+   "target_xy_mm": [
+    238.0,
+    0.0
+   ],
+   "look": "ok",
+   "look_joints": {
+    "shoulder_pan": -7.68,
+    "shoulder_lift": -75.85,
+    "elbow_flex": 41.0,
+    "wrist_flex": 92.0,
+    "wrist_roll": 0.0
+   },
+   "time_offset": {
+    "moving_views": 34,
+    "pairs": 61,
+    "rate_deg_s": 15.0,
+    "px_before": 11.22,
+    "px_after": 0.15,
+    "dt_ms": -60.0,
+    "shift_deg": 0.9
+   },
+   "scan_s": 47.8,
+   "target_vs_stop_mm": 2.0,
+   "look_vs_stop_deg": 0.25,
+   "preset": "refind",
+   "motion": "sweep",
+   "lag_ms": 60,
+   "jitter_ms": 0,
+   "time_fix": true,
+   "build_s": 8.7
+  }
+ },
+ "real_blur": {
+  "scan": "scan-spider-1-20261210-175355-1",
+  "deg_s": 15.0,
+  "note": "실물 59장에 번짐을 입혀 지도를 다시 계산(Spark, 캐시 없이). 대조 e0b·e0c는 e0와 같았다(계산이 결정적). r16e10·r33e20 = 줄 단위 셔터(맨 윗줄 → 아랫줄 16·33ms) + 노출 10·20ms, 바라보는 점은 넓이 중심(고친 코드)",
+  "rows": [
+   {
+    "name": "e0",
+    "exposure_ms": 0,
+    "blur_px": 0.0,
+    "matches": 2745477,
+    "epi_px": 1.15,
+    "epi_px_refined": 0.54,
+    "table_after_mm": [
+     -1.8,
+     -0.0,
+     1.7
+    ],
+    "objects": 10,
+    "target": "metal pipe",
+    "target_h_mm": 36.0,
+    "target_box_mm_vs_e0": 0.0,
+    "seam_mm_vs_e0": [
+     0.0,
+     0.0
+    ],
+    "look_deg_vs_e0_vertex_mean": 0.0,
+    "look_target_mm_vertex_mean": 0.0,
+    "look_deg_vs_e0_centroid": 0.0,
+    "look_target_mm_centroid": 0.0,
+    "seam_mm_vs_e0_fix": [
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "name": "e0b",
+    "exposure_ms": 0,
+    "blur_px": 0.0,
+    "matches": 2745477,
+    "epi_px": 1.15,
+    "epi_px_refined": 0.54,
+    "table_after_mm": [
+     -1.8,
+     -0.0,
+     1.7
+    ],
+    "objects": 10,
+    "target": "metal pipe",
+    "target_h_mm": 36.0,
+    "target_box_mm_vs_e0": 0.0,
+    "seam_mm_vs_e0": [
+     0.0,
+     0.0
+    ],
+    "look_deg_vs_e0_vertex_mean": 0.0,
+    "look_target_mm_vertex_mean": 0.0
+   },
+   {
+    "name": "e0c",
+    "exposure_ms": 0,
+    "blur_px": 0.0,
+    "matches": 2745477,
+    "epi_px": 1.15,
+    "epi_px_refined": 0.54,
+    "table_after_mm": [
+     -1.8,
+     -0.0,
+     1.7
+    ],
+    "objects": 10,
+    "target": "metal pipe",
+    "target_h_mm": 36.0,
+    "target_box_mm_vs_e0": 0.0,
+    "seam_mm_vs_e0": [
+     0.0,
+     0.0
+    ],
+    "look_deg_vs_e0_vertex_mean": 0.0,
+    "look_target_mm_vertex_mean": 0.0
+   },
+   {
+    "name": "e10",
+    "exposure_ms": 10,
+    "blur_px": 2.0,
+    "matches": 2760083,
+    "epi_px": 1.16,
+    "epi_px_refined": 0.55,
+    "table_after_mm": [
+     -1.9,
+     -0.0,
+     1.8
+    ],
+    "objects": 9,
+    "target": "metal pipe",
+    "target_h_mm": 36.0,
+    "target_box_mm_vs_e0": 0.0,
+    "seam_mm_vs_e0": [
+     0.6,
+     0.5
+    ],
+    "look_deg_vs_e0_vertex_mean": 2.23,
+    "look_target_mm_vertex_mean": 8.8,
+    "look_deg_vs_e0_centroid": 0.1,
+    "look_target_mm_centroid": 1.1,
+    "seam_mm_vs_e0_fix": [
+     0.6,
+     0.5
+    ]
+   },
+   {
+    "name": "e20",
+    "exposure_ms": 20,
+    "blur_px": 3.9,
+    "matches": 2839946,
+    "epi_px": 1.17,
+    "epi_px_refined": 0.53,
+    "table_after_mm": [
+     -1.8,
+     0.0,
+     1.7
+    ],
+    "objects": 9,
+    "target": "metal pipe",
+    "target_h_mm": 36.0,
+    "target_box_mm_vs_e0": 0.0,
+    "seam_mm_vs_e0": [
+     0.2,
+     0.2
+    ],
+    "look_deg_vs_e0_vertex_mean": 0.14,
+    "look_target_mm_vertex_mean": 0.7,
+    "look_deg_vs_e0_centroid": 0.17,
+    "look_target_mm_centroid": 0.7,
+    "seam_mm_vs_e0_fix": [
+     0.3,
+     0.3
+    ]
+   },
+   {
+    "name": "e33",
+    "exposure_ms": 33,
+    "blur_px": 6.5,
+    "matches": 2938534,
+    "epi_px": 1.16,
+    "epi_px_refined": 0.56,
+    "table_after_mm": [
+     -1.9,
+     -0.0,
+     1.7
+    ],
+    "objects": 12,
+    "target": "metal rod",
+    "target_h_mm": 36.0,
+    "target_box_mm_vs_e0": 0.0,
+    "seam_mm_vs_e0": [
+     0.1,
+     0.1
+    ],
+    "look_deg_vs_e0_vertex_mean": 3.95,
+    "look_target_mm_vertex_mean": 15.6,
+    "look_deg_vs_e0_centroid": 0.15,
+    "look_target_mm_centroid": 1.2,
+    "seam_mm_vs_e0_fix": [
+     0.1,
+     0.1
+    ]
+   },
+   {
+    "name": "r16e10",
+    "exposure_ms": 10.0,
+    "rolling_ms": 16.0,
+    "rolling_deg": 0.24,
+    "blur_px": 2.0,
+    "matches": 2766232,
+    "epi_px": 1.2,
+    "epi_px_refined": 0.53,
+    "table_after_mm": [
+     -1.9,
+     -0.0,
+     1.8
+    ],
+    "objects": 10,
+    "target": "metal pipe",
+    "target_h_mm": 35.7,
+    "target_box_mm_vs_e0": 0.0,
+    "seam_mm_vs_e0_fix": [
+     2.1,
+     2.0
+    ],
+    "plan_seam": "plus",
+    "look_deg_vs_e0_centroid": 0.53,
+    "look_target_mm_centroid": 1.9
+   },
+   {
+    "name": "r33e20",
+    "exposure_ms": 20.0,
+    "rolling_ms": 33.0,
+    "rolling_deg": 0.495,
+    "blur_px": 3.9,
+    "matches": 2832805,
+    "epi_px": 1.46,
+    "epi_px_refined": 0.54,
+    "table_after_mm": [
+     -1.8,
+     -0.0,
+     1.7
+    ],
+    "objects": 9,
+    "target": "metal pipe",
+    "target_h_mm": 35.6,
+    "target_box_mm_vs_e0": 0.0,
+    "seam_mm_vs_e0_fix": [
+     1.4,
+     1.5
+    ],
+    "plan_seam": "minus",
+    "look_deg_vs_e0_centroid": 0.53,
+    "look_target_mm_centroid": 2.0
+   }
+  ]
+ }
+}

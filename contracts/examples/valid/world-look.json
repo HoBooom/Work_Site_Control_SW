@@ -1,0 +1,31 @@
+{
+  "schema": "world-look",
+  "why": "둘러보기 지도의 연결핀을 바라보는 자세",
+  "payload": {
+    "v": 1,
+    "ts": 1796040000000,
+    "map_id": "scan-spider-1-0001",
+    "status": "ok",
+    "joints_deg": {
+      "shoulder_pan": -12.4,
+      "shoulder_lift": -62.0,
+      "elbow_flex": 18.5,
+      "wrist_flex": 84.0,
+      "wrist_roll": 2.5
+    },
+    "target_mm": [
+      2310.0,
+      1480.5,
+      21.0
+    ],
+    "camera_mm": [
+      2180.2,
+      1460.0,
+      158.3
+    ],
+    "distance_mm": 190.0,
+    "down_deg": 46.0,
+    "center_err_px": 3.1,
+    "label": "연결핀"
+  }
+}

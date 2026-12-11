@@ -1,0 +1,15 @@
+{
+  "schema": "world-look",
+  "why": "status ok면 joints_deg가 있어야 한다",
+  "payload": {
+    "v": 1,
+    "ts": 1796040000000,
+    "map_id": "scan-spider-1-0001",
+    "status": "ok",
+    "target_mm": [
+      0,
+      0,
+      0
+    ]
+  }
+}

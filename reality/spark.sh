@@ -12,6 +12,8 @@ set -euo pipefail
 ENV="${DEPTH_ENV:-$HOME/env_depth}"
 BROKER="${BROKER:-localhost:1883}"
 DEPTH="${DEPTH:-mapanything}"             # live: 한 장씩
+LIVE_ENV="${LIVE_ENV:-$ENV}"              # live만 다른 가상환경으로: Depth Pro 2는 LIVE_ENV=$HOME/env_dp2 DEPTH=depthpro2-b LIVE_FOV=50.8
+LIVE_FOV="${LIVE_FOV:-}"                  # live: K를 내지 않는 모델의 세로 화각(도). 빈 값이면 live.py 기본
 WORLD_DEPTH="${WORLD_DEPTH:-recon}"       # world: 2판(ADR 0020: RoMa v2 + 팔 보정 삼각측량 + MoGe-2 + Grounding DINO·SAM 2.1). 1판은 mapanything-mv
 WORLD_LOOKS="${WORLD_LOOKS-photo,splat}"   # world: 지도 뒤에 만드는 보이는 모습(ADR 0023: 사진 지도, 가우시안 스플랫). 빈 값이면 안 만든다
 SITE="${SITE:-ship-block}"
@@ -29,7 +31,7 @@ start_one() {
   local s="$1"
   if running "$s"; then echo "$s: 이미 돈다(pid $(cat "$(pidf "$s")")). 다시 띄우려면 stop $s 먼저"; return 0; fi
   case "$s" in
-    live)  nohup "$ENV/bin/python" -u reality/live.py --broker "$BROKER" --depth "$DEPTH" --site "$SITE" --cell "$CELL" --rate "$RATE" >>"$(logf live)" 2>&1 & ;;
+    live)  nohup "$LIVE_ENV/bin/python" -u reality/live.py --broker "$BROKER" --depth "$DEPTH" --site "$SITE" --cell "$CELL" --rate "$RATE" ${LIVE_FOV:+--fov "$LIVE_FOV"} >>"$(logf live)" 2>&1 & ;;
     world) PATH="$ENV/bin:/usr/local/cuda/bin:$PATH" nohup "$ENV/bin/python" -u reality/world.py --broker "$BROKER" --depth "$WORLD_DEPTH" --site "$SITE" --cell "$CELL" --save-dir data/scans --looks "$WORLD_LOOKS" >>"$(logf world)" 2>&1 & ;;
   esac
   echo $! >"$(pidf "$s")"

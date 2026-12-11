@@ -610,6 +610,27 @@ def make_builder(a, place: "BasePlace"):
                         camera_roll_deg=a.camera_roll_deg)
 
 
+def weld_from_look(a, wb, view: dict, publish) -> dict | None:
+    """바라보기 자세의 한 장 → world/weld(ADR 0030). 그 둘러보기의 지도가 끝났을 때만. 영상은 둘러보기 폴더에 look.jpg·look.json으로 남긴다"""
+    if a.save_dir:
+        out = ROOT / a.save_dir / view["scan_id"]
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "look.jpg").write_bytes(base64.b64decode(view["jpeg"]))
+        (out / "look.json").write_text(json.dumps({k: v for k, v in view.items() if k != "jpeg"}, ensure_ascii=False))
+    if not hasattr(wb, "weld_message") or not wb.done or view.get("scan_id") != wb.scan_id:
+        log("바라보기 영상: 지도가 없거나 다른 둘러보기라 이음선 경로를 내지 않는다", view.get("scan_id"), wb.scan_id)
+        return None
+    t0 = time.time()
+    try:
+        body = wb.weld_message(view)
+    except Exception as e:  # noqa: BLE001  경로를 못 내도 지도는 그대로
+        body = {"map_id": view["scan_id"][:64], "status": "no_pin", "message": f"이음선 경로 계산 실패: {e}"[:500]}
+    publish(body)
+    log(f"이음선 경로: {body.get('status')} {body.get('seam') or ''} {body.get('length_mm') or ''}mm {body.get('message') or ''} "
+        f"{int((time.time() - t0) * 1000)}ms")
+    return body
+
+
 def make_looks(a, wb, place, publish):
     """보이는 모습(ADR 0023: 사진 지도 world/photo, 스플랫 world/splat)을 뒤에서 만드는 쪽. 2판 지도(recon)에서만"""
     kinds = [k for k in (a.looks or "").split(",") if k]
@@ -656,6 +677,10 @@ def run(a) -> None:
         except ValueError:
             continue
         t0 = time.time()
+        if view.get("ring") == "look":  # 바라보기 자세에 닿아 찍은 한 장(ADR 0030): 둘러보기에 넣지 않고 이음선 경로를 낸다
+            weld_from_look(a, wb, view, lambda body: c.publish(base + "world/weld", json.dumps(dict(v=1, ts=int(time.time() * 1000), **body)),
+                                                               qos=1, retain=True))
+            continue
         if a.save_dir:
             save_view(ROOT / a.save_dir / view["scan_id"], view)
         if looks and view["scan_id"] != wb.scan_id:
@@ -671,6 +696,13 @@ def run(a) -> None:
         info = wb.add(view)
         body = wb.message("ready" if wb.done else "scanning")
         c.publish(base + "world", json.dumps(dict(v=1, ts=int(time.time() * 1000), **body)), qos=1, retain=True)
+        if wb.done and hasattr(wb, "look_message"):  # 대상을 바라보는 팔 자세(ADR 0029): 서버가 받아 팔에 arm/look으로 보낸다
+            try:
+                lk = wb.look_message()
+            except Exception as e:  # noqa: BLE001  자세를 못 풀어도 지도는 그대로
+                lk = {"map_id": body["map_id"], "status": "unreachable", "message": f"자세 계산 실패: {e}"[:500]}
+            c.publish(base + "world/look", json.dumps(dict(v=1, ts=int(time.time() * 1000), **lk)), qos=1, retain=True)
+            log("바라보기 자세:", lk.get("status"), lk.get("label"), lk.get("joints_deg"), lk.get("distance_mm"), lk.get("center_err_px"), lk.get("message") or "")
         if looks and wb.done:
             looks.start(getattr(wb, "look", None), body["map_id"])  # 지도는 나갔다. 사진 지도·스플랫은 뒤에서 만들어 따로 낸다
         log(f"시점 {info['seq']}({info['ring']}) 카메라 높이 {info['cam_height_mm']}mm 배율 {info['how']} {info['scale']} "
@@ -726,6 +758,18 @@ def main() -> None:
             print(json.dumps(wb.add(v), ensure_ascii=False))
         body = wb.message("ready")
         print(json.dumps({"summary": wb.last_summary, "home_drift": wb.home_drift()}, ensure_ascii=False))
+        look = wb.look_message() if hasattr(wb, "look_message") else None
+        if look:
+            print(json.dumps({"look": look}, ensure_ascii=False))
+        weld = None
+        lj = Path(a.replay) / "look.json"
+        if lj.exists() and (Path(a.replay) / "look.jpg").exists() and hasattr(wb, "weld_message"):  # 바라보기 자세의 한 장이 있으면 이음선 경로(ADR 0030)
+            lv = json.loads(lj.read_text())
+            lv["jpeg"] = base64.b64encode((Path(a.replay) / "look.jpg").read_bytes()).decode("ascii")
+            t0 = time.time()
+            weld = wb.weld_message(lv)
+            print(json.dumps({"weld": {k: v for k, v in weld.items() if k not in ("joints_path", "seam_mm", "path_px")},
+                              "points": len(weld.get("joints_path") or []), "seconds": round(time.time() - t0, 1)}, ensure_ascii=False))
         if a.out:
             Path(a.out).write_text(json.dumps(dict(v=1, ts=int(time.time() * 1000), **body)))
         if a.report:
@@ -742,6 +786,10 @@ def main() -> None:
             topic = TOPIC.format(site=a.site, cell=a.cell) + "world"
             c.publish(topic, json.dumps(dict(v=1, ts=int(time.time() * 1000), **body)), qos=1, retain=True).wait_for_publish(10)
             print("냈다:", topic)
+            if look:  # 서버는 자기가 방금 시킨 둘러보기의 것만 팔에 보낸다(지난 둘러보기를 다시 내도 팔은 움직이지 않는다)
+                c.publish(topic + "/look", json.dumps(dict(v=1, ts=int(time.time() * 1000), **look)), qos=1, retain=True).wait_for_publish(10)
+            if weld:  # 서버는 자기가 시킨 둘러보기이고 팔이 바라보기 자세에 쉴 때만 제안으로 낸다
+                c.publish(topic + "/weld", json.dumps(dict(v=1, ts=int(time.time() * 1000), **weld)), qos=1, retain=True).wait_for_publish(10)
             if looks:
                 looks.start(getattr(wb, "look", None), body["map_id"])
                 looks.wait()

@@ -89,6 +89,7 @@ class Rewatch:
         self.status: dict | None = None      # 마지막 arm/status(+ _t 받은 시각)
         self.sim: list[tuple[float, dict]] = []  # 가상 팔 arm/depth(받은 시각, 메시지) 최근 몇 개
         self.home: dict | None = None        # {joints, rgb, rig}
+        self.target: dict | None = None      # 지도의 용접 대상(world.objects의 kind target). world/target을 낼 때 쓴다(ADR 0031)
         self.last_note = ""
 
     def on_world(self, msg: dict) -> None:
@@ -96,6 +97,7 @@ class Rewatch:
             if not self.lw.set_world(msg):
                 return
             self.home = self._load_home(str(msg.get("map_id") or ""))
+            self.target = next((o for o in msg.get("objects") or [] if o.get("kind") == "target"), None)
         self.log("지도 받음(화각 다시 보기):", msg.get("map_id"), f"물체 {len(msg.get('objects') or [])}",
                  "시작 자세 있음" if self.home else "시작 자세 없음(관절 각·가상 팔 자세로만)")
 
@@ -242,6 +244,25 @@ class Live:
     def publish_live(self, body: dict) -> None:
         self.c.publish(self.base + "world/live", json.dumps(body, ensure_ascii=False), qos=0, retain=True)
 
+    def publish_target(self, wl: dict) -> None:
+        """대상이 제자리에 있나(world/target, ADR 0031): 상태가 바뀔 때와 5초마다. 서버가 lost를 받으면 다시 둘러보기를 시킨다"""
+        if not wl.get("map_id") or wl["map_id"] == "none":
+            return
+        tg = LW.target_status(self.rw.target, wl, self.rw.lw)
+        key, now = (wl["map_id"], tg["status"]), time.time()
+        prev = getattr(self, "_tg", None)
+        if prev is None or prev[0] != key:
+            self._tg = prev = (key, int(wl["ts"]), 0.0)
+            log(f"대상 {tg['status']}: {tg.get('label') or tg.get('object_id') or '-'}"
+                + (f" 확정까지 {int(wl['ts']) - tg['lost_ts']}ms" if tg["status"] == "lost" else ""))
+        if now - prev[2] < 5.0:
+            return
+        self._tg = (key, prev[1], now)
+        body = dict(v=1, ts=int(wl["ts"]), map_id=wl["map_id"], since_ts=prev[1], **tg)
+        if wl.get("depth_source"):
+            body["depth_source"] = str(wl["depth_source"])[:80]
+        self.c.publish(self.base + "world/target", json.dumps(body, ensure_ascii=False), qos=1, retain=True)
+
     def publish(self, body: dict, t_frame: float) -> None:
         payload = dict(v=1, ts=int(t_frame * 1000), **body)
         self.c.publish(self.base + "map", json.dumps(payload, ensure_ascii=False), qos=0, retain=True)
@@ -312,6 +333,7 @@ class Live:
                     wl = self.rw.step(self.last_rgb, None if self.model is None else self.last_depth, fr[1],
                                       getattr(self.model, "version", "sim-render"), sim)
                     self.publish_live(wl)
+                    self.publish_target(wl)
                     if time.time() - getattr(self, "_wl_log", 0) > 5:
                         self._wl_log = time.time()
                         stt = wl.get("stats") or {}
@@ -337,12 +359,13 @@ def main() -> None:
     ap.add_argument("--broker", default="localhost:1883", help="host[:port]. 실물은 MIC 브로커")
     ap.add_argument("--site", default="ship-block")
     ap.add_argument("--cell", default="spider-1")
-    ap.add_argument("--depth", default="mapanything", choices=["mapanything", "da3-mono", "flat", "sim"],
-                    help="sim = 가상 팔이 arm/depth로 주는 렌더러 깊이(맥 Mock, ./init.sh sim)")
+    ap.add_argument("--depth", default="mapanything", choices=["mapanything", "da3-mono", "flat", "sim", "depthpro2-s", "depthpro2-b"],
+                    help="sim = 가상 팔이 arm/depth로 주는 렌더러 깊이(맥 Mock, ./init.sh sim). depthpro2-* = Apple Depth Pro 2"
+                         "(Spark ~/env_dp2, 연구용. 초점거리는 --fov로 준다: 실물 50.8)")
     ap.add_argument("--no-rewatch", dest="rewatch", action="store_false", help="화각 칸 다시 보기(world/live, ADR 0028)를 끈다")
     ap.add_argument("--scans", default="data/scans", help="둘러보기 저장 폴더(저장소 기준). 시작 자세 관절·영상을 여기서 읽는다")
     ap.add_argument("--pose-min", type=float, default=0.25, help="시작 자세 영상과의 닮음이 이보다 낮으면 팔이 움직였다고 본다")
-    ap.add_argument("--fov", type=float, default=63.0, help="세로 화각(도). K를 내지 않는 모델(da3-mono, flat)에만")
+    ap.add_argument("--fov", type=float, default=63.0, help="세로 화각(도). K를 내지 않는 모델(da3-mono, flat, depthpro2-*)에만. 실물 보정 값은 50.8")
     ap.add_argument("--baseline-mm", type=float, default=28.0, help="레이저-카메라 간격(mm). 실물 보정 뒤 바꾼다")
     ap.add_argument("--rate", type=float, default=3.0, help="초당 장면 수(모델이 느리면 그만큼만)")
     ap.add_argument("--plan-hold-s", type=float, default=4.0)

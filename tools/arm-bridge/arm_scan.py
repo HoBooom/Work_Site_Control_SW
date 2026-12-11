@@ -21,7 +21,15 @@ preset:
   quick   가까운 줄 3곳(시험)
   chase   around + high 줄 10곳 = 69. 뒤 위에서 내려다보는 화면(ADR 0024)을 받쳐 줄 높은 시점을 더한다(far보다 71mm 높다).
           팔이 낼 수 있는 가장 높은 카메라 자리다(27° 아래를 볼 때). 시뮬에서 지나는 길 모두 부딪힘 없음
+  refind  대상이 사라졌을 때 스스로 다시 둘러보기(ADR 0031): near·mid 두 줄을 밑동 20°마다 → 20곳 + 시작·끝 = 22.
+          지나는 길은 around의 앞 두 줄 그대로다(서는 곳만 줄었다). 실물 59장에서 그 20장만 남겨 다시 계산하면
+          대상 자리 0.5mm·이음선 0.6mm 차이로 같다. mid 줄을 빼면 레이저 줄기를 못 맞추고(near만: 대상 자리 10mm 차이), far 줄은 없어도 된다
 팔이 지나는 길은 sparse와 같다(같은 세 손목 각 사이, 같은 밑동 범위). 서는 곳만 늘었다.
+motion(ADR 0032):
+  stop    시점마다 서서 찍는다(기본). 실물 59곳 139초: 한 곳 약 2초 가운데 10° 이동은 0.4~0.5초뿐이고 나머지는 서서 찍는 시간이다
+  sweep   한 줄을 서지 않고 지나며 찍는다. 줄의 처음·끝만 서고, 사이 시점은 밑동이 그 각을 지날 때의 영상에
+          그 순간 관절 각(영상 앞뒤로 읽어 사이를 채운 값)과 빠르기(joint_rate_deg_s)를 싣는다.
+          영상이 찍힌 때와 관절을 읽은 때의 차이는 지도 쪽이 푼다(reality/recon.time_offset). 줄마다 도는 방향이 반대라야 풀린다
 레이저는 끄고 둘러본다(브리지 laser.py). 스위치가 없으면 켜진 채 찍고 view의 laser가 always_on이다.
 """
 from __future__ import annotations
@@ -44,6 +52,17 @@ LOAD_LIMIT = 60.0  # 부하(%)가 이보다 크면 그 자리에 세우고 그�
 NEAR_R_PX = 290.0  # 레이저 점이 영상 가운데서 이만큼 멀면 앞의 면이 가깝다(아래 시작 자세 기준과 큰 쪽을 쓴다)
 NEAR_MARGIN_PX = 30.0  # 시작 자세(쉬는 자세, 작업물 바로 위)의 레이저 점보다 이만큼 더 바깥이면 그보다 가깝다
 NEAR_HITS = 2  # 연달아 이만큼 넘어야 멈춘다(놋쇠 반사가 한 장 잘못 잡히는 것을 거른다)
+FINE_TOL_TICKS = 3     # 이음선 따라가기: 눈금 3(0.26°) 안에 들게
+FINE_PUSH_TICKS = 25   # 덜 간 만큼 목표를 더 미는 한도(2.2°)
+TRACE_SPEED = 120      # 따라가기 서보 속도(눈금/초 단위, 둘러보기 300)
+SWEEP_DEG_S = 15.0     # 지나며 찍을 때 밑동 빠르기(deg/s). 26°/s(둘러보기 속도)면 영상이 초당 290px쯤 흘러 번진다
+SWEEP_ACC_DEG_S2 = 45.0  # 가상 팔·시간 어림에 쓰는 가속(실물은 서보가 정한다)
+SWEEP_EARLY_DEG = 0.3  # 찍을 각보다 이만큼 앞에서부터 '지났다'고 본다(가장 가까운 영상을 고르게)
+SWEEP_AHEAD_DEG = 12.0  # 지나는 동안 목표는 지금 밑동 각에서 이만큼 앞까지만 둔다: 영상·감시가 끊기면 팔이 그 안에서 스스로 선다(서서 찍을 때의 10° 한 걸음과 같은 크기)
+SWEEP_LATE_DEG = 1.0   # 기다려 받은 영상 없이 찍을 각을 이만큼 지나면 와 있던 영상이라도 쓴다(놓치는 것보다 낫다. 그 수를 기록에 남긴다)
+FRESH_S = 0.004        # 영상을 이보다 오래 기다려 받았으면 '방금 온 영상'이다(이미 와 있던 영상은 언제 찍혔는지 모른다)
+STOP_S = 1.55          # 서서 찍는 한 곳의 고정 시간(흔들림 기다림 0.35 + 카메라 버퍼 비우기 + 서보 읽기·전송). 실물 2026-12-10 59곳에서 역산
+MOVE_DEG_S = 26.4      # 둘러보기 서보 속도 300눈금/초
 # 2026-12-08 첫 실물 둘러보기: 시작 자세에서 이미 299px(작업물 위 쉬는 자리), 가까운 고리 60°로 가다 320px 한 번에 멈췄다.
 # 실물 레이저 점은 거리가 무한대여도 영상 가운데로 가지 않는다(보정 전). 그래서 고정 문턱 대신 '쉬는 자세보다 더 가까운가'로 본다
 
@@ -65,6 +84,11 @@ def plan(q0, preset="around", outer_pan=None):
         for p in (-30.0, 0.0, 30.0):
             steps.append(("near", at(p, WRIST["near"]), True))
         steps.append(("transit", at(q0[0], WRIST["near"]), False))
+    elif preset == "refind":
+        steps.append(("transit", at(PANS_HIGH[-1], WRIST["near"]), False))
+        steps += [("near", at(p, WRIST["near"]), True) for p in reversed(PANS_HIGH)]
+        steps += [("mid", at(p, WRIST["mid"]), True) for p in PANS_HIGH]
+        steps.append(("transit", at(q0[0], WRIST["near"]), False))
     elif preset in ("around", "chase"):
         steps.append(("transit", at(PANS_DENSE[0], WRIST["near"]), False))
         steps += [("near", at(p, WRIST["near"]), True) for p in PANS_DENSE]
@@ -82,6 +106,101 @@ def plan(q0, preset="around", outer_pan=None):
         steps.append(("transit", at(q0[0], WRIST["near"]), False))
     steps.append(("home", list(q0), True))
     return steps
+
+
+def runs(steps):
+    """계획에서 '서지 않고 지날 수 있는 줄'을 찾는다(ADR 0032): 찍는 시점이 이어지고, 같은 고리이고, 밑동만 한 방향으로 달라진다(셋 넘게).
+    돌려주는 값: {줄 첫 시점의 계획 번호: 줄 끝 시점의 계획 번호}"""
+    out, k, n = {}, 0, len(steps)
+    while k < n:
+        j = k
+        if steps[k][2] and steps[k][0] != "home":
+            d = 0.0
+            while j + 1 < n and steps[j + 1][2] and steps[j + 1][0] == steps[k][0]:
+                a, b = steps[j][1], steps[j + 1][1]
+                dp = b[0] - a[0]
+                if abs(dp) < 1.0 or max(abs(x - y) for x, y in zip(a[1:], b[1:])) > 0.01 or (d and dp * d < 0):
+                    break
+                d, j = dp, j + 1
+        if j - k >= 2:
+            out[k] = j
+        k = j + 1
+    return out
+
+
+def sweep_profile(span_deg, v=SWEEP_DEG_S, acc=SWEEP_ACC_DEG_S2):
+    """사다리꼴 빠르기로 span_deg를 도는 움직임. (걸리는 시간, at(t) → (지나온 각, 빠르기))"""
+    span, v, acc = abs(float(span_deg)), float(v), float(acc)
+    ta = v / acc
+    if acc * ta * ta >= span:  # 다 빨라지기 전에 늦춰야 한다
+        ta = math.sqrt(span / acc)
+        v = acc * ta
+    tc = (span - acc * ta * ta) / v if v > 0 else 0.0
+    total = 2 * ta + tc
+
+    def at(t):
+        if t <= 0:
+            return 0.0, 0.0
+        if t < ta:
+            return 0.5 * acc * t * t, acc * t
+        if t < ta + tc:
+            return 0.5 * acc * ta * ta + v * (t - ta), v
+        if t < total:
+            r = total - t
+            return span - 0.5 * acc * r * r, acc * r
+        return span, 0.0
+
+    return total, at
+
+
+def crossing_time(at, total, s, tol=1e-4):
+    """지나온 각이 s가 되는 때(이분법)"""
+    lo, hi = 0.0, total
+    while hi - lo > tol:
+        mid = 0.5 * (lo + hi)
+        if at(mid)[0] < s:
+            lo = mid
+        else:
+            hi = mid
+    return 0.5 * (lo + hi)
+
+
+def estimate_s(steps, motion="stop", deg_s=SWEEP_DEG_S, stop_s=STOP_S, move_deg_s=MOVE_DEG_S):
+    """둘러보기에 걸릴 시간 어림(초). 서서 찍는 곳마다 stop_s, 옮겨 가는 길은 가장 많이 도는 관절 ÷ move_deg_s(10°마다 0.13초 더: 멈췄다 가는 몫),
+    지나며 찍는 줄은 사다리꼴 빠르기. 실물 59곳(139초)에서 맞춘 값이라 어림이다"""
+    rn = runs(steps) if motion == "sweep" else {}
+    t, k = 0.0, 0
+    while k < len(steps):
+        if k > 0:
+            d = max(abs(a - b) for a, b in zip(steps[k - 1][1], steps[k][1]))
+            t += d / move_deg_s + 0.13 * math.ceil(d / CHUNK_DEG) if d > 0.01 else 0.0
+        if k in rn:
+            j = rn[k]
+            t += 2 * stop_s + sweep_profile(steps[j][1][0] - steps[k][1][0], deg_s)[0]
+            k = j + 1
+            continue
+        if steps[k][2]:
+            t += stop_s
+        k += 1
+    return t
+
+
+def look_route(q_now, q_goal):
+    """대상 바라보기 자세로 가는 길(ADR 0029). 둘러보기와 같은 길: 둘러보기 자세로 서서(지금 밑동) → 밑동을 돌리고 → 그 자세.
+    q_goal은 둘러보기가 다닌 범위 안(reality/look_pose.BOUNDS)이라, 지나는 자세가 모두 둘러보기에서 지나 본 곳이다"""
+    q_now, q_goal = [float(v) for v in q_now], [float(v) for v in q_goal]
+    if max(abs(a - b) for a, b in zip(q_now, q_goal)) <= 1.0:
+        return []  # 이미 그 자세
+    lift, elbow = STANCE
+    stand = [q_now[0], lift, elbow, WRIST["near"], q_now[4]]
+    turn = [q_goal[0], lift, elbow, WRIST["near"], q_now[4]]
+    out = []
+    for q in (stand, turn, q_goal):
+        if not out or max(abs(a - b) for a, b in zip(out[-1], q)) > 0.5:
+            out.append(q)
+    if max(abs(a - b) for a, b in zip(q_now, out[0])) <= 0.5:
+        out = out[1:] or [q_goal]
+    return out
 
 
 def chunks(a, b, max_deg=CHUNK_DEG):
@@ -189,7 +308,8 @@ class Scanner:
     """실물 둘러보기. grab() → BGR 영상, publish(view dict), status(phase, progress, step), stop_requested() → 까닭 또는 None"""
 
     def __init__(self, bus, calib, grab, publish, status, stop_requested, log=print, speed=300, beat=lambda: None,
-                 trip_dir=os.path.join(HERE, "..", "..", "data", "robot", "scan-trips"), laser_state=lambda: "always_on"):
+                 trip_dir=os.path.join(HERE, "..", "..", "data", "robot", "scan-trips"), laser_state=lambda: "always_on", clock=time.time):
+        self.clock = clock  # 지나며 찍을 때의 시계(검사에서는 가짜 시계)
         self.laser_state = laser_state  # 브리지 레이저 스위치 상태(on/off/always_on). 꺼져 있으면 레이저 근접 감시는 쉬고 부하만 본다
         self.bus, self.cal, self.grab, self.publish, self.status = bus, calib, grab, publish, status
         self.stop_requested, self.log, self.speed, self.beat = stop_requested, log, speed, beat
@@ -229,13 +349,14 @@ class Scanner:
             time.sleep(0.05)
         return self.bus.positions()
 
-    def _guard(self, look):
+    def _guard(self, look, frame=None):
+        """부하와 레이저 근접을 본다. frame을 주면 그 영상으로 본다(지나며 찍을 때: 영상을 따로 받지 않는다)"""
         loads = self.bus.loads()
         if max(abs(v) for v in loads) > LOAD_LIMIT:
             self.bus.hold()
             raise Abort("부하가 커서 멈췄다(무언가에 닿았을 수 있다): %s" % [round(v) for v in loads])
         if look and self.laser_state() != "off":
-            frame = self.grab()
+            frame = self.grab() if frame is None else frame
             if frame is None:  # 새 영상이 없으면 앞을 못 본다: 보지 않고 움직이지 않는다
                 self.bus.hold()
                 raise Abort("카메라 영상이 멈췄다(레이저 근접 감시를 할 수 없다)")
@@ -285,23 +406,106 @@ class Scanner:
                 break
         if frame is None:
             raise Abort("카메라 영상이 없다(멈췄거나 연결이 끊겼다)")
-        jpg = encode_jpeg(frame)
         ticks = self.bus.positions()
-        q = self.cal.to_deg(ticks)
-        spot = None if self.laser_state() == "off" else find_laser(frame, line=self.laser_line)
+        self._send_view(scan_id, seq, total, ring, last, frame, self.cal.to_deg(ticks), ticks)
+
+    def _send_view(self, scan_id, seq, total, ring, last, frame, q, ticks, rate=None):
         import base64
 
-        self.publish({
+        spot = None if self.laser_state() == "off" else find_laser(frame, line=self.laser_line)
+        body = {
             "scan_id": scan_id, "seq": seq, "total": total, "last": last, "ring": ring,
             "joints_deg": joints_dict(q), "ticks": [int(t) for t in ticks],
             "laser_px": None if spot is None else [round(spot[0], 1), round(spot[1], 1)],
             "laser": self.laser_state(),
             "frame_size": [int(frame.shape[1]), int(frame.shape[0])],
-            "jpeg": base64.b64encode(jpg).decode("ascii"),
-        }, frame)
+            "jpeg": base64.b64encode(encode_jpeg(frame)).decode("ascii"),
+        }
+        if rate is not None:  # 움직이는 중에 찍었다(ADR 0032)
+            body["motion"] = "sweep"
+            body["joint_rate_deg_s"] = joints_dict(rate)
+        self.publish(body, frame)
 
-    def run(self, scan_id, preset="around", outer_pan=None):
-        """둘러보기 한 번. (끝까지 했나, 까닭). 끝나면(그만둬도) 시작 자세로 돌아온다"""
+    def _q_t(self):
+        """(읽은 때, 모델 관절 각). 서보 읽기는 몇 ms 걸린다: 앞뒤 시각의 가운데"""
+        t1 = self.clock()
+        q = self.q_now()
+        return 0.5 * (t1 + self.clock()), q
+
+    def sweep(self, scan_id, seq, total, ring, qs, deg_s=SWEEP_DEG_S, last=False):
+        """한 줄을 서지 않고 지나며 찍는다(ADR 0032). qs = 그 줄의 찍을 자세들(밑동만 한 방향으로 다르다). 팔은 qs[0]에 서 있다.
+        처음·끝은 서서 찍는다. 사이는 밑동이 그 각을 지날 때 '기다려서 받은' 영상에, 영상 앞뒤로 읽은 관절 각의 사이 값과 빠르기를 싣는다.
+        감시는 영상마다: 정지 명령, 부하, 레이저 근접. 새 영상이 없으면 그 자리에 선다(보지 않고 움직이지 않는다).
+        돌려주는 값: (지나간 자세들, 놓친 시점 수)"""
+        n = len(qs)
+        self.status("scanning", seq / float(total), "%s %d/%d" % (ring, seq + 1, total))
+        self.shoot(scan_id, seq, total, ring, last=False)
+        d = 1.0 if qs[-1][0] > qs[0][0] else -1.0
+        goal = self.cal.to_ticks(qs[-1])
+        done, k, missed, late = [], 1, 0, 0
+
+        def lead(pan):  # 지금 밑동 각에서 SWEEP_AHEAD_DEG 앞(줄 끝을 넘지 않는다)까지만 목표로 둔다
+            to = pan + d * SWEEP_AHEAD_DEG
+            to = min(to, qs[-1][0]) if d > 0 else max(to, qs[-1][0])
+            return to, self.cal.to_ticks([to] + list(qs[-1][1:]))
+
+        self.bus.set_speed(max(40, int(round(deg_s * self.cal.tpr / 360.0))), accel=20)
+        try:
+            ta, qa = self._q_t()
+            lead_to, ticks = lead(qa[0])
+            self.bus.goal(ticks)
+            hist = [(ta, qa)]  # 지난 관절 각 몇 개: 빠르기는 0.25초쯤의 차이로 잰다(이웃 둘의 차이는 눈금 하나가 ±2.6°/s다)
+            t_end = self.clock() + abs(qs[-1][0] - qs[0][0]) / max(deg_s, 1.0) * 1.5 + 6.0
+            while k < n - 1:
+                why = self.stop_requested()
+                if why:
+                    self.bus.hold()
+                    raise Abort(why)
+                self.beat()
+                tw = self.clock()
+                frame = self.grab()
+                tf = self.clock()
+                if frame is None:
+                    self.bus.hold()
+                    raise Abort("카메라 영상이 멈췄다(움직이며 찍을 수 없다)")
+                tb, qb = self._q_t()
+                span = max(tb - ta, 1e-3)
+                q = [a + (b - a) / span * (tf - ta) for a, b in zip(qa, qb)]  # 영상이 온 때의 관절 각(앞뒤로 읽은 값 사이)
+                hist = (hist + [(tb, qb)])[-9:]
+                rate = [(b - a) / max(tb - hist[0][0], 1e-3) for a, b in zip(hist[0][1], qb)]
+                self._guard(True, frame)
+                ahead = lambda kk: (q[0] - qs[kk][0]) * d  # noqa: E731  그 시점의 밑동 각을 얼마나 지났나
+                waited = (tf - tw) >= FRESH_S
+                if (waited and ahead(k) >= -SWEEP_EARLY_DEG) or ahead(k) >= SWEEP_LATE_DEG:
+                    late += 0 if waited else 1
+                    while k + 1 < n - 1 and ahead(k + 1) >= -SWEEP_EARLY_DEG:  # 영상 한 장 사이에 두 곳을 지났다: 앞의 것은 놓쳤다
+                        k, missed = k + 1, missed + 1
+                    self.status("scanning", (seq + k) / float(total), "%s %d/%d" % (ring, seq + k + 1, total))
+                    self._send_view(scan_id, seq + k, total, ring, False, frame, q, self.cal.to_ticks(q), rate)
+                    done.append(q)
+                    k += 1
+                ta, qa = tb, qb
+                if (qb[0] - qs[-1][0]) * d >= -0.5 or self.clock() > t_end:  # 줄 끝에 닿았다(또는 너무 오래 걸린다)
+                    missed += n - 1 - k
+                    break
+                if (lead_to - qb[0]) * d < 0.6 * SWEEP_AHEAD_DEG and lead_to != qs[-1][0]:  # 감시를 통과했다: 목표를 더 앞으로
+                    lead_to, ticks = lead(qb[0])
+                    self.bus.goal(ticks)
+            self.bus.goal(goal)
+            self._wait(goal)
+        finally:
+            self.bus.set_speed(self.speed, accel=20)
+        self._guard(True)
+        if missed or late:
+            self.log("지나며 찍기 %s: 놓친 시점 %d곳, 와 있던 영상을 쓴 시점 %d곳" % (ring, missed, late))
+        self.late = getattr(self, "late", 0) + late
+        self.status("scanning", (seq + n - 1) / float(total), "%s %d/%d" % (ring, seq + n, total))
+        self.shoot(scan_id, seq + n - 1, total, ring, last=last)
+        return done + [qs[-1]], missed
+
+    def run(self, scan_id, preset="around", outer_pan=None, motion="stop", sweep_deg_s=None):
+        """둘러보기 한 번. (끝까지 했나, 까닭). 끝나면(그만둬도) 시작 자세로 돌아온다.
+        motion sweep이면 줄마다 서지 않고 지나며 찍는다(ADR 0032). 가짜 버스(바로 닿는다)는 서서 찍는다"""
         torque0 = self.bus.torque_state()
         self.bus.set_speed(self.speed, accel=20)
         self.bus.torque_on()
@@ -311,19 +515,34 @@ class Scanner:
         total = sum(1 for s in steps if s[2])
         self.scan_id, self.near_hits = scan_id, 0
         self.near_limit, r0 = self.home_near_limit()
-        self.log("둘러보기 %s(%s): 시작 자세 %s, 시점 %d, 레이저 %s, 레이저 근접 문턱 %.0fpx(시작 자세 %s)"
-                 % (scan_id, preset, [round(v, 1) for v in q0], total, self.laser_state(), self.near_limit,
-                    "없음" if r0 is None else "%.0fpx" % r0))
+        rn = runs(steps) if motion == "sweep" and not getattr(self.bus, "instant", False) else {}
+        deg_s = float(sweep_deg_s or SWEEP_DEG_S)
+        self.log("둘러보기 %s(%s%s): 시작 자세 %s, 시점 %d, 레이저 %s, 레이저 근접 문턱 %.0fpx(시작 자세 %s)"
+                 % (scan_id, preset, ", 지나며 찍기 %.0f°/s × %d줄" % (deg_s, len(rn)) if rn else "", [round(v, 1) for v in q0], total,
+                    self.laser_state(), self.near_limit, "없음" if r0 is None else "%.0fpx" % r0))
         path = [q0]  # 지나간 자세(그만두면 거꾸로 되짚어 돌아온다)
         seq, why = 0, None
+        self.missed, self.late = 0, 0
         try:
-            for k, (ring, q, view) in enumerate(steps):
+            k = 0
+            while k < len(steps):
+                ring, q, view = steps[k]
                 if k > 0:
                     path += self.move(path[-1], q, look=ring != "home")
+                if k in rn:  # 이 줄은 서지 않고 지난다
+                    j = rn[k]
+                    went, miss = self.sweep(scan_id, seq, total, ring, [s[1] for s in steps[k:j + 1]], deg_s, last=(j == len(steps) - 1))
+                    path += went
+                    self.missed += miss
+                    seq += j - k + 1
+                    k = j + 1
+                    continue
                 if view:
                     self.status("scanning", seq / float(total), "%s %d/%d" % (ring, seq + 1, total))
                     self.shoot(scan_id, seq, total, ring, last=(k == len(steps) - 1))
                     seq += 1
+                k += 1
+            self.last_q = joints_dict(self.q_now())  # 끝난 자리(= 시작 자세): 브리지가 arm/status에 모델 관절 이름으로 싣는다
             return True, None
         except Abort as e:
             why = str(e)
@@ -342,8 +561,104 @@ class Scanner:
         return False, why
 
 
+    def goto(self, q_goal, label="look"):
+        """대상 바라보기 자세로(ADR 0029). 둘러보기와 같은 길·같은 감시(10°씩, 부하, 레이저 근접). (닿았나, 까닭). 그만두면 지나온 길로 되돌아온다"""
+        self.bus.set_speed(self.speed, accel=20)
+        self.bus.torque_on()
+        q0 = self.q_now()
+        self.cal.allow(q0)
+        self.near_hits = 0
+        self.near_limit, r0 = self.home_near_limit()
+        route = look_route(q0, q_goal)
+        self.log("바라보기 자세로(%s): %s → %s, 거쳐 가는 자세 %d, 레이저 근접 문턱 %.0fpx" % (label, [round(v, 1) for v in q0],
+                 [round(v, 1) for v in q_goal], len(route), self.near_limit))
+        path = [q0]
+        try:
+            for k, q in enumerate(route):
+                self.status("scanning", k / float(len(route)), label)
+                path += self.move(path[-1], q)
+            return True, None
+        except Abort as e:
+            why = str(e)
+            self.log("바라보기 자세를 그만둔다:", why)
+        try:
+            cur = self.q_now()
+            for q in list(reversed(path[:-1]))[::3] + [q0]:
+                self.move(cur, q, look=False)
+                cur = q
+        except Abort as e:
+            self.bus.hold()
+            why = "%s / 돌아오다 멈췄다: %s" % (why, e)
+        return False, why
+
+
+    def settle(self, q, tol=FINE_TOL_TICKS, tries=3, timeout=1.5):
+        """q로 가서 눈금 tol 안에 들게 한다. 서보가 중력·유격으로 덜 가면 모자란 만큼 목표를 더 밀어 다시 보낸다(최대 FINE_PUSH_TICKS).
+        돌려주는 값: 읽은 눈금"""
+        target = self.cal.to_ticks(q)
+        goal = list(target)
+        pos = None
+        for _ in range(tries):
+            self.bus.goal(goal)
+            pos = self._wait(goal, timeout)
+            err = [t - p for t, p in zip(target, pos)]
+            if max(abs(e) for e in err) <= tol:
+                break
+            goal = [g + max(-FINE_PUSH_TICKS, min(FINE_PUSH_TICKS, e)) for g, e in zip(goal, err)]
+        return pos
+
+    def trace(self, path, q_return, step_s=0.33, dwell_s=1.2, label="weld", record=None):
+        """지도로 낸 이음선 경로(ADR 0030)를 따라간다. 지금 자세 → 첫 점(10°씩) → 머묾 → 점마다 서고 → 끝에서 머묾 → q_return.
+        감시는 부하·정지(레이저 점은 이음선 위라 근접 감시는 쉰다). 그만두면 그 자리에 섰다가 q_return으로 물러난다.
+        record(k, n, q_target, q_read) → 점마다 부른다(영상·레이저 점 기록). (끝까지 했나, 까닭)"""
+        self.bus.set_speed(min(self.speed, TRACE_SPEED), accel=10)
+        self.bus.torque_on()
+        q0 = self.q_now()
+        self.cal.allow(q0)
+        n = len(path)
+        self.log("이음선 따라가기(%s): %s → 첫 점 %s, 점 %d, 점마다 %.2f초" % (label, [round(v, 1) for v in q0], [round(v, 1) for v in path[0]], n, step_s))
+        why = None
+        try:
+            self.status("running", 0.0, "approach")
+            self.move(q0, path[0], look=False)
+            pos = self.settle(path[0])
+            if record:
+                record(0, n, path[0], self.cal.to_deg(pos))
+            self.status("running", 0.02, "weld")
+            time.sleep(dwell_s)
+            for k in range(1, n):
+                t0 = time.time()
+                pos = self.settle(path[k], timeout=max(0.4, step_s * 2))
+                self._guard(False)
+                if record:
+                    record(k, n, path[k], self.cal.to_deg(pos))
+                self.status("running", 0.02 + 0.93 * k / float(n - 1), "weld")
+                rest = step_s - (time.time() - t0)
+                if rest > 0:
+                    time.sleep(rest)
+            time.sleep(dwell_s * 0.5)
+            ok = True
+        except Abort as e:
+            why, ok = str(e), False
+            self.log("이음선 따라가기를 그만둔다:", why)
+            time.sleep(0.3)
+        try:
+            self.status("running", 0.97, "retract")
+            self.bus.set_speed(self.speed, accel=20)
+            cur = self.q_now()
+            self.move(cur, list(q_return), look=False)
+            self.settle(list(q_return))
+        except Abort as e:
+            self.bus.hold()
+            why = "%s / 물러나다 멈췄다: %s" % (why, e)
+            ok = False
+        return ok, why
+
+
+
 class FakeBus:
     """팔 없이 시험(브리지 --video, 맥 검사): 목표로 바로 간다. 부하 0"""
+    instant = True  # 바로 닿는다: 지나며 찍기는 할 수 없다(서서 찍는다)
 
     def __init__(self, ticks=(2161, 1667, 2376, 1919, 88), ids=(1, 2, 3, 4, 5)):
         self.ids, self.t, self.torque = tuple(ids), [int(v) for v in ticks], [False] * len(ids)

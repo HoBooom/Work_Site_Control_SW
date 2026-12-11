@@ -5,6 +5,8 @@ import {
   type LiveMap,
   type WorldPhoto,
   type WorldLive,
+  type WorldLook,
+  type WorldTarget,
   type WorldSplat,
 } from "../contracts/messages.gen";
 import { defaultBrokerUrl } from "../bus/mqtt-bus";
@@ -19,13 +21,14 @@ import {
   worldBase,
 } from "./live-world";
 import { forMap } from "./live-look";
+import { loadSnap, snapName } from "./snap";
 import { statusJoints } from "./live-arm";
 import { buildRewatch, viewLive } from "./live-rewatch";
 
 /**
  * 실시간 인식 피드(ADR 0018~0026). /live(인식 실험)와 /field(현장 대시보드)가 같이 쓴다.
  * 받는 것: innoworks/{site}/{cell}/map(지금 장면), world(둘러보기 지도), world/photo·world/splat(보이는 모습),
- * world/live(화각 칸 다시 보기와 지도 바뀜, ADR 0028), arm/frame(원본 영상), arm/status(팔 단계), alarm(둘러보기 거부).
+ * world/live(화각 칸 다시 보기와 지도 바뀜, ADR 0028), world/look(대상 바라보기 자세, ADR 0029), arm/frame(원본 영상), arm/status(팔 단계), alarm(둘러보기 거부).
  * 보내는 것은 '주변 둘러보기'(cmd/scan) 하나다. 서버에만 보내고, 화면은 팔·지도가 보낸 것을 받은 뒤에 바뀐다.
  */
 export interface Received {
@@ -63,6 +66,8 @@ export function useLiveParams(): {
 
 export function useLiveFeed() {
   const { site, cell, yawDeg } = useLiveParams();
+  // 떠 둔 화면(?snap=이름, ADR 0031): 브로커 대신 data/snaps의 한 벌을 읽는다(지도 비교 화면)
+  const snap = useMemo(() => snapName(), []);
   const [rx, setRx] = useState<Received | null>(null);
   const [worldRx, setWorldRx] = useState<Received | null>(null);
   // 보이는 모습(ADR 0023): 지도 뒤에 따로 오는 사진 지도와 스플랫, 그리고 무엇으로 볼지
@@ -72,6 +77,11 @@ export function useLiveFeed() {
   const [liveRx, setLiveRx] = useState<{ msg: WorldLive; at: number } | null>(
     null,
   );
+  // 대상 바라보기 자세(ADR 0029): 지도가 낸 것. 팔에 보내는 것은 서버다(화면은 알리기만)
+  const [lookRx, setLookRx] = useState<WorldLook | null>(null);
+  // 지도의 용접 대상이 지금도 제자리에 있나(ADR 0031). lost면 서버가 스스로 다시 둘러보기를 시킨다(화면은 알리기만)
+  const [targetRx, setTargetRx] = useState<WorldTarget | null>(null);
+  const [lostMap, setLostMap] = useState<string | null>(null);
   // 팔이 알려 준 관절 각(rad). 혼합 모습의 팔 모델에 쓴다. 쓸 수 없는 값이면 null(그러면 손목 카메라 자세에 맞춘다)
   const [armJoints, setArmJoints] = useState<number[] | null>(null);
   const [armStep, setArmStep] = useState<{
@@ -101,34 +111,8 @@ export function useLiveFeed() {
   useEffect(() => {
     if (!cell) return;
     const base = `${TOPIC_PREFIX}/${site}/${cell}/`;
-    const c = mqtt.connect(brokerUrl, {
-      clientId: `live-web-${Math.random().toString(16).slice(2, 10)}`,
-      reconnectPeriod: 1000,
-      connectTimeout: 5000,
-    });
-    c.on("connect", () => {
-      setConn("connected");
-      c.subscribe(
-        [
-          base + "map",
-          base + "world",
-          base + "world/photo",
-          base + "world/splat",
-          base + "world/live",
-          base + "arm/frame",
-          base + "arm/status",
-          base + "alarm",
-        ],
-        {
-          qos: 0,
-        },
-      );
-    });
-    c.on("reconnect", () => setConn("reconnecting"));
-    client.current = c;
-    c.on("message", (topic, buf) => {
-      const name = topic.slice(base.length);
-      const at = Date.now();
+    // 토픽 하나를 화면 상태로 옮긴다(브로커에서 받은 것이든, 떠 둔 화면이든 같은 길)
+    const handle = (name: string, buf: Uint8Array, at: number) => {
       if (name === "arm/frame") {
         const url = URL.createObjectURL(
           new Blob([buf as BlobPart], { type: "image/jpeg" }),
@@ -151,7 +135,9 @@ export function useLiveFeed() {
         name === "world" ||
         name === "world/photo" ||
         name === "world/splat" ||
-        name === "world/live"
+        name === "world/live" ||
+        name === "world/look" ||
+        name === "world/target"
       ) {
         const err = validatePayload(name, p);
         if (err) {
@@ -168,6 +154,20 @@ export function useLiveFeed() {
         }
         if (name === "world/live") {
           setLiveRx({ msg: p as WorldLive, at });
+          return;
+        }
+        if (name === "world/look") {
+          setLookRx(p as WorldLook);
+          return;
+        }
+        if (name === "world/target") {
+          const t = p as WorldTarget;
+          setTargetRx(t);
+          // 사라짐은 새 지도에서 다시 찾을 때(present)나 새 지도에 대상이 없을 때(no_target)까지 남긴다:
+          // 다시 둘러보는 동안 반쯤 된 새 지도가 와도 '왜 둘러보는지'를 화면이 잃지 않게
+          if (t.status === "lost") setLostMap(t.map_id);
+          else if (t.status === "present" || t.status === "no_target")
+            setLostMap(null);
           return;
         }
         if (name === "world") {
@@ -200,18 +200,65 @@ export function useLiveFeed() {
         if (al.code === "CMD_REJECTED" && al.message?.startsWith("scan"))
           setNotice({ text: al.message, at });
       }
+    };
+    if (snap) {
+      // 떠 둔 화면(ADR 0031): 브로커에 붙지 않고 그때 받은 값을 그대로 넣는다. 시각도 그때로 멈춘다
+      let off = false;
+      loadSnap(snap)
+        .then(({ items, now: t }) => {
+          if (off) return;
+          setNow(t);
+          for (const it of items) handle(it.topic, it.bytes, it.at);
+          setConn("connected");
+        })
+        .catch((e) => setNotice({ text: String(e.message ?? e), at: Date.now() }));
+      return () => {
+        off = true;
+        if (lastUrl.current) URL.revokeObjectURL(lastUrl.current);
+      };
+    }
+    const c = mqtt.connect(brokerUrl, {
+      clientId: `live-web-${Math.random().toString(16).slice(2, 10)}`,
+      reconnectPeriod: 1000,
+      connectTimeout: 5000,
     });
+    c.on("connect", () => {
+      setConn("connected");
+      c.subscribe(
+        [
+          base + "map",
+          base + "world",
+          base + "world/photo",
+          base + "world/splat",
+          base + "world/live",
+          base + "world/look",
+          base + "world/target",
+          base + "arm/frame",
+          base + "arm/status",
+          base + "alarm",
+        ],
+        {
+          qos: 0,
+        },
+      );
+    });
+    c.on("reconnect", () => setConn("reconnecting"));
+    client.current = c;
+    c.on("message", (topic, buf) =>
+      handle(topic.slice(base.length), buf as Uint8Array, Date.now()),
+    );
     return () => {
       client.current = null;
       c.end(true);
       if (lastUrl.current) URL.revokeObjectURL(lastUrl.current);
     };
-  }, [brokerUrl, site, cell]);
+  }, [brokerUrl, site, cell, snap]);
 
   useEffect(() => {
+    if (snap) return;
     const t = setInterval(() => setNow(Date.now()), 250);
     return () => clearInterval(t);
-  }, []);
+  }, [snap]);
 
   // 둘러보기 지도(ADR 0019)가 있으면 그것을 바탕으로 깔고, 팔 밑동을 작업 자리 원점으로 둔다.
   // 둘러보기가 끝난 뒤 팔이 움직이지 않았으면 팔은 시작 자세에 있다: 지금 장면을 그 카메라에 맞춰 겹친다
@@ -260,6 +307,13 @@ export function useLiveFeed() {
   const photo = forMap(photoRx, worldRx?.map.map_id);
   const splat = forMap(splatRx, worldRx?.map.map_id);
   const scanning = armPhase === "scanning";
+  // 둘러보기가 끝난 뒤 대상 바라보기 자세로 가는 중(arm/status step look, ADR 0029). 팔은 같은 scanning 단계로 알린다
+  const looking = scanning && armStep.step === "look";
+  const look = lookRx && worldRx && lookRx.map_id === worldRx.map.map_id ? lookRx : null;
+  // 지금 화면의 지도에 대한 판단만 쓴다(새 지도가 오면 옛 지도의 '사라짐'은 버린다)
+  const targetState =
+    targetRx && worldRx && targetRx.map_id === worldRx.map.map_id ? targetRx : null;
+  const targetLost = lostMap != null;
   const scan = () => {
     const c = client.current;
     if (!c || !cell) return;
@@ -296,6 +350,9 @@ export function useLiveFeed() {
     rewatch,
     rewatchAt,
     rewatchLive: viewLive(rewatch, rewatchAt, now),
+    targetState,
+    targetLost,
+    snap,
     site,
     cell,
     yawDeg,
@@ -318,6 +375,8 @@ export function useLiveFeed() {
     photo,
     splat,
     scanning,
+    looking,
+    look,
     scan,
     lat,
     stale,

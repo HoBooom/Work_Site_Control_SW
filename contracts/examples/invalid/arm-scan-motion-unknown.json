@@ -1,0 +1,10 @@
+{
+  "schema": "arm-scan",
+  "why": "motion은 stop·sweep뿐이다",
+  "payload": {
+    "v": 1,
+    "ts": 1796910001000,
+    "scan_id": "scan-spider-1-20261210-213000-1",
+    "motion": "fly"
+  }
+}

@@ -5,6 +5,8 @@
   mapanything-mv  (같은 가중치)                  19장 약 3 s   모델이 낸다. 모든 시점 + 관절 자세(미터)를 한 번에 → 배율이 따라온다(둘러보기)
   da3-mono     depth-anything/DA3MONO-LARGE      약 0.1 s      없음 → --fov로 어림
   flat         (없음, Mock)                      0             --fov로 어림. 앞으로 기운 평면 하나
+  depthpro2-s|b|l  apple/DepthPro2-S|-B|-L       재 봐야 안다   --fov로 준 초점거리. 미터 깊이(광축 방향), 다른 가상환경 ~/env_dp2(연구용 라이선스)
+                   뒤에 -raw를 붙이면 영상을 바로 세우지 않고 넣는다, -stream이면 앞 장들을 기억하며 낸다(연속 영상, 장 사이 흔들림을 줄인다)
 
 모두 (depth (H, W) float32, K 3×3)을 원본 영상 해상도로 돌려준다. 깊이 단위는 모델 마음대로라 배율은 레이저로 다시 잡는다
 (pipeline.LiveScene). 설치는 sim/spark/depth.sh setup(같은 가상환경 ~/env_depth).
@@ -138,7 +140,49 @@ class DA3Mono:
         return _resize(d, w, h), K_from_fov(w, h, self.fov)
 
 
+class DepthPro2:
+    """Apple Depth Pro 2(2026-11, arXiv 2611.26603): 한 장 또는 연속 영상 → 미터 깊이. 초점거리는 우리가 준다(--fov).
+    upright: 실물 카메라는 광축 둘레로 180° 돌아 달렸다(real_camera.json). 바로 세워 넣고 깊이를 다시 돌려 준다.
+    stream: 장마다 앞의 window−1장을 함께 본다(unbuffered). 카메라가 이어서 찍는 실시간에만 쓴다(둘러보기 시점처럼 뛰는 영상에는 안 쓴다)"""
+
+    def __init__(self, size: str = "S", fov_v_deg: float = 63.0, upright: bool = True, stream: bool = False, window: int = 8,
+                 device: str = "cuda"):
+        import torch
+        from depth_pro_2 import DepthPro2 as M
+        from depth_pro_2.model import to_normalized_tensor
+        self.torch, self.dev, self.to_t = torch, torch.device(device), to_normalized_tensor
+        self.version = f"apple/DepthPro2-{size.upper()}"
+        self.name = f"depthpro2-{size.lower()}"
+        self.m = M.from_pretrained(self.version, precision=torch.bfloat16, fov=False).to(self.dev).eval()
+        self.fov, self.upright, self.window = fov_v_deg, upright, window
+        self.s = None
+        self.stream = stream
+
+    def __call__(self, rgb: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        torch = self.torch
+        h, w = rgb.shape[:2]
+        K = K_from_fov(w, h, self.fov)
+        img = np.ascontiguousarray(rgb[::-1, ::-1]) if self.upright else np.ascontiguousarray(rgb)
+        with torch.no_grad():
+            x = self.to_t(img, self.dev)
+            if self.stream:
+                if self.s is None:
+                    self.s = self.m.stream(window=self.window, f_px=float(K[0, 0]), mode="unbuffered")
+                out = self.s.step(x)
+                d = out[-1]["depth"]
+            else:
+                d = self.m.infer(x, f_px=float(K[0, 0]))["depth"]
+            d = d.float().cpu().numpy()
+        d = np.where(np.isfinite(d), d, 0.0).astype(np.float32)
+        if self.upright:
+            d = np.ascontiguousarray(d[::-1, ::-1])
+        return _resize(d, w, h), K
+
+
 def make(name: str, fov_v_deg: float = 63.0):
+    if name.startswith("depthpro2-"):
+        parts = name.split("-")[1:]
+        return DepthPro2(parts[0], fov_v_deg, upright="raw" not in parts, stream="stream" in parts)
     if name == "flat":
         return Flat(fov_v_deg, bumps=DEMO_BUMPS)
     if name == "mapanything":

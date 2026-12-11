@@ -20,10 +20,14 @@ export interface StepInput {
   task: CellVisualState;
   /** arm/status.phase(searching·waiting·running·idle·scanning) */
   armPhase: string | null;
+  /** arm/status.step. look = 둘러보기 뒤 대상 바라보기 자세로 가는 중(ADR 0029, 팔은 scanning으로 알린다) */
+  armStep?: string | null;
   /** 둘러보기 지도(world, phase ready)가 있다 */
   hasWorld: boolean;
   /** 지도에 용접할 대상이 있다 */
   hasTarget: boolean;
+  /** 지도의 대상이 보던 자리에서 사라졌다(world/target lost, ADR 0031). 서버가 스스로 다시 둘러보기를 시킨다 */
+  targetLost?: boolean;
 }
 
 export interface StepView {
@@ -39,7 +43,9 @@ const TASK_STEP: Partial<Record<CellVisualState, number>> = { proposed: 2, editi
 
 export function stepView(i: StepInput): StepView {
   let current: number;
-  if (i.armPhase === 'scanning') current = 0; // 둘러보기는 작업과 따로 돈다(팔이 쉴 때만)
+  const looking = i.armPhase === 'scanning' && i.armStep === 'look';
+  if (looking) current = 1; // 지도는 끝났다: 대상을 바라보는 자세로 가서 용접 자리를 찾는다
+  else if (i.armPhase === 'scanning') current = 0; // 둘러보기는 작업과 따로 돈다(팔이 쉴 때만)
   else if (TASK_STEP[i.task] != null) current = TASK_STEP[i.task]!;
   else if (i.armPhase && ARM_STEP[i.armPhase] != null) current = ARM_STEP[i.armPhase];
   else current = i.hasWorld ? 1 : 0;
@@ -49,6 +55,9 @@ export function stepView(i: StepInput): StepView {
   if (halted === 'estopped') headline = '긴급정지됨 · 안전을 확인한 뒤 재개한다';
   else if (halted === 'paused') headline = '일시정지됨 · 확인 뒤 재개한다';
   else if (halted === 'offline') headline = '로봇 서버와 끊겼다';
+  else if (looking) headline = '용접할 대상을 바라보는 자세로 가는 중';
+  else if (i.targetLost && i.armPhase === 'scanning') headline = '용접 대상이 사라졌다 · 주변을 다시 둘러보는 중';
+  else if (i.targetLost && current <= 2) headline = '용접 대상이 보던 자리에서 사라졌다 · 다시 둘러봐야 한다';
   else if (current === 0 && i.armPhase !== 'scanning') headline = i.hasWorld ? '주변 지도가 있다 · 다시 둘러볼 수 있다' : '먼저 주변을 둘러본다';
   else if (current === 1 && i.hasWorld && !i.hasTarget && i.armPhase !== 'searching') headline = '지도에서 용접할 대상을 아직 못 찾았다';
   else headline = STEPS[current].doing;

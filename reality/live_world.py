@@ -43,6 +43,9 @@ class Cfg:
     cam_gap_mm: float = 40.0   # 카메라 높이에서 이만큼 안쪽보다 높은 점은 버린다(작업대 위 물체가 카메라 높이까지 솟을 리 없다)
     removed_share: float = 0.6  # 없어짐은 물체 단위: 그 물체에서 본 칸의 이 몫 넘게 꺼져야 낸다(가는 핀을 깊이 모델이 납작하게 내도 '없어짐'이 되지 않게)
     nb: int = 5                # 지도 높이를 견줄 이웃(칸). 지도 물체 윤곽이 번진 만큼(±2칸 = 8mm)은 봐준다
+    target_share: float = 0.2  # 용접 대상은 몸통 칸의 이 몫이 꺼지면 '사라짐'(옮겨짐)으로 본다(world/target, ADR 0031). 실물: 제자리 0~0.9%, 옮긴 뒤 28~55%
+    target_near_mm: float = 300.0  # 이 규칙은 카메라가 대상에서 이 안에 있을 때만(바라보기 자세 150~180mm). 멀리서는 물체 단위 '없어짐'(60%)만
+    target_min_cells: int = 12  # 그리고 꺼진 칸이 이만큼은 돼야 한다(4mm 칸 12개 ≈ 190mm²)
     min_fit: float = 0.25      # 지도대로 맞은 픽셀이 이 몫보다 적으면 깊이를 못 믿는다(no_depth)
     view_max: int = 160        # 화각 격자 한 변의 칸 수 상한
     h_step: float = 1.0        # height_png 한 눈금(mm)
@@ -96,6 +99,40 @@ def _in_poly(x: np.ndarray, y: np.ndarray, poly: np.ndarray) -> np.ndarray:
         hit = ((y1 > y) != (y2 > y)) & (x < (x2 - x1) * (y - y1) / ((y2 - y1) + 1e-12) + x1)
         inside ^= hit
     return inside
+
+
+def target_status(target: dict | None, wl: dict, lw=None) -> dict:
+    """지도의 용접 대상이 지금도 제자리에 있나(world/target, ADR 0031). target = world.objects의 kind target, wl = 방금 낸 world/live 몸통.
+    lost는 '없어짐'이 대상 물체에 걸렸을 때다. 바뀜은 카메라가 떠나도 남으므로, 새 지도가 올 때까지 lost로 남는다"""
+    if not target:
+        return {"status": "no_target"}
+    out = {"object_id": str(target["id"])[:64]}
+    if target.get("label"):
+        out["label"] = str(target["label"])[:80]
+    gone = next((c for c in wl.get("changes") or [] if c.get("kind") == "removed" and c.get("object_id") == target["id"]), None)
+    if gone is not None:
+        return dict(out, status="lost", lost_ts=int(gone.get("first_ts") or wl.get("ts") or 0))
+    # 대상은 물체 단위 '없어짐'(몸통의 60%)보다 일찍 본다: 단단한 물체라 몸통의 한쪽만 비어도 옮겨진 것이고, 그러면 낸 경로를 못 쓴다
+    # 가까이서(바라보기 자세쯤) 볼 때만: 멀리서는 깊이 모델이 가는 핀을 납작하게 내 몸통 일부가 꺼져 보일 수 있다
+    poly = np.asarray(target.get("footprint_mm") or [], float)
+    cam = (wl.get("camera") or {}).get("position_mm")
+    if lw is not None and cam and len(poly) >= 3:
+        # 윤곽 점은 [x, y] 또는 [x, y, z](사이트 좌표). z가 없으면 작업대 높이로 본다
+        cz = float(poly[:, 2].mean()) if poly.shape[1] >= 3 else float(wl.get("table_z_mm") or 0.0)
+        near = float(np.linalg.norm(np.asarray(cam, float)[:3] - np.array([*poly[:, :2].mean(0), cz]))) <= lw.cfg.target_near_mm
+        share = lw.gone_share(str(target["id"]))
+        if share is not None:
+            out["gone_pct"] = round(100.0 * share[0], 1)
+            if near and share[0] >= lw.cfg.target_share and share[1] >= lw.cfg.target_min_cells:
+                return dict(out, status="lost", lost_ts=int(share[2] or wl.get("ts") or 0))
+    if wl.get("status") != "ok":
+        return dict(out, status="unknown", message=str(wl.get("message") or wl.get("status") or "")[:200])
+    fp = wl.get("footprint_mm")
+    if fp and len(poly) >= 3:
+        c = poly.mean(0)
+        if bool(_in_poly(np.array([c[0]]), np.array([c[1]]), np.asarray(fp, float))[0]):
+            return dict(out, status="present")
+    return dict(out, status="unknown", message="대상이 화각 밖이다")
 
 
 @dataclass
@@ -233,12 +270,24 @@ def tile_scale(s: float, keep: np.ndarray, d_model: np.ndarray, d_map: np.ndarra
     return out, n_ok
 
 
-def fit_scale(d_model: np.ndarray, d_map: np.ndarray, tol: float) -> tuple[float | None, np.ndarray]:
-    """모델 깊이 × s = 지도 깊이. 비의 중앙값 → 지도대로 맞은 픽셀(차 < tol)만으로 다시. 바뀐 곳은 빠진다"""
+def fit_scale(d_model: np.ndarray, d_map: np.ndarray, tol: float, mode: bool = False) -> tuple[float | None, np.ndarray]:
+    """모델 깊이 × s = 지도 깊이. 비의 중앙값 → 지도대로 맞은 픽셀(차 < tol)만으로 다시. 바뀐 곳은 빠진다.
+    mode면 중앙값 대신 가장 많이 모인 값에서 시작한다(화면의 절반이 바뀐 장면용)"""
     ok = np.isfinite(d_model) & np.isfinite(d_map) & (d_model > 0) & (d_map > 0)
     if ok.sum() < 30:
         return None, np.zeros_like(ok)
-    s = float(np.median(d_map[ok] / d_model[ok]))
+    # 최빈에서 시작: 가까이서 본 대상이 옮겨지면 화면의 절반이 지도와 다르고, 옛 자리(지도가 더 가깝다)와 새 자리(지도가 더 멀다)가
+    # 비를 양쪽으로 끌어 중앙값이 어긋난다. 그대로인 곳은 한 값에 몰린다
+    lr = np.log(d_map[ok] / d_model[ok])
+    lo, hi = np.percentile(lr, [2, 98])
+    if mode and hi - lo > 1e-6:
+        w = max(tol / 2.0, (hi - lo) / 200.0)
+        hist, edges = np.histogram(lr, bins=max(8, int(math.ceil((hi - lo) / w))), range=(lo, hi))
+        hist = np.convolve(hist, [0.25, 0.5, 0.25], mode="same")
+        k = int(hist.argmax())
+        s = float(np.exp(0.5 * (edges[k] + edges[k + 1])))
+    else:
+        s = float(np.exp(np.median(lr)))
     for _ in range(3):
         keep = ok & (np.abs(s * d_model - d_map) < tol * d_map)
         if keep.sum() < 30:
@@ -302,6 +351,13 @@ class LiveWorld:
         self.h_obs = np.zeros(sh, np.float32)
         self.chg_ts = np.zeros(sh, np.int64)
         self.first_ts = np.zeros(sh, np.int64)
+        self.streak_ts = np.zeros(sh, np.int64)
+        # 물체 몸통이 꺼졌나(대상 사라짐, ADR 0031): 연달아 꺼져 보인 장 수 · 그대로 보인 장 수 · 확정 · 처음 그렇게 본 시각
+        self.t_down = np.zeros(sh, np.int16)
+        self.t_ok = np.zeros(sh, np.int16)
+        self.t_gone = np.zeros(sh, bool)
+        self.t_first = np.zeros(sh, np.int64)
+        self.t_streak = np.zeros(sh, np.int64)
         from scipy import ndimage  # noqa: PLC0415
         self.Emax = ndimage.maximum_filter(self.grid.E, self.cfg.nb)
         self.Emin = ndimage.minimum_filter(self.grid.E, self.cfg.nb)
@@ -345,75 +401,124 @@ class LiveWorld:
         # 2 지금 깊이(맞춘 것)
         status, s, keep, n_tiles = "ok", 1.0, None, 0
         z_now = None
+        d = None
         if depth is not None:
             dh, dw = depth.shape[:2]
             di = np.clip((vv.ravel() * dh / H).astype(int), 0, dh - 1)
             dj = np.clip((uu.ravel() * dw / W).astype(int), 0, dw - 1)
             d = depth[di, dj].astype(float)
+
+        def align(mode: bool):
+            """모델 깊이를 지도 깊이에 맞춘다 → (상태, 배율, 지도대로 맞은 점, 조각 수, 맞춘 깊이)"""
             if scaled:
-                s, keep = 1.0, np.isfinite(d) & (d > 0) & np.isfinite(z_map) & (np.abs(d - z_map) < c.fit_tol * z_map)
-                z_now = np.where(np.isfinite(d) & (d > 0), d, np.nan)
-            else:
-                s, keep = fit_scale(d, z_map, c.fit_tol)
-                if s is None or keep.sum() < c.min_fit * np.isfinite(z_map).sum():
-                    status, s = "no_depth", s or 1.0
-                else:
-                    sp, n_tiles = tile_scale(s, keep, d, z_map, uu.ravel(), vv.ravel(), W, H, c.tiles, c.tile_min)
-                    z_now = sp * d
+                kp_ = np.isfinite(d) & (d > 0) & np.isfinite(z_map) & (np.abs(d - z_map) < c.fit_tol * z_map)
+                return "ok", 1.0, kp_, 0, np.where(np.isfinite(d) & (d > 0), d, np.nan)
+            s_, kp_ = fit_scale(d, z_map, c.fit_tol, mode=mode)
+            if s_ is None or kp_.sum() < c.min_fit * np.isfinite(z_map).sum():
+                return "no_depth", s_ or 1.0, kp_, 0, None
+            sp, nt = tile_scale(s_, kp_, d, z_map, uu.ravel(), vv.ravel(), W, H, c.tiles, c.tile_min)
+            return "ok", s_, kp_, nt, sp * d
+
+        def cells(zn, kp_):
+            """맞춘 깊이 → 칸마다 지금 높이(칸 행, 열, 높이 중앙값, 그 칸의 점 절반 넘게가 '지도대로' 맞았나)"""
+            okz = np.isfinite(zn) & (zn > c.near_mm)
+            P = o + zn[okz, None] * Db[okz]
+            inr = (np.hypot(P[:, 0] - o[0], P[:, 1] - o[1]) < c.max_range_mm) & (P[:, 2] < o[2] - c.cam_gap_mm)
+            k_ = kp_[okz][inr]
+            P = P[inr]
+            r, cc, ok = g.idx(P[:, 0], P[:, 1])
+            r, cc, z, k_ = r[ok], cc[ok], P[ok, 2], k_[ok]
+            if not len(z):
+                return None
+            key = r * g.shape[1] + cc
+            order = np.lexsort((z, key))
+            key, z, k_ = key[order], z[order], k_[order]
+            uniq, start, cnt = np.unique(key, return_index=True, return_counts=True)
+            med_ = z[start + cnt // 2]
+            fit_ = 2 * np.add.reduceat(k_.astype(np.int32), start) >= cnt
+            m = cnt >= c.min_pts
+            uniq, med_, fit_ = uniq[m], med_[m], fit_[m]
+            return uniq // g.shape[1], uniq % g.shape[1], med_, fit_
+
+        C = None
+        if d is not None:
+            status, s, keep, n_tiles, z_now = align(False)
+            C = cells(z_now, keep) if z_now is not None else None
         else:
             status = "no_depth"
         # 3 칸마다 지금 높이
         seen = np.zeros(g.shape, bool)
         err = None
-        judged, thr = False, c.rise_mm
-        if z_now is not None:
-            okz = np.isfinite(z_now) & (z_now > c.near_mm)
-            P = o + z_now[okz, None] * Db[okz]
-            P = P[(np.hypot(P[:, 0] - o[0], P[:, 1] - o[1]) < c.max_range_mm) & (P[:, 2] < o[2] - c.cam_gap_mm)]
-            r, cc, ok = g.idx(P[:, 0], P[:, 1])
-            r, cc, z = r[ok], cc[ok], P[ok, 2]
-            if len(z):
-                key = r * g.shape[1] + cc
-                order = np.lexsort((z, key))
-                key, z = key[order], z[order]
-                uniq, start, cnt = np.unique(key, return_index=True, return_counts=True)
-                med = z[start + cnt // 2]
-                m = cnt >= c.min_pts
-                uniq, med = uniq[m], med[m]
-                rr, ccc = uniq // g.shape[1], uniq % g.shape[1]
-                seen[rr, ccc] = True
-                self.h_obs[rr, ccc] = med
-                # 이 장면의 깊이 오차(바뀐 곳은 소수라 중앙값이 거른다) → 기준을 올리거나, 너무 크면 판단하지 않는다
-                err0 = float(np.median(np.abs(med - g.E[rr, ccc])))
-                judged = err0 <= c.judge_max_err
-                thr = max(c.rise_mm, c.err_k * err0)
-                thr_d = max(c.drop_mm, c.err_k * err0)
-                rise = med > self.Emax[rr, ccc] + thr
-                drop = (self.Emin[rr, ccc] > thr_d) & (med < self.Emin[rr, ccc] - thr_d)
-                same = ~rise & ~drop
-                outz = ~self.judge_zone[rr, ccc]
-                rise &= ~outz
-                drop &= ~outz
-                same &= ~outz
-                if not judged:  # 셈을 건드리지 않는다(연달음도 끊지 않는다)
-                    rise[:] = False
-                    drop[:] = False
-                    same[:] = False
-                self.up[rr, ccc] = np.where(rise, self.up[rr, ccc] + 1, 0)
-                self.down[rr, ccc] = np.where(drop, self.down[rr, ccc] + 1, 0)
-                self.okc[rr, ccc] = np.where(same, self.okc[rr, ccc] + 1, 0)
-                st = self.state[rr, ccc]
-                st = np.where(self.up[rr, ccc] >= c.need, 1, st)
-                st = np.where(self.down[rr, ccc] >= c.need, 2, st)
-                st = np.where(self.okc[rr, ccc] >= c.clear, 0, st)
-                newly = (st > 0) & (self.state[rr, ccc] == 0)
-                self.first_ts[rr[newly], ccc[newly]] = ts_ms
-                self.chg_ts[rr[(rise | drop)], ccc[(rise | drop)]] = ts_ms
-                self.state[rr, ccc] = st
-                if same.any():
-                    err = float(np.median(np.abs(med[same] - g.E[rr[same], ccc[same]])))
-                elif not judged:
-                    err = err0
+        judged, thr, judged_drop = False, c.rise_mm, False
+        err0 = None
+        if C is not None:
+            err0 = float(np.median(np.abs(C[2] - g.E[C[0], C[1]])))  # 이 장면의 깊이 오차(바뀐 곳이 소수면 중앙값이 거른다)
+            judged = err0 <= c.judge_max_err
+        if C is not None:
+            rr, ccc, med, _fitc = C
+            seen[rr, ccc] = True
+            self.h_obs[rr, ccc] = med
+            thr = max(c.rise_mm, c.err_k * err0)  # 깊이 오차가 크면 기준을 올리고, 너무 크면(judged 아님) 판단하지 않는다
+            rise = med > self.Emax[rr, ccc] + thr
+            thr_d = max(c.drop_mm, c.err_k * err0)
+            drop = (self.Emin[rr, ccc] > thr_d) & (med < self.Emin[rr, ccc] - thr_d)
+            same = ~rise & ~drop
+            outz = ~self.judge_zone[rr, ccc]
+            rise &= ~outz
+            drop &= ~outz
+            same &= ~outz
+            if not judged:  # 판단하지 않는다(셈은 끊긴다)
+                rise[:] = False
+                drop[:] = False
+                same[:] = False
+            begin = (rise & (self.up[rr, ccc] == 0)) | (drop & (self.down[rr, ccc] == 0))  # 다르게 보이기 시작한 장
+            self.streak_ts[rr[begin], ccc[begin]] = ts_ms
+            self.up[rr, ccc] = np.where(rise, self.up[rr, ccc] + 1, 0)
+            self.down[rr, ccc] = np.where(drop, self.down[rr, ccc] + 1, 0)
+            self.okc[rr, ccc] = np.where(same, self.okc[rr, ccc] + 1, 0)
+            st = self.state[rr, ccc]
+            st = np.where(self.up[rr, ccc] >= c.need, 1, st)
+            st = np.where(self.down[rr, ccc] >= c.need, 2, st)
+            st = np.where(self.okc[rr, ccc] >= c.clear, 0, st)
+            newly = (st > 0) & (self.state[rr, ccc] == 0)
+            self.first_ts[rr[newly], ccc[newly]] = self.streak_ts[rr[newly], ccc[newly]]  # 확정한 장이 아니라 처음 다르게 본 장의 시각
+            self.chg_ts[rr[(rise | drop)], ccc[(rise | drop)]] = ts_ms
+            self.state[rr, ccc] = st
+            if same.any():
+                err = float(np.median(np.abs(med[same] - g.E[rr[same], ccc[same]])))
+            elif not judged:
+                err = err0
+        # 3b 지도 물체의 몸통이 꺼졌나(대상이 사라졌나, ADR 0031). 위의 바뀜 판단과 따로 센다.
+        # 지도와 크게 어긋난 장면은 깊이가 나쁜 것일 수도, 가까이서 본 대상이 옮겨져 화면의 절반이 실제로 바뀐 것일 수도 있다
+        # (실물 2026-12-10: 사람이 핀을 옮겼는데 높이 오차 21.8mm·'깊이를 못 맞춤'으로 판단을 쉬어 사라짐을 60초 못 잡았다).
+        # 그런 장면은 배율을 '가장 많이 모인 값'에서 다시 맞추고, 지도대로 맞은 칸만의 오차가 작으면 물체 몸통의 꺼짐만 센다.
+        # 바뀜(새로 생김·없어짐) 판단에는 쓰지 않는다: 써 보니 실물 172장에서 거짓 경보가 159~254 → 223~309cm²로 늘었다
+        TC, e_t = (C, err0) if judged else (None, None)
+        if d is not None and not scaled and not judged:
+            _st2, _s2, keep2, _nt2, z2 = align(True)
+            C2 = cells(z2, keep2) if z2 is not None else None
+            if C2 is not None:
+                dif2 = np.abs(C2[2] - g.E[C2[0], C2[1]])
+                if C2[3].sum() >= max(30, c.min_fit * len(dif2)):
+                    e2 = float(np.median(dif2[C2[3]]))
+                    if e2 <= c.judge_max_err:
+                        TC, e_t = C2, e2
+        if TC is not None:
+            r2, c2, m2, _ = TC
+            thr_t = max(c.drop_mm, c.err_k * e_t)
+            body = (self.Emin[r2, c2] > thr_t) & self.judge_zone[r2, c2]
+            d2 = body & (m2 < self.Emin[r2, c2] - thr_t)
+            s2 = body & ~d2
+            b2 = d2 & (self.t_down[r2, c2] == 0)
+            self.t_streak[r2[b2], c2[b2]] = ts_ms
+            self.t_down[r2, c2] = np.where(d2, self.t_down[r2, c2] + 1, 0)
+            self.t_ok[r2, c2] = np.where(s2, self.t_ok[r2, c2] + 1, 0)
+            was = self.t_gone[r2, c2]
+            now_gone = np.where(self.t_down[r2, c2] >= c.need, True, np.where(self.t_ok[r2, c2] >= c.clear, False, was))
+            nw = now_gone & ~was
+            self.t_first[r2[nw], c2[nw]] = self.t_streak[r2[nw], c2[nw]]
+            self.t_gone[r2, c2] = now_gone
+            judged_drop = True
         # 4 바뀜 덩어리
         changes = self._regions(seen)
         self.prev = changes
@@ -430,10 +535,13 @@ class LiveWorld:
         st = dict(stats or {})
         if depth is not None and not scaled and s:
             st["align_scale"] = round(float(s), 4)
+        if depth is not None and keep is not None and np.isfinite(z_map).any():
+            st["fit_pct"] = round(100.0 * float(keep.sum()) / float(np.isfinite(z_map).sum()), 1)
         if err is not None:
             st["align_err_mm"] = round(err, 2)
         if z_now is not None:
             st["judged"] = bool(judged)
+            st["judged_removed"] = bool(judged_drop)
             st["rise_mm"] = round(float(thr), 1)
             if not scaled and depth is not None:
                 st["tiles"] = int(n_tiles)
@@ -442,6 +550,22 @@ class LiveWorld:
         body["stats"] = st
         self.n += 1
         return body
+
+    def gone_share(self, object_id: str) -> tuple[float, int, int] | None:
+        """지도 물체 하나의 몸통(안쪽 칸) 가운데 꺼짐으로 확정된 몫, 그 칸 수, 처음 그렇게 보인 시각(ms). 판단한 칸이 없으면 None"""
+        g, c = self.grid, self.cfg
+        if g is None or object_id not in g.ids:
+            return None
+        body = (g.obj == g.ids.index(object_id)) & (self.Emin > c.drop_mm)
+        gone = body & self.t_gone
+        kept = body & ~self.t_gone & (self.t_ok >= c.clear)
+        n = int(gone.sum()) + int(kept.sum())
+        if n == 0:
+            return None
+        # 처음 그렇게 보인 시각 = 꺼진 칸들의 가운데 값. 가장 이른 값을 쓰면, 대상 가장자리에서 처음부터 꺼져 보이던 칸 몇 개가
+        # 옮기기 한참 전의 시각을 낸다(가상 팔 2026-12-10: 옮긴 지 1.8초 만에 확정했는데 lost_ts는 40초 전이었다)
+        ts = self.t_first[gone]
+        return gone.sum() / n, int(gone.sum()), int(np.median(ts[ts > 0])) if (ts > 0).any() else 0
 
     def _regions(self, seen: np.ndarray) -> list[dict]:
         from scipy import ndimage  # noqa: PLC0415
