@@ -655,7 +655,7 @@ def run(a) -> None:
 
     place = BasePlace.load(a.site, a.cell)
     wb = make_builder(a, place)
-    base = TOPIC.format(site=a.site, cell=a.cell)
+    base = TOPIC.format(site=a.site, cell=a.topic_cell or a.cell)
     inbox: list = []
     looks = make_looks(a, wb, place, lambda suffix, body: c.publish(base + suffix, json.dumps(dict(v=1, ts=int(time.time() * 1000), **body)),
                                                                   qos=1, retain=True))
@@ -716,6 +716,8 @@ def main() -> None:
     ap.add_argument("--broker", default="localhost", help="host[:port]")
     ap.add_argument("--site", default="ship-block")
     ap.add_argument("--cell", default=None, help="셀 id(기본: 사이트의 첫 셀)")
+    ap.add_argument("--topic-cell", default=None,
+                    help="토픽에 쓸 셀 id(기본 --cell). 자리(셀 자세)는 --cell 것을 쓰고 듣고 내는 토픽만 바꾼다: 같은 팔로 다른 지도를 따로 만들 때(예 spider-up)")
     ap.add_argument("--depth", default="none", choices=["none", "recon", "recon-sim", "mapanything-mv", "mapanything", "da3-mono", "flat"],
                     help="지도 만드는 법. recon = 2판(실물 기본, ADR 0020: RoMa v2 대응점 + 팔 보정 삼각측량 + MoGe-2 채우기 + "
                          "Grounding DINO·SAM 2.1 물체 이름표), recon-sim = 2판을 모델 없이(가상 팔 Mock), "
@@ -783,7 +785,7 @@ def main() -> None:
             host, _, port = a.broker.partition(":")
             c.connect(host, int(port or 1883), keepalive=30)
             c.loop_start()
-            topic = TOPIC.format(site=a.site, cell=a.cell) + "world"
+            topic = TOPIC.format(site=a.site, cell=a.topic_cell or a.cell) + "world"
             c.publish(topic, json.dumps(dict(v=1, ts=int(time.time() * 1000), **body)), qos=1, retain=True).wait_for_publish(10)
             print("냈다:", topic)
             if look:  # 서버는 자기가 방금 시킨 둘러보기의 것만 팔에 보낸다(지난 둘러보기를 다시 내도 팔은 움직이지 않는다)
@@ -795,7 +797,7 @@ def main() -> None:
                 looks.wait()
                 for suffix, b in sent:
                     raw = json.dumps(dict(v=1, ts=int(time.time() * 1000), **b))
-                    c.publish(TOPIC.format(site=a.site, cell=a.cell) + suffix, raw, qos=1, retain=True).wait_for_publish(60)
+                    c.publish(TOPIC.format(site=a.site, cell=a.topic_cell or a.cell) + suffix, raw, qos=1, retain=True).wait_for_publish(60)
                     print("냈다:", suffix, f"{len(raw) / 1e6:.2f}MB")
             c.loop_stop()
         elif looks and a.out:
