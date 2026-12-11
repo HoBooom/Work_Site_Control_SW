@@ -66,11 +66,24 @@ def bright_spot(red, level, min_px):
     return (float(cents[i][0]), float(cents[i][1])), n
 
 
+def paint_spot(c):
+    """잘라 낸 BGR(int16) → 빨강 채널, 레이저 점 한 덩어리만 255. 학습(sim/isaac/weld_tasks/student_net.crop_gray)과 똑같은 규칙.
+    후보 = 빨강 > 2.2 x max(초록, 파랑) 이고 빨강 > 60. 후보가 가장 빽빽한 곳(15x15 평균 최대)에서 30px 안만 칠한다."""
+    red = c[..., 2]
+    cand = (red > 2.2 * np.maximum(c[..., 1], c[..., 0])) & (red > 60)
+    dens = cv2.boxFilter(cand.astype(np.float32), -1, (15, 15), normalize=True, borderType=cv2.BORDER_CONSTANT)
+    cy, cx = np.unravel_index(int(np.argmax(dens)), dens.shape)
+    yy, xx = np.mgrid[:red.shape[0], :red.shape[1]]
+    spot = cand & ((yy - cy) ** 2 + (xx - cx) ** 2 <= 30 ** 2)
+    return np.where(spot, 255, red).astype(np.uint8)
+
+
 def run_one(net, meta, frame_bgr, q_rad):
     y0, y1, x0, x1 = meta["crop_y0y1x0x1"]
     W, H = meta["image"]
     fr = to_size(frame_bgr, W, H)
-    red = fr[y0:y1, x0:x1, 2]
+    c = fr[y0:y1, x0:x1].astype(np.int16)
+    red = paint_spot(c)
     net.setInput(red.astype(np.float32)[None, None], "img")
     net.setInput(np.asarray(q_rad, np.float32)[None], "q")
     t0 = time.time()
@@ -120,6 +133,25 @@ def draw(fr, meta, res, diag, geo, title):
     return im
 
 
+def read_q_from_jog(calib_path):
+    """jog_server.py(서보 연결을 쥐고 있다)에 read를 보내 틱을 받고, joint_calib.json으로 관절 각(rad)으로 바꾼다."""
+    import re
+    log, fifo = os.path.expanduser("~/seam-eye/jog.log"), os.path.expanduser("~/seam-eye/jog.fifo")
+    n0 = sum(1 for _ in open(log))
+    with open(fifo, "w") as f:
+        f.write("read\n")
+    for _ in range(40):
+        time.sleep(0.05)
+        lines = open(log).read().splitlines()[n0:]
+        hit = [ln for ln in lines if re.search(r"\{1: \(", ln)]
+        if hit:
+            ticks = [int(t) for t in re.findall(r"\d: \((\d+),", hit[-1])]
+            cal = json.load(open(calib_path))
+            k = 2 * math.pi / cal["ticks_per_rev"]
+            return [sg * (t - z) * k for t, z, sg in zip(ticks, cal["zero_ticks"], cal["sign"])], ticks
+    raise SystemExit("jog_server에서 관절 값을 못 받음(jog_server.py가 돌고 있나?)")
+
+
 def open_camera(index):
     if index is None:  # 이름(Arducam)으로 찾기
         cands = sorted(glob.glob("/dev/v4l/by-id/*Arducam*index0"))
@@ -144,6 +176,8 @@ def main():
     ap.add_argument("--every", type=float, default=0.5, help="카메라: 몇 초마다 한 장")
     ap.add_argument("--q", default="0,0,0,0,0", help="관절 각 deg 5개(weldsim 순서, MuJoCo 0점)")
     ap.add_argument("--q-list", default=None, help="그림마다 다른 관절 각: JSON 파일 {\"q\": [[rad x5], ...]}")
+    ap.add_argument("--jog", action="store_true", help="관절 각을 jog_server에서 읽는다(장마다)")
+    ap.add_argument("--calib", default=os.path.expanduser("~/seam-eye/joint_calib.json"))
     ap.add_argument("--out", default=os.path.expanduser("~/seam-eye/out"))
     a = ap.parse_args()
     net, meta = load(a.model)
@@ -156,6 +190,9 @@ def main():
 
     def handle(i, frame, name):
         q = q_list[i] if q_list else q_fixed
+        if a.jog:
+            q, ticks = read_q_from_jog(a.calib)
+            name += " ticks " + ",".join(map(str, ticks))
         fr, res, diag, geo = run_one(net, meta, frame, q)
         im = draw(fr, meta, res, diag, geo, f"{name}  ({frame.shape[1]}x{frame.shape[0]} -> {meta['image'][0]}x{meta['image'][1]})")
         path = os.path.join(a.out, f"eye_{i:03d}.png")

@@ -84,6 +84,7 @@ SPOT_LEVEL = 210       # 표면은 가장 밝아도 빨강 195(연결핀 윗면)
 TURN = float(__import__("os").environ.get("PIN_TURN", "0.05"))  # 연결핀: 한 단계에 법선 쪽으로 돌리는 비율
 KI = float(__import__("os").environ.get("SEAM_KI", "0.2"))  # 옆 오차 적분 이득(한 단계에 옆 오차의 이 비율을 모은다)
 TILT_DEG = float(__import__("os").environ.get("PIN_TILT", "0"))  # 연결핀: 밴드 반대쪽에서 기울어 들어오는 각
+DZ = float(__import__("os").environ.get("WORK_DZ", "0.015"))  # 데이터: 작업물 높이 흔들기(m)
 EDGE_IN = 0.003        # 시작·끝을 가장자리에서 이만큼 안쪽으로(레이저 점이 토막 밖으로 나가 안 보이는 일을 막는다)
 GEOM = make_geom(args.task)
 # 정답 → 학습 값(mm는 /10). 연결핀은 법선 3개가 더 있다
@@ -120,11 +121,14 @@ class Arm:
         self.act[:, self.order] = (q_target - self.default) / 0.5
         self.env.step(self.act)
 
-    def place_work(self, idx):
+    def place_work(self, idx, dz=None):
+        """dz(m, 환경마다): 작업물을 위아래로 옮긴다(데이터 모을 때 거리 60mm ± 15mm를 고루 보이려고)."""
         env = self.env
         x, y, yaw = self.place[idx, 0], self.place[idx, 1], torch.deg2rad(self.place[idx, 2])
         pose = torch.zeros(env.num_envs, 7, device=self.dev)
         pose[:, 0], pose[:, 1] = x, y
+        if dz is not None:
+            pose[:, 2] = dz
         pose[:, :3] += env.scene.env_origins
         pose[:, 5], pose[:, 6] = torch.sin(yaw / 2), torch.cos(yaw / 2)
         env.scene["work"].write_root_pose_to_sim(pose)
@@ -351,7 +355,10 @@ def collect(arm):
     for k in range(args.data_steps):
         if k % seg == 0:
             idx = arm.pool[torch.randint(len(arm.pool), (env.num_envs,))].to(arm.dev)
-            arm.place_work(idx)
+            # 절반은 높이 그대로, 절반은 ±DZ 안에서 위아래로(실물에서 14mm 가까워지자 눈이 틀렸다. 2026-12-03)
+            dz = torch.empty(env.num_envs, device=arm.dev).uniform_(-DZ, DZ)
+            dz = torch.where(torch.rand(env.num_envs, device=arm.dev) < 0.5, dz, torch.zeros_like(dz))
+            arm.place_work(idx, dz)
             plan = arm.plans[idx]
             s0 = torch.empty(env.num_envs, device=arm.dev).uniform_(*GEOM.s_range)
             ds = torch.empty(env.num_envs, device=arm.dev).uniform_(-0.03, 0.03)
@@ -367,7 +374,7 @@ def collect(arm):
         arm.send(q)
         GEOM.mark(env)
         y, valid = GEOM.labels(env)
-        keep = valid & (y[:, 3].abs() < 15)
+        keep = valid & (y[:, 3].abs() < 20)
         if k % seg >= 2:  # 순간이동 직후 흔들림은 뺀다
             add_rec(rec, env, arm.image(), arm.q(), y, keep)
         if (k + 1) % 500 == 0:

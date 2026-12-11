@@ -7,6 +7,7 @@
 - 연기: 저주파 무늬의 반투명 회색/흰색 막(짙으면 레이저 점이 가려진다)
 - 아크 불빛: 아주 밝은 번짐 1~3개(가운데는 255로 포화), 줄무늬 반사
 - 스패터: 작고 밝은 점 여러 개(레이저 점과 헷갈리게 하는 방해물)
+- 반짝이는 금속 겉면의 긴 밝은 띠(놋쇠 핀)
 - 잡음, 흐림(초점·움직임)
 
 corrupt()는 레이저 점 자리(uv, 잘라 낸 영상 픽셀)에서 연기 막의 진하기와 아크 번짐 세기도 돌려준다.
@@ -72,14 +73,25 @@ def corrupt(img: torch.Tensor, uv: torch.Tensor | None = None, smoke: float | No
     glow = _blobs(n, k, dev, 6.0, 45.0, gen) * a_lvl * 400.0
     streak = (_field(n, 3, dev, gen) > 0.75).float() * a_lvl * 120.0 * (rand(n, 1, 1) < 0.5).float()
     x = x + glow + streak
+    if train:  # 반짝이는 금속 겉면: 관 길이 방향으로 길게 뻗은 밝은 띠 1~3개(실물 놋쇠 핀 사진, 2026-12-03)
+        sh_on = (rand(n, 1, 1) < 0.5).float()
+        ys, xs = torch.meshgrid(torch.arange(S, device=dev, dtype=torch.float32),
+                                torch.arange(S, device=dev, dtype=torch.float32), indexing="ij")
+        for _ in range(1 + int(rand(1).item() * 3)):
+            th = rand(n, 1, 1) * 3.1416
+            cx, cy = rand(n, 1, 1) * S, rand(n, 1, 1) * S
+            wd = 3 + 12 * rand(n, 1, 1)
+            dist = (xs - cx) * torch.sin(th) - (ys - cy) * torch.cos(th)
+            x = x + sh_on * torch.exp(-dist ** 2 / (2 * wd * wd)) * _field(n, 4, dev, gen) * (60 + 140 * rand(n, 1, 1))
     if train:  # 스패터
         sp_on = (rand(n, 1, 1) < 0.3).float()
         dots = (_blobs(n, 6, dev, 0.8, 2.0, gen) > 0.6).float()
         x = x + sp_on * dots * 200.0
     # 잡음과 흐림
     x = x + torch.randn(x.shape, device=dev, generator=gen) * (2 + 6 * rand(n, 1, 1))
-    if train and rand(1).item() < 0.5:
-        x = F.avg_pool2d(x.unsqueeze(1), 3, 1, 1)[:, 0]
+    if train and rand(1).item() < 0.5:   # 흐림: 실물은 가까워서 초점이 덜 맞는다(3·5·7 크기 중 하나)
+        k = (3, 5, 7)[int(rand(1).item() * 3)]
+        x = F.avg_pool2d(x.unsqueeze(1), k, 1, k // 2)[:, 0]
     out = x.clamp(0, 255).to(torch.uint8)
     if uv is None:
         return out, None, None

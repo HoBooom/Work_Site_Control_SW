@@ -11,14 +11,14 @@ N_PTS = 51  # 역기구학 계획: 이음선 50mm를 1mm 간격으로
 
 
 def spot_cfg():
-    """레이저 점 표시: 지름 2.4mm 빨간 공. 충돌·중력 없음. 절반은 윗면 아래에 묻혀 원판처럼 보인다(어림값)."""
+    """레이저 점 표시: 지름 3.2mm 빨간 공. 충돌·중력 없음. 절반은 윗면 아래에 묻혀 원판처럼 보인다(어림값)."""
     import isaaclab.sim as sim_utils
     from isaaclab.assets import RigidObjectCfg
 
     return RigidObjectCfg(
         prim_path="{ENV_REGEX_NS}/Spot",
         spawn=sim_utils.SphereCfg(
-            radius=0.0012,
+            radius=0.0016,  # 실물 점(넓이 400~1100px)에 맞춰 2026-12-03 1.2 → 1.6mm
             visual_material=sim_utils.PreviewSurfaceCfg(diffuse_color=(1.0, 0.08, 0.05), emissive_color=(1.0, 0.1, 0.05)),
             rigid_props=sim_utils.RigidBodyPropertiesCfg(kinematic_enabled=True, disable_gravity=True),
             collision_props=sim_utils.CollisionPropertiesCfg(collision_enabled=False),

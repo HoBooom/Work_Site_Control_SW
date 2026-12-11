@@ -44,14 +44,30 @@ CROP = _crop_at_60mm()  # y0, y1, x0, x1 (192x192, 원본 해상도). 2026-12-03
 DQ_SCALE = 100.0           # 라디안 x 100 (0.01rad = 1)
 
 
+SPOT_RATIO, SPOT_MIN_RED, SPOT_DENSE_K, SPOT_RADIUS = 2.2, 60, 15, 30
+
+
 def crop_gray(rgb: torch.Tensor) -> torch.Tensor:
-    """(N, H, W, 3|4) uint8 → (N, 192, 192) uint8. 빨강 채널만 쓴다(빨간 레이저 점이 가장 밝게 보인다)."""
+    """(N, H, W, 3|4) uint8 → (N, 192, 192) uint8. 빨강 채널만 쓰고, 레이저 점 한 덩어리만 255로 칠한다.
+
+    점 찾기(실물 tools/seam-eye/eye_preview.py 의 paint_spot 과 똑같이):
+    1. 후보 = 빨강이 초록·파랑의 2.2배보다 크고 60 넘는 픽셀. 레이저 점은 초록/빨강 0.1~0.2,
+       구리색 핀의 반사광은 0.5~0.8이라 걸러진다(2026-12-03 실물 사진 5장에서 확인).
+    2. 후보가 가장 빽빽한 곳(15x15 평균의 최대)에서 30px 안의 후보만 칠한다(멀리 떨어진 붉은 반사 점은 뺀다).
+    예전 규칙(빨강 - max(초록, 파랑) > 40 전부)은 실물 구리색 핀에서 그림의 절반을 칠했다.
+    """
     y0, y1, x0, x1 = CROP
     c = rgb[:, y0:y1, x0:x1, :3].to(torch.int16)
     red = c[..., 0]
-    # 가상 레이저 점(빨간 공)은 렌더러가 '스스로 빛남'을 무시해 그늘에서 어둡게 나온다(2026-12-03, 4/32판에서 점을 못 봄).
-    # 실물 레이저 점은 늘 빨강이 포화되므로, 빨강이 초록·파랑보다 뚜렷이 큰 픽셀(회색 표면에는 없다)을 255로 칠한다.
-    spot = (red - torch.maximum(c[..., 1], c[..., 2])) > 40
+    cand = (red.float() > SPOT_RATIO * torch.maximum(c[..., 1], c[..., 2]).float()) & (red > SPOT_MIN_RED)
+    dens = torch.nn.functional.avg_pool2d(cand.float().unsqueeze(1), SPOT_DENSE_K, 1, SPOT_DENSE_K // 2)[:, 0]
+    n, h, w = dens.shape
+    idx = dens.flatten(1).argmax(-1)
+    cy, cx = (idx // w).view(n, 1, 1), (idx % w).view(n, 1, 1)
+    yy = torch.arange(h, device=red.device).view(1, h, 1)
+    xx = torch.arange(w, device=red.device).view(1, 1, w)
+    near = (yy - cy) ** 2 + (xx - cx) ** 2 <= SPOT_RADIUS ** 2
+    spot = cand & near
     return torch.where(spot, torch.full_like(red, 255), red).to(torch.uint8).contiguous()
 
 

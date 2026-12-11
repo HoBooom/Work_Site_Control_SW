@@ -78,7 +78,8 @@ def ensure_pin_usd(path: Path) -> Path:
     stage.SetDefaultPrim(root.GetPrim())
     UsdPhysics.RigidBodyAPI.Apply(root.GetPrim()).CreateKinematicEnabledAttr(True)
     UsdPhysics.MassAPI.Apply(root.GetPrim()).CreateMassAttr(1.0)
-    parts = {"tube": (TUBE_R, PIN_LEN, (0.55, 0.57, 0.6)), "collar": (COLLAR_R, COLLAR_W, (0.48, 0.5, 0.53))}
+    # 색: 실물 놋쇠 핀(2026-12-03 사진 중간값 rgb 72,50,34)과 같은 비율. 예전 회색은 실물과 달라 눈이 실물에서 이음선을 못 봤다
+    parts = {"tube": (TUBE_R, PIN_LEN, (0.62, 0.44, 0.29)), "collar": (COLLAR_R, COLLAR_W, (0.56, 0.40, 0.26))}
     for name, (r, h, color) in parts.items():
         cyl = UsdGeom.Cylinder.Define(stage, f"/Work/{name}")
         cyl.CreateRadiusAttr(r)
