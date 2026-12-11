@@ -1,0 +1,12 @@
+{
+  "schema": "analysis",
+  "why": "원인은 episode.check.cause의 값과 unchecked만(자유 글은 안 된다)",
+  "payload": {
+    "v": 1, "generated_ts": 1, "filters": {}, "range": {},
+    "totals": { "n": 1, "ok": 0, "fail": 1, "judged": 1, "rate": 0, "ci": [0, 0.7935], "rejected": 0, "open": 0, "check_pending": 0 },
+    "series": [], "models": [],
+    "causes": [{ "cause": "bad-luck", "n": 1, "share": 1 }],
+    "factors": [], "notable": [],
+    "text": ["작업 1건"], "text_source": "template"
+  }
+}

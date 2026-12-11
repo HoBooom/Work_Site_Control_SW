@@ -303,18 +303,20 @@ test.describe('관제 화면 @L3', () => {
     app.expectClean();
   });
 
-  test('UI-04: 재작업이면 같은 용접선을 새 작업으로 다시 제안한다', async ({ page }) => {
+  test('UI-04: 불합격이면 현장 확인 대기 알람을 띄우고 다음 작업으로 간다(ADR 0013)', async ({ page }) => {
     const app = await openApp(page);
     await expect(rowState(page, 'spider-2')).toHaveAttribute('data-state', 'proposed');
     await rowState(page, 'spider-2').click();
-    const before = await page.evaluate(() => window.__app!.cells()['ship-block/spider-2'].proposal!.path_px);
     const firstTask = await page.getByTestId('unit-task').textContent();
     await page.getByTestId('btn-approve').click();
     await expect(page.getByTestId('unit-panel')).toHaveAttribute('data-state', 'completed');
-    await page.getByTestId('btn-confirm-rework').click();
-    await expect(page.getByTestId('unit-panel')).toHaveAttribute('data-state', 'proposed');
+    await page.getByTestId('btn-confirm-fail').click();
+    await expect(page.getByTestId('unit-panel'), '멈추지 않고 대기로').toHaveAttribute('data-state', 'idle');
+    await expect.poll(() => page.evaluate(() => Object.values(window.__app!.cells()['ship-block/spider-2'].alarms).map((a) => [a.code, a.alarm_id, a.active]))).toEqual([['WELD_FAILED', 'spider-2-check', true]]);
+    await expect(page.getByTestId('unit-panel'), '대기 뒤 다음 제안').toHaveAttribute('data-state', 'proposed');
     expect(await page.getByTestId('unit-task').textContent()).not.toBe(firstTask);
-    expect(await page.evaluate(() => window.__app!.cells()['ship-block/spider-2'].proposal!.path_px)).toEqual(before);
+    const sent = (await page.evaluate(() => window.__app!.sent())).map((x) => x.suffix);
+    expect(sent).toEqual(['cmd/approve', 'cmd/confirm']);
     app.expectClean();
   });
 

@@ -1,0 +1,77 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "arm-status",
+  "title": "ArmStatus",
+  "description": "innoworks/{site}/{cell}/arm/status. 젯슨 팔→서버, QoS 0, retained 금지. 0.5초마다와 단계가 바뀔 때. 5초 넘게 없으면 서버는 팔이 꺼진 것으로 본다(실행 중이면 일시정지).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "v",
+    "ts",
+    "phase"
+  ],
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "ts": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "epoch ms"
+    },
+    "phase": {
+      "type": "string",
+      "enum": [
+        "searching",
+        "waiting",
+        "running",
+        "done",
+        "failed",
+        "stopped",
+        "scanning"
+      ],
+      "description": "searching 경로를 찾는 중, waiting 경로를 보내고 결정을 기다림, running 승인받아 용접 중, done 끝, failed 실패(message에 까닭), stopped 서버의 정지 명령으로 멈춤, scanning 작업 전 둘러보기 중(ADR 0019, progress에 진행률)"
+    },
+    "plan_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "팔이 만든 경로 id. 같은 경로를 다시 보낼 때는 같은 id"
+    },
+    "task_id": {
+      "type": "string",
+      "description": "running·done·failed·stopped면 결정에서 받은 task_id"
+    },
+    "progress": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "지금 실행 경로 기준 진행률. 모르면 뺀다(서버가 시간으로 추정)"
+    },
+    "step": {
+      "type": "string",
+      "maxLength": 64,
+      "description": "팔 쪽 세부 단계(예: observe, calibrating, travel, arrived). 둘러보기 중에는 '<줄> n/N', 대상 바라보기 자세로 가는 동안은 look(ADR 0029). 표시·기록용"
+    },
+    "joints_deg": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "number"
+      },
+      "description": "관절 이름 → 각도(deg). 실물 브리지는 용접 중 so101_1~so101_5(서보 눈금을 편 값), 둘러보기·바라보기 자세로 선 뒤에는 모델 관절 이름(shoulder_pan…, 보정한 모델 각). 가상 팔은 늘 모델 관절 이름"
+    },
+    "message": {
+      "type": "string",
+      "maxLength": 500
+    },
+    "laser": {
+      "type": "string",
+      "enum": [
+        "on",
+        "off",
+        "always_on"
+      ],
+      "description": "레이저 상태: on 켬(용접 실행 중·그 밖), off 끔(둘러보기 중: 인식 모델이 붉은 점을 보지 않게), always_on 스위치가 없어 늘 켜져 있다(상시 전원: 둘러보기 영상에서 점을 지워 쓴다)"
+    }
+  }
+}

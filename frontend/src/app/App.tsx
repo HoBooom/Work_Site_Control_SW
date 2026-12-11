@@ -6,8 +6,10 @@ import type { SiteConfig } from '../contracts/messages.gen';
 import { AlarmCard, useAlarmRows } from '../alarms/AlarmList';
 import { connectBus, defaultBrokerUrl, type Bus, type BusStats } from '../bus/mqtt-bus';
 import { overlayDebug } from '../panel/CameraView';
+import { ToastStack, useToasts } from '../alarms/Toasts';
 import { Panel } from '../panel/Panel';
 import { uiState } from '../panel/ui-state';
+import { CHASE_PRESET } from '../scene/CameraControls';
 import { cellVisualState } from '../scene/cell-view';
 import { detectQuality } from '../scene/quality';
 import { useSelection } from '../scene/selection';
@@ -19,6 +21,7 @@ import { cellKey, useTwinStore } from '../store/twin-store';
 import { BusContext, MediaContext } from './bus-context';
 import type { AppDebugApi } from './debug';
 import { operatorId } from './operator';
+import { ModeNav } from './ModeNav';
 // 글꼴: 쓰는 굵기(400·500)만 로컬 파일로 묶는다. 현장 장비가 인터넷에 못 붙어도 된다(ADR 0006)
 import 'pretendard/dist/web/static/Pretendard-Regular.css';
 import 'pretendard/dist/web/static/Pretendard-Medium.css';
@@ -136,6 +139,9 @@ function Shell(props: {
   const selected = useSelection((s) => s.selected);
   const selectedCell = selected?.site === config.site ? selected.cell : null;
   const rows = useAlarmRows(config);
+  // 작업 중 지도(ADR 0017)가 손목 카메라 자세를 보내면 '따라 보기'를 낸다
+  const hasLiveCamera = useTwinStore((s) => config.cells.some((c) => !!s.cells[cellKey(config.site, c.id)]?.map?.camera));
+  const { toasts, dismiss } = useToasts(config);
   const [showAlarms, setShowAlarms] = useState(true);
   const [panelW, setPanelW] = useState(PANEL_W);
   const [dragging, setDragging] = useState(false);
@@ -222,8 +228,19 @@ function Shell(props: {
                 {config.cells.find((c) => c.id === p.id)?.name ?? p.name}
               </button>
             ))}
+            {hasLiveCamera && (
+              <button
+                className="preset"
+                aria-pressed={preset === CHASE_PRESET}
+                title="손목 카메라 뒤에서 따라 보기(작업 중 지도, ADR 0017)"
+                onClick={() => onPreset(CHASE_PRESET)}
+              >
+                따라 보기
+              </button>
+            )}
           </div>
           {showAlarms && <AlarmCard config={config} rows={rows} onClose={() => setShowAlarms(false)} />}
+          <ToastStack config={config} toasts={toasts} onDismiss={dismiss} />
           {lost ? (
             <div className="bus-banner" data-testid="bus-banner" data-kind="broker">
               브로커와 끊겼다 · 다시 붙으면 마지막 상태로 복구한다
@@ -261,21 +278,25 @@ function Header(props: { config: SiteConfig; stats: BusStats | null; brokerUrl: 
   const state = stats?.state ?? 'connecting';
   const clock = useClock();
   const info = `${brokerUrl} · 받은 메시지 ${stats?.received ?? 0}${stats?.dropped ? ` · 버린 메시지 ${stats.dropped}` : ''}`;
+  // 위쪽 탭 줄(ADR 0026): 현장 대시보드의 '로봇 트윈'. 사이트·시계·연결·운영자는 오른쪽에
   return (
     <header className="app-header">
-      <span className="logo" aria-hidden="true">
-        <span />
-      </span>
-      <span className="site-name">{config.name}</span>
-      <span style={{ flex: 1 }} />
-      <span className="clock">{clock}</span>
-      <span className="conn" data-testid="bus-state" data-state={state} title={info}>
-        <span className="dot" style={{ background: CONN_DOT[state] }} />
-        {LABEL[state]}
-      </span>
-      <span className="operator" data-testid="bus-info" title={info}>
-        운영자 {operator}
-      </span>
+      <ModeNav
+        current="twin"
+        right={
+          <>
+            <span className="site-name">{config.name}</span>
+            <span className="clock">{clock}</span>
+            <span className="conn" data-testid="bus-state" data-state={state} title={info}>
+              <span className="dot" style={{ background: CONN_DOT[state] }} />
+              {LABEL[state]}
+            </span>
+            <span className="operator" data-testid="bus-info" title={info}>
+              운영자 {operator}
+            </span>
+          </>
+        }
+      />
     </header>
   );
 }
@@ -302,7 +323,7 @@ function Dock(props: { config: SiteConfig; bus: Bus | null; selectedCell: string
               data-state={states[i]}
               onClick={() => select({ site: config.site, cell: c.id, kind: 'robot', id: c.id })}
             >
-              <span className="dot dot-ring" style={{ background: st.dot }} />
+              <span className="dot dot-ring dock-dot" data-glow={st.glow} style={{ background: st.lamp, '--glow': st.lamp } as React.CSSProperties} />
               <span className="dock-robot-text">
                 <span className="dock-robot-name">{c.name}</span>
                 <span className="dock-robot-state">{st.label}</span>

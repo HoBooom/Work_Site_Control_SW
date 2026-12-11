@@ -17,8 +17,25 @@ const DOT: Record<CellVisualState, string> = {
   offline: '#5C5E62',
 };
 
-export function uiState(state: CellVisualState): { dot: string; label: string } {
-  return { dot: DOT[state], label: STATE_STYLE[state].label };
+/**
+ * 하단 독의 상태 점: 작업 중인 로봇이 한눈에 보이게 색을 넣고 빛나게 한다(ADR 0008).
+ * 색은 3D 트윈 램프와 같은 뜻(승인 대기·수정 중 주황, 실행 중 파랑, 확인 대기 초록, 멈춤 빨강).
+ * pulse = 숨 쉬듯 빛남(작업 중·사람 차례), steady = 계속 빛남(멈춤), none = 빛나지 않음(대기·오프라인)
+ */
+const LAMP: Record<CellVisualState, { color: string; glow: 'pulse' | 'steady' | 'none' }> = {
+  unknown: { color: '#8E8E8E', glow: 'none' },
+  idle: { color: '#8E8E8E', glow: 'none' },
+  proposed: { color: '#F0883E', glow: 'pulse' },
+  editing: { color: '#F0883E', glow: 'pulse' },
+  running: { color: '#3E6AE1', glow: 'pulse' },
+  completed: { color: '#2EA043', glow: 'pulse' },
+  paused: { color: '#C2261C', glow: 'steady' },
+  estopped: { color: '#C2261C', glow: 'steady' },
+  offline: { color: '#5C5E62', glow: 'none' },
+};
+
+export function uiState(state: CellVisualState): { dot: string; label: string; lamp: string; glow: 'pulse' | 'steady' | 'none' } {
+  return { dot: DOT[state], label: STATE_STYLE[state].label, lamp: LAMP[state].color, glow: LAMP[state].glow };
 }
 
 /** 진행률을 큰 숫자로 보이는 상태(그 밖에는 AI 신뢰도) */

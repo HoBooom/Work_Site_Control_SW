@@ -1,0 +1,15 @@
+{
+  "schema": "world-splat",
+  "why": "format이 splat32가 아니다",
+  "payload": {
+    "v": 1,
+    "ts": 1796040075000,
+    "map_id": "scan-spider-1-0001",
+    "format": "ply",
+    "count": 2,
+    "data": "AADIRAAA+kQAAJZDAABAQAAAQEAAAAA/yLSW//+AgIAAwMhEAAD6RAAAlkMAAEBAAABAQAAAAD/ItJb//4CAgA==",
+    "steps": 2000,
+    "views": 57,
+    "seconds": 42.5
+  }
+}

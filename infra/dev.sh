@@ -1,16 +1,20 @@
 #!/usr/bin/env bash
 # 맥 개발 실행: MQTT 브로커(aedes, tcp 1883 / ws 9001) + 프론트 개발 서버 + 서버.
-#   infra/dev.sh                     브로커 + 관제 서버(server/, Mock 어댑터: vision·robot·camera, ship-block) + 프론트
+#   infra/dev.sh                     브로커 + 관제 서버(server/, Mock 어댑터: vision·robot·camera, ship-block) + 환경 값 Mock + 프론트
 #   infra/dev.sh server factory      서버 사이트를 바꾼다
 #   infra/dev.sh mock [사이트]        서버 대신 Node Mock 서버(tools/mock-server.mjs)
 #   MOCK=robot,camera infra/dev.sh   Mock으로 쓸 어댑터를 고른다(빼면 실제 어댑터, server/adapters/)
 #   infra/dev.sh play ship-block-weld  Mock 서버 대신 픽스처를 반복 재생(명령에는 답하지 않는다)
+#   infra/dev.sh sim                 시연: 관제 서버(weld-lab, 팔 = 가상 팔) + 가상 팔(sim/bridge.py: 훑기·지도·인식·레이저 추종, ADR 0015)
+#   SIM_ARGS="--scene pin --smoke 0.3" infra/dev.sh sim   가상 팔 옵션(sim/bridge.py --help)
 #   LAN=1 infra/dev.sh               같은 네트워크의 태블릿에서 열 수 있게 프론트를 모든 주소에 연다(http://<맥 IP>:5173/)
+#   LAB=fake infra/dev.sh            연구자 대시보드가 가짜 기록(data/fake/episodes, 없으면 만든다)을 읽는다. LAB=0이면 연구실 서버를 띄우지 않는다
 # 관제 화면: http://localhost:5173/?site=ship-block   트윈 랩(실시간): /lab?site=ship-block&source=mqtt
+# 연구자 대시보드: http://localhost:5173/admin (연구실 서버 lab/, 8091. server 모드에서 방금 돌린 작업이 보인다, ADR 0014)
 set -eu
 cd "$(dirname "$0")/.."
 mode="${1:-server}"
-arg="${2:-ship-block}"
+arg="${2:-$([ "$mode" = sim ] && echo weld-lab || echo ship-block)}"
 pids=()
 cleanup() { for p in "${pids[@]}"; do kill "$p" 2>/dev/null || true; done; }
 trap cleanup EXIT INT TERM
@@ -18,15 +22,41 @@ trap cleanup EXIT INT TERM
 node infra/broker.mjs &
 pids+=($!)
 sleep 1
-if [ "$mode" = server ] && [ ! -x server/.venv/bin/python ]; then
+if { [ "$mode" = server ] || [ "$mode" = sim ]; } && [ ! -x server/.venv/bin/python ]; then
   echo "server/.venv가 없다: uv sync --project server 를 먼저 한다(그 전에는 infra/dev.sh mock)" >&2; exit 2
 fi
+if [ "$mode" = sim ] && [ ! -x sim/.venv/bin/python ]; then
+  echo "sim/.venv가 없다: uv sync --project sim, 그리고 공식 팔 모델 한 번: uv run --project sim python sim/fetch_so101.py" >&2; exit 2
+fi
 case "$mode" in
-  server) (cd server && exec .venv/bin/python -m app --site "$arg" --mock "${MOCK:-vision,robot,camera}") & pids+=($!) ;;
+  server)
+    (cd server && exec .venv/bin/python -m app --site "$arg" --mock "${MOCK:-vision,robot,camera}") & pids+=($!)
+    node tools/mock-env.mjs --site "$arg" & pids+=($!)  # 날씨·현장 센서 값(작업 기록에 남는다, ADR 0013)
+    ;;
+  sim)
+    # 팔은 가상 팔이 맡는다(robot을 Mock에서 뺀다 → 서버의 arm/* 어댑터, ADR 0011). 서버·화면은 실제 팔과 같은 길로 돈다
+    (cd server && exec .venv/bin/python -m app --site "$arg" --mock "${MOCK:-vision,camera}") & pids+=($!)
+    node tools/mock-env.mjs --site "$arg" & pids+=($!)
+    # shellcheck disable=SC2086
+    (cd sim && exec .venv/bin/python -u bridge.py --site "$arg" ${SIM_ARGS:-}) & pids+=($!)
+    ;;
   mock) node tools/mock-server.mjs --site "$arg" & pids+=($!) ;;
   play) node tools/play.mjs "$arg" --loop & pids+=($!) ;;
-  *) echo "모르는 모드: $mode (server, mock, play)" >&2; exit 2 ;;
+  *) echo "모르는 모드: $mode (server, sim, mock, play)" >&2; exit 2 ;;
 esac
+# 연구실 서버(lab/, 읽기 전용): 이 맥의 data/episodes를 그대로 읽는다. 관리자 확인은 이 맥의 관제 서버(8090)로 간다
+if [ "${LAB:-1}" != 0 ] && [ "$mode" != play ]; then
+  if [ ! -x lab/.venv/bin/python ]; then
+    echo "lab/.venv가 없어 연구자 대시보드(/admin)는 비어 있다: uv sync --project lab" >&2
+  elif [ "${LAB:-1}" = fake ]; then
+    [ -d data/fake/episodes ] || (cd lab && .venv/bin/python make_fake.py)
+    (cd lab && exec .venv/bin/python -m app --episodes ../data/fake/episodes) & pids+=($!)
+  elif [ "$mode" = server ] || [ "$mode" = sim ]; then
+    (cd lab && exec .venv/bin/python -m app --site-api "$arg=http://localhost:8090") & pids+=($!)
+  else
+    (cd lab && exec .venv/bin/python -m app) & pids+=($!)
+  fi
+fi
 # 관제 화면 기본 사이트를 서버 사이트와 맞춘다(재생 모드는 frontend/.env 기본값)
 if [ "$mode" != play ]; then export VITE_DEFAULT_SITE="$arg"; fi
 if [ "${LAN:-0}" = 1 ]; then

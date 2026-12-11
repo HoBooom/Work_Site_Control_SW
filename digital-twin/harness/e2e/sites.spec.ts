@@ -83,8 +83,8 @@ test.describe('사이트 @L3', () => {
 
         const robot = await api(page, site).object(cell.id, 'robot');
         expect(robot.exists && robot.visible, `${cell.id} 로봇`).toBe(true);
-        // 링크 메시까지 그려졌는지(관절만 있고 메시가 없으면 크기가 작다)
-        expect(Math.max(...(robot.size ?? [0])), `${cell.id} 로봇 크기(m)`).toBeGreaterThan(0.5);
+        // 링크 메시까지 그려졌는지(관절만 있고 메시가 없으면 크기가 작다). 작업대 위 SO-101(weld-lab, ADR 0015)은 접힌 자세가 0.28m라 0.2m로 본다
+        expect(Math.max(...(robot.size ?? [0])), `${cell.id} 로봇 크기(m)`).toBeGreaterThan(0.2);
         // 로봇 기준점: 이동 로봇이 base를 보냈으면 그 자세, 아니면 셀·로봇 자세(ADR 0003)
         const first = fixture(fx).find((l) => l.topic === `innoworks/${site}/${cell.id}/robot/state`);
         const sent = (first?.payload as { base?: { position_m: [number, number, number] } } | undefined)?.base;

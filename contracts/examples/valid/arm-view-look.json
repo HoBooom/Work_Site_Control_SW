@@ -1,0 +1,30 @@
+{
+  "schema": "arm-view",
+  "why": "바라보기 자세에 닿아 찍은 한 장(이음선 경로용)",
+  "payload": {
+    "v": 1,
+    "ts": 1796890000000,
+    "scan_id": "scan-spider-1-20261210-145805-1",
+    "seq": 0,
+    "total": 1,
+    "last": true,
+    "ring": "look",
+    "joints_deg": {
+      "shoulder_pan": -20.57,
+      "shoulder_lift": -72.16,
+      "elbow_flex": 42.54,
+      "wrist_flex": 92.11,
+      "wrist_roll": 2.55
+    },
+    "laser_px": [
+      575.9,
+      351.7
+    ],
+    "laser": "always_on",
+    "frame_size": [
+      960,
+      600
+    ],
+    "jpeg": "/9j/4AAQ"
+  }
+}

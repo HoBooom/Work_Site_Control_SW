@@ -100,6 +100,18 @@ def validate_site(site: str) -> list[str]:
                 err(f"{path}/Robot", f"innoworks:urdf는 /robots/<이름>/<파일>.urdf 형식이다: {urdf}")
             elif not (tu.ROOT / "digital-twin" / "assets" / "robot" / urdf.removeprefix("/robots/")).exists():
                 err(f"{path}/Robot", f"URDF 원본이 digital-twin/assets/robot/에 없다: {urdf}")
+        lamp = cell.GetChild("Lamp")
+        if lamp:
+            if tu.role(lamp) != "lamp":
+                err(f"{path}/Lamp", 'customData "innoworks:role" = "lamp"가 없다')
+            if tu.has_geometry(lamp):
+                err(f"{path}/Lamp", "형상을 가지면 안 된다. 기준점만 두고 웹이 그린다")
+            h = lamp.GetAttribute("innoworks:heightM").Get()
+            if h is None or h <= 0:
+                err(f"{path}/Lamp", "innoworks:heightM(양수, m)이 없다")
+            _, why = tu.local_pose(lamp)
+            if why:
+                err(f"{path}/Lamp", f"자세: {why}")
         plate = cell.GetChild("Plate")
         if plate:
             size = plate.GetAttribute("innoworks:sizeMm").Get()

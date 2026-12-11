@@ -1,0 +1,12 @@
+{
+  "schema": "arm-status",
+  "why": "둘러보기 중",
+  "payload": {
+    "v": 1,
+    "ts": 1796040001000,
+    "phase": "scanning",
+    "progress": 0.25,
+    "step": "near 3/7"
+  },
+  "laser": "off"
+}

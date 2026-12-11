@@ -1,0 +1,522 @@
+"""젯슨 팔과 MQTT로 잇는 어댑터(ADR 0011). 팔은 젯슨이 제어하고, 서버는 경로 승인·진행 확인·완료 확인만 한다.
+
+    젯슨 팔                                  서버(이 파일)                          웹
+    arm/plan    경로(픽셀) 2초마다 ─────→  제안(task/proposal) ──────────────→  승인·거부·수정
+    arm/frame   카메라 JPEG ───────────→  /stream/{cell}
+    arm/decision ←── 승인(경로)·거부 ────  cmd/approve·cmd/reject
+    arm/status  단계·진행률·관절 ───────→  task/progress·state, robot/state
+    arm/stop    ←── 긴급정지·일시정지 ───  cmd/estop, 안전 정지
+    arm/result  ←── 합격·불합격 ─────────  cmd/confirm
+
+팔 로봇 한 대(WELD_ROBOT_CELL, 기본 사이트의 첫 로봇)만 이 어댑터가 맡고, 나머지 로봇은 Mock(fallback)으로 돈다.
+젯슨 쪽 예시 구현: tools/arm-bridge/arm_bridge.py(팀원 follow5.py를 감싸 위 메시지를 주고받는다).
+
+환경변수:
+  WELD_ROBOT_CELL       팔이 맡는 로봇 id(기본: 사이트의 첫 로봇)
+  WELD_ARM_TRAVEL_S     팔이 진행률을 보내지 않을 때 시간으로 추정하는 예상 용접 시간(기본 10초)
+  WELD_SCAN_LOOK        둘러보기 뒤 대상(연결핀)을 바라보는 자세로 보낼까(기본 1, 0이면 시작 자세에 둔다. ADR 0029)
+  WELD_MAP_SEAM         지도로 낸 이음선 경로(world/weld)를 제안으로 낼까(기본 1, 0이면 내지 않는다. ADR 0030)
+
+지도로 낸 이음선 경로(ADR 0030): Spark가 바라보기 자세의 영상으로 연결핀 칼라 끝의 관절 경로를 내면(world/weld), 이 서버가 시킨
+둘러보기이고 팔이 바라보기 자세에 쉬고 있을 때 팔이 낸 경로(arm/plan)처럼 들고 있는다 → 비전 단계가 제안으로 낸다.
+승인하면 arm/decision에 trace(관절 경로)를 실어 보내고, 팔은 선 찾기(follow5) 대신 그 경로를 우리 서보 드라이버로 따라간다.
+"""
+from __future__ import annotations
+
+import logging
+import os
+import time
+
+import numpy as np
+
+from adapters.base import Frame, VisionResult
+
+log = logging.getLogger("robot.arm")
+
+ALIVE_MS = 5000  # arm/status가 이보다 오래 없으면 팔(젯슨 프로그램)이 꺼진 것으로 본다
+PLAN_GONE_MS = 4000  # 승인 대기 중인 제안의 경로를 팔이 이만큼 더 보내지 않으면(거뒀거나 다른 경로로 바꿨다) 제안을 닫는다
+LOOK_WITHIN_MS = 15 * 60 * 1000  # 둘러보기를 시킨 뒤 이 안에 온 바라보기 자세만 팔에 보낸다(지난 지도의 자세로 움직이지 않게)
+RESCAN_WINDOW_MS = 30 * 60 * 1000  # 이 안의 '스스로 둘러보기'만 센다
+TARGET_FRESH_MS = 20_000  # world/target은 retained다: 이보다 오래된 lost는 서버가 켜지기 전의 것일 수 있어 따르지 않는다
+ACK_MS = 8000  # 승인을 보낸 뒤 이 안에 팔이 그 작업으로 running을 알리지 않으면 실패로 본다
+PLAN_FRESH_MS = 5000  # 팔은 기다리는 동안 2초마다 같은 경로를 다시 보낸다
+MAP_PLAN_MS = 10 * 60 * 1000  # 지도로 낸 경로(한 번 온다)는 팔이 그 자리에 쉬는 동안 이만큼 유효하다
+FRAME_FRESH_MS = 5000
+DEFAULT_SIZE = (960, 600)
+
+
+def now_ms() -> int:
+    return int(time.time() * 1000)
+
+
+class ArmLink:
+    """팔 한 대에서 받은 최신 상태"""
+
+    def __init__(self, cell: str):
+        self.cell = cell
+        self.plan: dict | None = None
+        self.plan_ms = 0
+        self.frame: bytes | None = None
+        self.frame_ms = 0
+        self.status: dict | None = None
+        self.status_ms = 0
+        self.closed_plans: set[str] = set()  # 거부했거나 실행한 경로(다시 제안하지 않는다)
+        self.task_plan: dict[str, str] = {}  # task_id → plan_id
+        self.h: list[float] | None = None  # 팔이 보낸 픽셀 → 작업판 mm 호모그래피(arm/plan h_px_to_mm, ADR 0015)
+        self.map_traces: dict[str, dict] = {}  # 지도로 낸 경로 plan_id → 관절 경로(world/weld, ADR 0030)
+
+    def on_message(self, name: str, payload) -> None:
+        t = now_ms()
+        if name == "arm/frame":
+            self.frame, self.frame_ms = payload, t
+        elif name == "arm/plan":
+            self.plan, self.plan_ms = payload, t
+            if payload.get("h_px_to_mm"):
+                self.h = [float(v) for v in payload["h_px_to_mm"]]
+        elif name == "arm/status":
+            prev = (self.status or {}).get("phase")
+            self.status, self.status_ms = payload, t
+            if payload.get("phase") != prev:
+                log.info("팔 %s: %s %s", self.cell, payload.get("phase"), payload.get("message") or payload.get("step") or "")
+
+    def fresh_plan(self) -> dict | None:
+        p = self.plan
+        if not p or p["plan_id"] in self.closed_plans:
+            return None
+        if p["plan_id"] in self.map_traces:  # 지도로 낸 경로: 팔이 그 자리에 쉬는 동안만(움직이면 영상의 경로가 맞지 않다)
+            ok = (self.status or {}).get("phase") in ("searching", "waiting") and now_ms() - self.plan_ms <= MAP_PLAN_MS
+            return p if ok else None
+        return p if now_ms() - self.plan_ms <= PLAN_FRESH_MS else None
+
+    @property
+    def alive(self) -> bool:
+        return self.status is not None and now_ms() - self.status_ms <= ALIVE_MS
+
+    def size(self) -> tuple[int, int]:
+        p = self.plan
+        return (int(p["frame_size"][0]), int(p["frame_size"][1])) if p else DEFAULT_SIZE
+
+
+class ArmRobot:
+    """RobotAdapter: 팔 로봇은 MQTT, 나머지는 fallback(Mock)"""
+
+    def __init__(self, cells: list[str], fallback, cell: str | None = None):
+        self.cells = cells
+        self.cell = cell or os.environ.get("WELD_ROBOT_CELL") or cells[0]
+        if self.cell not in cells:
+            raise RuntimeError(f"WELD_ROBOT_CELL={self.cell}이 사이트 로봇 {cells}에 없다")
+        self.fallback = fallback
+        self.link = ArmLink(self.cell)
+        self.travel_ms = float(os.environ.get("WELD_ARM_TRAVEL_S", "10")) * 1000
+        self.scan_preset = os.environ.get("WELD_SCAN_PRESET", "around")  # chase면 높은 줄 10곳을 더 둘러본다(ADR 0024)
+        op = os.environ.get("WELD_SCAN_OUTER_PAN", "")                   # "-90,30": 바깥·높은 줄은 이 밑동 범위만(한쪽에 의자 등이 가까울 때)
+        self.scan_outer_pan = [float(v) for v in op.split(",")] if op.count(",") == 1 else None
+        self.look_on = os.environ.get("WELD_SCAN_LOOK", "1") != "0"
+        self.last_scan: tuple[str, int] | None = None  # 이 서버가 마지막으로 시킨 둘러보기(scan_id, 시각)
+        self.looked: set[str] = set()  # 바라보기 자세를 이미 보낸 둘러보기
+        self.map_seam_on = os.environ.get("WELD_MAP_SEAM", "1") != "0"
+        self.rescan_on = os.environ.get("WELD_AUTO_RESCAN", "1") != "0"  # 대상이 사라지면 스스로 다시 둘러본다(ADR 0031)
+        # 스스로 다시 둘러볼 때는 짧게(가까운·가운데 줄 20곳, 실물 약 70초. 59곳은 139초): 대상 자리·이음선은 0.6mm 안으로 같다(ADR 0031)
+        self.rescan_preset = os.environ.get("WELD_RESCAN_PRESET") or "refind"
+        # 둘러보기를 서서 찍나(stop, 기본), 서지 않고 지나며 찍나(sweep, ADR 0032). 스스로 다시 둘러볼 때는 따로 정할 수 있다
+        self.scan_motion = os.environ.get("WELD_SCAN_MOTION") or "stop"
+        self.rescan_motion = os.environ.get("WELD_RESCAN_MOTION") or self.scan_motion
+        sd = os.environ.get("WELD_SCAN_SWEEP_DEG_S") or ""
+        self.sweep_deg_s = float(sd) if sd else None
+        self.rescan_max = int(os.environ.get("WELD_RESCAN_MAX", "2"))    # 사람 손 없이 연달아 스스로 둘러보는 횟수(잘못 본 '사라짐'으로 팔이 끝없이 돌지 않게)
+        self.rescan_times: list[int] = []
+        self.plan_map: dict[str, str] = {}  # 지도로 낸 경로 plan_id → 그 지도
+        self.lost_maps: set[str] = set()  # 대상이 사라졌다고 본 지도: 그 지도로 낸 바라보기 자세·이음선 경로는 쓰지 않는다
+        self.rescanned: dict[str, str] = {}  # 대상을 잃어 다시 둘러보기를 시킨 지도 → 못 한 까닭을 한 번만 적으려고(지도 id → 마지막 까닭 또는 "sent")
+        self.publish = lambda cell, msg: None  # app이 bus.publish로 바꾼다
+        self.rt = None
+        self.task: str | None = None  # 지금 실행을 보낸 작업
+        self.run_ms = 0
+        self.p = 0.0
+        self.reported: tuple | None = None  # 한 번만 알린 실패
+        self._gone_since: int | None = None
+        log.info("젯슨 팔: %s ← MQTT arm/*", self.cell)
+
+    def bind(self, rt) -> None:
+        self.rt = rt
+
+    def arm_message(self, cell: str, name: str, payload) -> None:
+        if cell == self.cell:
+            self.link.on_message(name, payload)
+
+    def _send(self, suffix: str, payload: dict) -> None:
+        try:
+            self.publish(self.cell, {"suffix": suffix, "payload": payload})
+        except Exception:  # noqa: BLE001  보내기 실패로 작업 흐름을 멈추지 않는다
+            log.exception("팔에 보내지 못했다: %s", suffix)
+
+    def plan_gone(self, cell: str, task_id: str | None) -> bool:
+        """승인 대기 중인 제안이 낡았다: 팔은 살아 있는데 그 경로를 더 보내지 않는다(팔·종이가 움직였거나 브리지를 다시 띄웠다)"""
+        if cell != self.cell:
+            return False  # 다른 로봇을 물을 때 이 팔의 타이머를 건드리지 않는다
+        if not task_id or not self.link.alive:
+            self._gone_since = None
+            return False
+        want = self.link.task_plan.get(task_id)
+        p = self.link.fresh_plan()
+        if want and p and p["plan_id"] == want:
+            self._gone_since = None
+            return False
+        self._gone_since = self._gone_since or now_ms()
+        return now_ms() - self._gone_since >= PLAN_GONE_MS
+
+    # 서버 → 팔
+    def execute(self, cell, path_mm, surface):
+        if cell != self.cell:
+            return self.fallback.execute(cell, path_mm, surface)
+        u = self.rt.units[cell]
+        plan_id = self.link.task_plan.get(u.task_id) or (self.link.plan or {}).get("plan_id") or "unknown"
+        self.link.closed_plans.add(plan_id)
+        self.task, self.run_ms, self.p, self.reported = u.task_id, now_ms(), 0.0, None
+        body = {"plan_id": plan_id, "task_id": u.task_id, "approve": True, "path_px": u.proposal.path_px, "edited": bool(u.proposal.edited)}
+        trace = self.link.map_traces.get(plan_id)
+        if trace:  # 지도로 낸 경로: 팔은 관절 경로를 따라간다. 사람이 고친 픽셀 경로는 관절 경로에 들어가지 않는다
+            body["trace"] = trace
+            if u.proposal.edited:
+                log.warning("%s 지도로 낸 경로는 고친 점을 따르지 않는다(관절 경로 그대로): %s", cell, plan_id)
+        self._send("arm/decision", body)
+        log.info("%s 승인 → 팔(plan %s, %d점%s)", cell, plan_id, len(u.proposal.path_px), ", 사람이 고친 경로" if u.proposal.edited else "")
+
+    def reject(self, cell, task_id):
+        if cell != self.cell:
+            return
+        plan_id = self.link.task_plan.get(task_id) or (self.link.plan or {}).get("plan_id")
+        if not plan_id:
+            return
+        self.link.closed_plans.add(plan_id)
+        self._send("arm/decision", {"plan_id": plan_id, "task_id": task_id, "approve": False})
+        log.info("%s 거부 → 팔(plan %s)", cell, plan_id)
+
+    def scan(self, cell, dry: bool = False, reason: str | None = None):
+        """작업 전 둘러보기를 팔에 시킨다(arm/scan, ADR 0019). dry면 할 수 있는지만(이 팔이고 살아 있다). scan_id를 돌려준다"""
+        if cell != self.cell:
+            return None if not dry else False
+        if dry:
+            return self.link.alive
+        self._scan_seq = getattr(self, "_scan_seq", 0) + 1
+        scan_id = f"scan-{cell}-{time.strftime('%Y%m%d-%H%M%S')}-{self._scan_seq}"
+        motion = self.rescan_motion if reason == "target_lost" else self.scan_motion
+        self._send("arm/scan", {"scan_id": scan_id, "preset": self.rescan_preset if reason == "target_lost" else self.scan_preset,
+                                **({"outer_pan_deg": self.scan_outer_pan} if self.scan_outer_pan else {}),
+                                **({"motion": "sweep", **({"sweep_deg_s": self.sweep_deg_s} if self.sweep_deg_s else {})} if motion == "sweep" else {}),
+                                **({"reason": reason} if reason else {})})
+        self.last_scan = (scan_id, now_ms())
+        if reason != "target_lost":
+            self.rescan_times.clear()  # 사람이 시킨 둘러보기: 스스로 둘러본 횟수를 다시 센다
+        return scan_id
+
+    def lost_plan(self, cell) -> bool:
+        """지금 들고 있는 경로가, 대상이 사라졌다고 본 지도로 낸 것인가(그러면 서비스가 승인 대기 중인 제안을 거둔다)"""
+        pid = (self.link.plan or {}).get("plan_id")
+        return cell == self.cell and self.plan_map.get(pid) in self.lost_maps
+
+    def target_lost(self, cell, body: dict, state: str | None) -> str | None:
+        """대상이 보던 자리에서 사라졌다(world/target lost, ADR 0031) → 다시 둘러봐도 되나. 되면 None(서비스가 arm/scan을 시킨다), 아니면 까닭.
+        방금 낸 판단이고(20초 안), 팔이 쉬고(searching·waiting), 작업이 없거나 승인만 기다릴 때. 한 지도에 한 번, 사람 손 없이 연달아 rescan_max번까지"""
+        if cell != self.cell:
+            return "이 팔이 아니다"
+        mid = body.get("map_id")
+        why = None
+        if not self.rescan_on:
+            why = "WELD_AUTO_RESCAN=0"
+        elif self.rescanned.get(mid) == "sent":
+            return "이미 시켰다"
+        elif now_ms() - int(body.get("ts") or 0) > TARGET_FRESH_MS:
+            why = "오래된 판단이다"
+        else:
+            self.lost_maps.add(mid)  # 방금 낸 판단이다: 그 지도의 경로는 이제 쓰지 않는다(다시 둘러보지 못해도)
+        if why:
+            pass
+        elif len([t for t in self.rescan_times if now_ms() - t < RESCAN_WINDOW_MS]) >= self.rescan_max:
+            why = f"스스로 둘러보기를 {self.rescan_max}번 했다(사람이 둘러보기를 누르면 다시 센다)"
+        elif not self.link.alive:
+            why = "팔이 응답하지 않는다"
+        elif (self.link.status or {}).get("phase") not in ("searching", "waiting"):
+            why = f"팔이 쉬지 않는다({(self.link.status or {}).get('phase')})"
+        elif state not in (None, "idle", "completed", "proposed"):
+            why = f"작업 중({state})"
+        if why:
+            if self.rescanned.get(mid) != why:  # 5초마다 오는 판단이라 같은 까닭은 한 번만 적는다
+                self.rescanned[mid] = why
+                log.info("%s 대상 사라짐 → 다시 둘러보지 않음: %s", cell, why)
+            return why
+        self.rescanned[mid] = "sent"
+        self.rescan_times.append(now_ms())
+        log.info("%s 대상 사라짐(%s, 확정까지 %sms) → 다시 둘러본다", cell, body.get("label") or body.get("object_id"),
+                 int(body.get("ts") or 0) - int(body.get("lost_ts") or 0))
+        return None
+
+    def look(self, cell, body: dict, state: str | None) -> str | None:
+        """둘러보기 지도가 낸 대상 바라보기 자세(world/look, ADR 0029) → 팔에 arm/look. 보냈으면 None, 아니면 까닭.
+        이 서버가 방금 시킨 둘러보기의 것이고, 팔이 쉬고(searching·waiting) 작업이 없을(idle·completed) 때만. 한 둘러보기에 한 번"""
+        if cell != self.cell:
+            return "이 팔이 아니다"
+        mid = body.get("map_id")
+        why = None
+        if not self.look_on:
+            why = "WELD_SCAN_LOOK=0"
+        elif body.get("status") != "ok":
+            why = f"자세 없음({body.get('status')}: {body.get('message') or ''})"
+        elif not self.last_scan or mid != self.last_scan[0]:
+            why = f"이 서버가 시킨 둘러보기가 아니다({mid})"
+        elif now_ms() - self.last_scan[1] > LOOK_WITHIN_MS:
+            why = "둘러보기가 오래전이다"
+        elif mid in self.looked:
+            why = "이미 보냈다"
+        elif not self.link.alive:
+            why = "팔이 응답하지 않는다"
+        elif (self.link.status or {}).get("phase") not in ("searching", "waiting"):
+            why = f"팔이 쉬지 않는다({(self.link.status or {}).get('phase')})"
+        elif state not in (None, "idle", "completed"):
+            why = f"작업 중({state})"
+        if why:
+            log.info("%s 바라보기 자세 → 보내지 않음: %s", cell, why)
+            return why
+        self.looked.add(mid)
+        self._send("arm/look", {"scan_id": mid, "joints_deg": body["joints_deg"], **({"label": body["label"]} if body.get("label") else {})})
+        log.info("%s 바라보기 자세 → 팔에 보냄(%s, %s, 거리 %smm)", cell, mid, body.get("label"), body.get("distance_mm"))
+        return None
+
+    def weld_plan(self, cell, body: dict, state: str | None) -> str | None:
+        """지도로 낸 이음선 경로(world/weld, ADR 0030) → 팔이 낸 경로처럼 들고 있는다(비전 단계가 제안으로 낸다). 들었으면 None, 아니면 까닭.
+        이 서버가 시킨 둘러보기이고, 그 바라보기 자세를 이 서버가 보냈고, 팔이 쉬고 작업이 없을 때만"""
+        if cell != self.cell:
+            return "이 팔이 아니다"
+        mid, pid = body.get("map_id"), body.get("plan_id")
+        why = None
+        if not self.map_seam_on:
+            why = "WELD_MAP_SEAM=0"
+        elif body.get("status") != "ok":
+            why = f"경로 없음({body.get('status')}: {body.get('message') or ''})"
+        elif not self.last_scan or mid != self.last_scan[0]:
+            why = f"이 서버가 시킨 둘러보기가 아니다({mid})"
+        elif mid not in self.looked:
+            why = "바라보기 자세를 보내지 않은 둘러보기다"
+        elif mid in self.lost_maps:
+            why = "대상이 사라진 지도다"
+        elif now_ms() - self.last_scan[1] > 2 * LOOK_WITHIN_MS:
+            why = "둘러보기가 오래전이다"
+        elif pid in self.link.closed_plans or pid in self.link.map_traces:
+            why = "이미 받은 경로다"
+        elif not self.link.alive:
+            why = "팔이 응답하지 않는다"
+        elif (self.link.status or {}).get("phase") not in ("searching", "waiting"):
+            why = f"팔이 쉬지 않는다({(self.link.status or {}).get('phase')})"
+        elif state not in (None, "idle", "completed"):
+            why = f"작업 중({state})"
+        if why:
+            log.info("%s 이음선 경로 → 들지 않음: %s", cell, why)
+            return why
+        path = [[float(x), float(y)] for x, y in body["path_px"]]
+        self.link.plan = {"plan_id": pid, "path_px": path, "frame_size": body["frame_size"], "confidence": float(body.get("confidence", 0.6)),
+                          "model_version": "map-seam/1", "start_px": path[0], "end_px": path[-1]}
+        self.link.plan_ms = now_ms()
+        self.plan_map[pid] = mid
+        self.link.map_traces[pid] = {"joints_path": body["joints_path"], "return_deg": body["return_deg"],
+                                     **{k: body[k] for k in ("step_ms", "dwell_ms", "label") if k in body}}
+        log.info("%s 이음선 경로 → 제안으로(%s, %s, %s점, %smm)", cell, pid, body.get("seam"), len(body["joints_path"]), body.get("length_mm"))
+        return None
+
+    def stop(self, cell):
+        if cell != self.cell:
+            return self.fallback.stop(cell)
+        u = self.rt.units[cell] if self.rt else None
+        reason = "estop" if u is not None and u.state == "estopped" else "pause"
+        body = {"reason": reason}
+        if u is not None and u.task_id:
+            body["task_id"] = u.task_id
+        self._send("arm/stop", body)
+        self.task = None
+
+    def reset(self, cell):
+        if cell != self.cell:
+            return self.fallback.reset(cell)
+        self.task, self.p = None, 0.0
+
+    def confirmed(self, cell, task_id, result):
+        if cell != self.cell or not task_id:
+            return
+        body = {"task_id": task_id, "result": result}
+        if task_id in self.link.task_plan:
+            body["plan_id"] = self.link.task_plan[task_id]
+        self._send("arm/result", body)
+
+    # 팔 → 서버
+    def _mine(self) -> dict | None:
+        s = self.link.status
+        return s if s and self.task and s.get("task_id") == self.task else None
+
+    def progress(self, cell):
+        if cell != self.cell:
+            return self.fallback.progress(cell)
+        s = self._mine()
+        if s and s["phase"] == "done":
+            self.p = 1.0
+            return 1.0, True
+        if s and s["phase"] == "running":
+            if "progress" in s:
+                self.p = max(self.p, min(0.99, float(s["progress"])))
+            else:  # 팔이 진행률을 안 보내면 시간으로 추정(0.05 → 0.95). 팔이 실행을 알린 뒤에만
+                self.p = max(self.p, 0.05 + 0.9 * min(1.0, (now_ms() - self.run_ms) / self.travel_ms))
+        return self.p, False
+
+    def trace(self, cell) -> dict | None:
+        """실행 기록(에피소드)에 남길 팔 쪽 상태: 팔이 알린 단계. 관절은 get_state에 있다"""
+        s = self._mine() if cell == self.cell else None
+        return {k: s[k] for k in ("phase", "step", "progress", "message") if k in s} if s else None
+
+    def fault(self, cell) -> str | None:
+        """실행이 실패했으면 한 번만 까닭을 준다(서버가 일시정지 + ROBOT_FAULT)"""
+        if cell != self.cell or not self.task:
+            return None
+        s = self._mine()
+        why, key = None, None
+        if s and s["phase"] == "failed":
+            why, key = s.get("message") or "팔이 실패를 알렸다", ("failed", self.task)
+        elif now_ms() - self.run_ms > ALIVE_MS and not self.link.alive:
+            why, key = f"팔(젯슨) 응답 없음({ALIVE_MS // 1000}초)", ("silent", self.task)
+        elif s is None and now_ms() - self.run_ms > ACK_MS:
+            why, key = f"팔이 {ACK_MS // 1000}초 안에 실행을 시작하지 않았다(경로 불일치?)", ("noack", self.task)
+        if why is None or self.reported == key:
+            return None
+        self.reported = key
+        return why
+
+    def get_state(self, cell):
+        if cell != self.cell:
+            return self.fallback.get_state(cell)
+        # 트윈: 이 자리의 Mock 자세를 진행률에 맞춰 놓는다(SO-101 모델이 생기면 바꾼다)
+        u = self.fallback.units[cell]
+        if self.p >= 1.0:
+            u.update(phase="done", sub=1.0)
+        elif self.p > 0:
+            u.update(phase="stopped", offset=self.p, sub=0.0)
+        else:
+            u.update(phase="idle", offset=0.0, sub=0.0)
+        out = self.fallback.get_state(cell) or {"joints": {}}
+        joints = (self.link.status or {}).get("joints_deg") if self.link.alive else None
+        if joints:
+            out["joints"] = {**out["joints"], **{k: float(v) for k, v in joints.items()}}
+        return out if out["joints"] else None
+
+    def close(self):
+        self.fallback.close()
+
+
+class ArmCamera:
+    """Camera: 팔 로봇은 팔이 보낸 영상(arm/frame), 나머지는 fallback(Mock)"""
+
+    def __init__(self, fallback, link: ArmLink):
+        self.fallback, self.link, self.cell = fallback, link, link.cell
+        self._blank: dict[tuple[int, int], np.ndarray] = {}
+        self._ph: dict[tuple[int, int], bytes] = {}
+        self._bad_since: float | None = None
+
+    def cells(self) -> list[str]:
+        return self.fallback.cells()
+
+    def _image(self, w: int, h: int) -> np.ndarray:
+        # 서버는 팔 영상의 화소를 쓰지 않는다(인식은 팔이 했다). 크기만 맞춘 빈 배열
+        if (w, h) not in self._blank:
+            self._blank[(w, h)] = np.broadcast_to(np.zeros(3, np.uint8), (h, w, 3))
+        return self._blank[(w, h)]
+
+    def _placeholder(self) -> bytes:
+        size = self.link.size()
+        if size not in self._ph:
+            from mock.frames import encode_png
+
+            img = np.full((size[1], size[0], 3), 34, np.uint8)
+            img[::24, :] = 44  # 꺼진 화면임을 알 수 있게 옅은 줄
+            self._ph[size] = encode_png(img)
+        return self._ph[size]
+
+    def latest(self, cell: str) -> Frame:
+        if cell != self.cell:
+            return self.fallback.latest(cell)
+        w, h = self.link.size()
+        meta = {"plan": self.link.fresh_plan()}
+        if self.link.frame and now_ms() - self.link.frame_ms <= FRAME_FRESH_MS:
+            return Frame(cell, self._image(w, h), self.link.frame_ms, self.link.frame, "image/jpeg", meta)
+        return Frame(cell, self._image(w, h), now_ms(), self._placeholder(), "image/png", meta)
+
+    def stream_frame(self, cell: str) -> tuple[bytes, str]:
+        f = self.latest(cell)
+        return f.encoded, f.mime
+
+    def calibration(self, cell: str) -> dict:
+        cal = self.fallback.calibration(cell)
+        if cell != self.cell:
+            return cal
+        if self.link.h:  # 팔이 자기 자세·깊이로 계산해 보낸 것(가상 팔). 실물 팔은 아직 안 보낸다
+            return {"surface": cal.get("surface"), "H": list(self.link.h)}
+        # 종이 픽셀 → 사이트 면 mm는 재지 않았다. Mock 호모그래피를 팔 프레임 크기에 맞춰 늘린다: H' = H · S
+        mw, mh = self.fallback.latest(cell).size
+        w, h = self.link.size()
+        H = np.array(cal["H"], float).reshape(3, 3) @ np.diag([mw / w, mh / h, 1.0])
+        return {"surface": cal.get("surface"), "H": [float(v) for v in H.ravel()]}
+
+    def is_static(self, cell: str) -> bool:
+        return False if cell == self.cell else bool(getattr(self.fallback, "static", False))
+
+    def on_robot(self, cell: str) -> bool:
+        """카메라가 팔에 달려 함께 움직인다(장면 변화 감시를 끄고, 실행 중 영상 위에 경로를 그리지 않는다)"""
+        return cell == self.cell
+
+    def problem(self, cell: str) -> str | None:
+        """팔 영상을 못 받는 까닭(서버가 CAMERA_LOST 경고로 낸다). 잠깐 끊기는 것은 넘긴다"""
+        if cell != self.cell:
+            return None
+        why = None
+        if not self.link.alive:
+            why = "젯슨 팔 프로그램 응답 없음(arm/status)"
+        elif not self.link.frame or now_ms() - self.link.frame_ms > FRAME_FRESH_MS:
+            why = "팔 카메라 영상 없음(arm/frame)"
+        if why is None:
+            self._bad_since = None
+            return None
+        t = time.time()
+        if self._bad_since is None:
+            self._bad_since = t
+        return why if t - self._bad_since >= PROBLEM_AFTER_S else None
+
+    @property
+    def static(self) -> bool:
+        return False
+
+    def close(self) -> None:
+        self.fallback.close()
+
+
+PROBLEM_AFTER_S = 8.0
+
+
+class ArmVision:
+    """VisionAdapter: 팔 로봇은 팔이 보낸 경로(arm/plan), 나머지는 fallback(Mock 비전)"""
+
+    def __init__(self, fallback, link: ArmLink):
+        self.fallback, self.link, self.cell = fallback, link, link.cell
+
+    def infer(self, frame: Frame) -> VisionResult:
+        if frame.cell != self.cell:
+            return self.fallback.infer(frame)
+        plan = frame.meta.get("plan")
+        if not plan:
+            return VisionResult([], 0.0, None, 0.0)  # 팔이 경로를 보내지 않았다: 제안하지 않는다
+        return VisionResult([[float(x), float(y)] for x, y in plan["path_px"]], float(plan.get("confidence", 0.5)), None,
+                            float(plan.get("latency_ms", 0.0)), plan.get("model_version"))
+
+    def proposed(self, cell: str, task_id: str, frame: Frame) -> None:
+        plan = frame.meta.get("plan") if cell == self.cell else None
+        if plan:
+            self.link.task_plan[task_id] = plan["plan_id"]
+
+    def metrics(self, cell: str, now: int) -> dict | None:
+        if cell != self.cell:
+            return self.fallback.metrics(cell, now)
+        return None

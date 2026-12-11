@@ -1,13 +1,51 @@
 import { OrbitControls } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useLayoutEffect, useMemo, useRef, type ComponentRef } from 'react';
-import { Vector3 } from 'three';
+import { Quaternion, Vector3 } from 'three';
 import type { SiteConfig } from '../contracts/messages.gen';
 import { clampToBounds, siteBounds } from './bounds';
 import { CAMERA_MAX_DISTANCE_M, CAMERA_MAX_POLAR_DEG, CAMERA_MIN_DISTANCE_M, PRESET_TRANSITION_MS } from './camera-limits';
 import { deg, siteToScene, type V3 } from './frame';
 import { objectName } from './names';
 import { useSelection } from './selection';
+import { cellKey, useTwinStore } from '../store/twin-store';
+
+/** 뒤따라 보기(Reality View, ADR 0017) 프리셋 id. site-config 프리셋이 아니라 지도 메시지의 카메라 자세를 따라간다 */
+export const CHASE_PRESET = 'chase';
+/** 손목 카메라 뒤로 물러날 거리, 위로 올릴 높이, 앞으로 볼 거리(m) */
+const CHASE_BACK_M = 0.3;
+const CHASE_UP_M = 0.26;
+const CHASE_AHEAD_M = 0.12;
+/** 한 프레임에 목표 쪽으로 옮길 비율(부드럽게 따라간다) */
+const CHASE_SMOOTH = 0.12;
+/** 보는 방향의 수평 성분이 이보다 작으면 바로 아래를 본다고 친다 */
+const CHASE_FLAT_MIN = 0.35;
+/** 뒤따라 보기는 손목 카메라 가까이 붙어야 해서 궤도 카메라의 최소 거리(IX-01)를 이 값으로 푼다 */
+const CHASE_MIN_DISTANCE_M = 0.05;
+
+/** 지도 메시지에 손목 카메라 자세가 있는 첫 셀의 뒤따라 보기 눈·목표(씬 좌표) */
+export function chaseView(config: SiteConfig): { eye: Vector3; target: Vector3 } | null {
+  const cells = useTwinStore.getState().cells;
+  for (const c of config.cells) {
+    const cam = cells[cellKey(config.site, c.id)]?.map?.camera;
+    if (!cam) continue;
+    const p = new Vector3(...cam.position_mm.map((v) => v / 1000));
+    const q = new Quaternion(...cam.orientation_xyzw);
+    const fwd = new Vector3(0, 0, -1).applyQuaternion(q);
+    // 뒤쪽: 보는 방향의 수평 성분. 거의 바로 아래를 보면(손목 카메라는 자주 그렇다) 화면 위쪽(+y)의 수평 성분을 앞으로 친다
+    let flat = new Vector3(fwd.x, fwd.y, 0);
+    if (flat.length() < CHASE_FLAT_MIN) {
+      const up = new Vector3(0, 1, 0).applyQuaternion(q);
+      flat = new Vector3(up.x, up.y, 0);
+    }
+    if (flat.lengthSq() < 1e-6) flat.set(1, 0, 0);
+    flat.normalize();
+    const eye = p.clone().addScaledVector(flat, -CHASE_BACK_M).add(new Vector3(0, 0, CHASE_UP_M));
+    const target = p.clone().addScaledVector(fwd, CHASE_AHEAD_M);
+    return { eye: new Vector3(...siteToScene([eye.x, eye.y, eye.z])), target: new Vector3(...siteToScene([target.x, target.y, target.z])) };
+  }
+  return null;
+}
 
 const sceneToSite = ([x, y, z]: V3): V3 => [x, -z, y];
 const easeInOut = (k: number) => (k < 0.5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2);
@@ -32,6 +70,7 @@ interface Transition {
  * 전환은 사용자 조작 연출이라 가상 시계가 아니라 실제 프레임 시간으로 움직인다(harness.md 결정성 규칙의 예외).
  * IX-07: 로봇을 선택하면 카메라와 목표점이 로봇이 움직인 만큼 같이 옮겨 간다(튀지 않고, 궤도 조작은 그대로).
  * 고정 로봇은 움직이지 않으므로 아무 일도 없다. 선택을 풀면 멈춘다. 따라가는 대상은 scene.userData.follow(디버그 API).
+ * 뒤따라 보기(preset 'chase', ADR 0017): 지도 메시지의 손목 카메라 뒤·위에서 그 카메라가 보는 곳을 본다. 궤도 조작 대신 따라간다.
  */
 export function CameraControls({ config, preset }: Props) {
   const camera = useThree((s) => s.camera);
@@ -41,6 +80,17 @@ export function CameraControls({ config, preset }: Props) {
   const first = useRef(true);
   const scene = useThree((s) => s.scene);
   const followed = useRef<{ name: string; last: Vector3 } | null>(null);
+
+  useFrame(() => {
+    const c = controls.current;
+    if (preset !== CHASE_PRESET || !c) return;
+    const v = chaseView(config);
+    if (!v) return;
+    transition.current = null;
+    camera.position.lerp(v.eye, CHASE_SMOOTH);
+    c.target.lerp(v.target, CHASE_SMOOTH);
+    c.update();
+  });
 
   useLayoutEffect(() => {
     const p = config.presets.find((x) => x.id === preset);
@@ -119,7 +169,7 @@ export function CameraControls({ config, preset }: Props) {
       ref={controls}
       makeDefault
       enableDamping={false}
-      minDistance={CAMERA_MIN_DISTANCE_M}
+      minDistance={preset === CHASE_PRESET ? CHASE_MIN_DISTANCE_M : CAMERA_MIN_DISTANCE_M}
       maxDistance={CAMERA_MAX_DISTANCE_M}
       maxPolarAngle={deg(CAMERA_MAX_POLAR_DEG)}
       onChange={keepInside}

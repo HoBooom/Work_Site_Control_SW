@@ -1,0 +1,15 @@
+{
+  "schema": "world-splat",
+  "why": "둘러보기 가우시안 스플랫(world/splat): 가우시안 둘(ADR 0023 B안)",
+  "payload": {
+    "v": 1,
+    "ts": 1796040075000,
+    "map_id": "scan-spider-1-0001",
+    "format": "splat32",
+    "count": 2,
+    "data": "AADIRAAA+kQAAJZDAABAQAAAQEAAAAA/yLSW//+AgIAAwMhEAAD6RAAAlkMAAEBAAABAQAAAAD/ItJb//4CAgA==",
+    "steps": 2000,
+    "views": 57,
+    "seconds": 42.5
+  }
+}

@@ -25,7 +25,7 @@ const schemaBySuffix = new Map(topics.cell_topics.map((t) => [t.suffix, t.schema
 for (const [suffix, id] of schemaBySuffix) {
   if (!ajv.getSchema(id)) fail('contracts/topics.json', `${suffix}의 스키마 ${id}가 없다`);
 }
-for (const t of [...(topics.command_topics ?? []), ...(topics.operator_topics ?? [])]) {
+for (const t of [...(topics.command_topics ?? []), ...(topics.operator_topics ?? []), ...(topics.arm_topics ?? []).filter((t) => t.schema), ...(topics.site_topics ?? [])]) {
   if (!ajv.getSchema(t.schema)) fail('contracts/topics.json', `${t.suffix}의 스키마 ${t.schema}가 없다`);
 }
 const fmt = (errs) => errs.map((e) => `${e.instancePath || '/'} ${e.message}`).join('; ');
@@ -39,6 +39,7 @@ function payloadRules(schemaId, p) {
   if (schemaId === 'site-config') {
     for (const s of p.surfaces ?? []) if (!quatOk(s.pose.orientation_xyzw)) out.push(`surface ${s.id}: 단위 쿼터니언이 아니다`);
   }
+  if (schemaId === 'world-splat' && Buffer.from(p.data, 'base64').length !== p.count * 32) out.push('data 길이가 count × 32바이트가 아니다');
   return out;
 }
 

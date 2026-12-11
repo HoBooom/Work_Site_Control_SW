@@ -1,0 +1,100 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "arm-plan",
+  "title": "ArmPlan",
+  "description": "innoworks/{site}/{cell}/arm/plan. 젯슨 팔→서버, QoS 1, retained 금지. 팔이 찾은 용접 경로. 결정(arm/decision)을 받을 때까지 팔은 움직이지 않고 2초마다 같은 plan_id로 다시 보낸다.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "v",
+    "ts",
+    "plan_id",
+    "path_px",
+    "frame_size"
+  ],
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "ts": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "epoch ms"
+    },
+    "plan_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "팔이 만든 경로 id. 같은 경로를 다시 보낼 때는 같은 id"
+    },
+    "path_px": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "number",
+          "minimum": 0
+        },
+        "minItems": 2,
+        "maxItems": 2
+      },
+      "description": "원본 프레임 픽셀 [x, y] 점 배열, 시작 → 끝"
+    },
+    "frame_size": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "exclusiveMinimum": 0
+      },
+      "minItems": 2,
+      "maxItems": 2,
+      "description": "원본 프레임 [너비, 높이] 픽셀"
+    },
+    "confidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "start_px": {
+      "type": "array",
+      "items": {
+        "type": "number",
+        "minimum": 0
+      },
+      "minItems": 2,
+      "maxItems": 2,
+      "description": "시작점(파란 점) 픽셀. 못 찾았으면 뺀다"
+    },
+    "end_px": {
+      "type": "array",
+      "items": {
+        "type": "number",
+        "minimum": 0
+      },
+      "minItems": 2,
+      "maxItems": 2,
+      "description": "끝점(빨간 점) 픽셀. 못 찾았으면 뺀다"
+    },
+    "model_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "이 경로를 낸 모델(정책)의 버전. 서버가 작업 기록에 남긴다(ADR 0013). 모르면 뺀다"
+    },
+    "h_px_to_mm": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 9,
+      "maxItems": 9,
+      "description": "이 프레임의 픽셀 → 셀 작업판(plate) mm 호모그래피(행 우선 3×3). 팔이 자기 자세와 깊이로 계산해 보낸다(ADR 0015). 없으면 서버가 Mock 보정을 늘려 쓴다"
+    },
+    "latency_ms": {
+      "type": "number",
+      "minimum": 0,
+      "description": "선택. 이 경로를 낸 인식 한 번에 걸린 시간(ms). 서버가 vision/metrics의 추론 지연으로 쓴다"
+    }
+  }
+}

@@ -6,15 +6,20 @@ import { snapToSeam, toMm } from './geometry.mjs';
 
 export const RUN_MS = 8000; // Mock 용접 시간
 export const PROGRESS_EVERY_MS = 500;
+export const FAIL_STOP = 3; // 불합격이 이만큼 이어지면 그 로봇을 멈춘다(0이면 끔, ADR 0013)
 
 /**
- * @param {{ cell: string, frame: { surface: string, seam_px: number[][], size: number[], H: number[] }, runMs?: number }} opts
+ * @param {{ cell: string, frame: { surface: string, seam_px: number[][], size: number[], H: number[] }, runMs?: number, failStop?: number }} opts
  */
-export function createUnit({ cell, frame, runMs = RUN_MS }) {
+export function createUnit({ cell, frame, runMs = RUN_MS, failStop = FAIL_STOP }) {
   return {
     cell,
     frame,
     runMs,
+    failStop,
+    failStreak: 0, // 이어진 불합격 수
+    checksPending: 0, // 관리자의 현장 확인을 기다리는 불합격 수(Mock 서버에는 확인을 적는 길이 없다: 다시 띄우면 0)
+    pauseCode: null, // 일시정지 까닭(재개할 때 그 알람을 푼다)
     state: 'idle',
     taskId: null,
     taskSeq: 0,
@@ -54,7 +59,7 @@ function newFrame(u) {
   u.frameId = `f-${u.cell}-${String(++u.frameSeq).padStart(5, '0')}`;
 }
 
-/** Mock 비전: 대기 중인 로봇에 용접선 전체를 제안한다(같은 자리 재작업도 같은 길) */
+/** Mock 비전: 대기 중인 로봇에 용접선 전체를 제안한다 */
 export function propose(u, now, confidence = 0.88) {
   if (u.state !== 'idle') return [];
   u.taskId = `t-${u.cell}-${String(++u.taskSeq).padStart(4, '0')}`;
@@ -72,7 +77,7 @@ const reject = (u, cmd, payload, why) => ({
 
 /** 명령 하나. 받아들이면 상태를 바꾸고 보낼 메시지를, 아니면 거부 알람을 돌려준다 */
 export function command(u, name, payload, now) {
-  const needTask = ['edit_start', 'edit_cancel', 'drag', 'approve', 'confirm'].includes(name);
+  const needTask = ['edit_start', 'edit_cancel', 'drag', 'approve', 'reject', 'confirm'].includes(name);
   if (needTask && payload.task_id !== u.taskId) return reject(u, name, payload, `지금 작업(${u.taskId ?? '없음'})이 아니다`);
   switch (name) {
     case 'edit_start': {
@@ -105,15 +110,36 @@ export function command(u, name, payload, now) {
       u.lastProgressAt = now;
       return { accepted: true, out: [stateMsg(u), { suffix: 'task/progress', payload: { task_id: u.taskId, progress: 0 } }] };
     }
-    case 'confirm': {
-      if (u.state !== 'completed') return reject(u, name, payload, `${u.state} 상태`);
-      const rework = payload.result === 'rework';
+    case 'reject': {
+      // 제안 경로를 버리고 idle로(서버 task/machine.py와 같다). 잠시 뒤 새 제안
+      if (u.state !== 'proposed' && u.state !== 'editing') return reject(u, name, payload, `${u.state} 상태`);
+      const editing = u.state === 'editing';
       u.state = 'idle';
       u.taskId = null;
       u.proposal = null;
-      const out = [stateMsg(u)];
-      if (rework) out.push(...propose(u, now, 0.8)); // 같은 자리를 다시 제안
-      return { accepted: true, out };
+      return { accepted: true, out: [stateMsg(u), ...(editing ? [snapCleared(u)] : [])] };
+    }
+    case 'confirm': {
+      if (u.state !== 'completed') return reject(u, name, payload, `${u.state} 상태`);
+      u.state = 'idle';
+      u.taskId = null;
+      u.proposal = null;
+      if (payload.result !== 'fail') {
+        u.failStreak = 0;
+        return { accepted: true, out: [stateMsg(u)] };
+      }
+      // 불합격: 같은 자리를 다시 제안하지 않는다. 현장 확인 대기로 쌓고 다음 작업으로. 이어지면 멈춘다(서버 task/machine.py와 같다)
+      u.failStreak += 1;
+      u.checksPending += 1;
+      const check = alarm(u, 'warning', 'WELD_FAILED', `불합격 ${u.checksPending}건: 관리자 현장 확인 대기`, true, { alarm_id: `${u.cell}-check` });
+      if (u.failStop && u.failStreak >= u.failStop) {
+        u.state = 'paused';
+        u.pauseCode = 'FAIL_STREAK';
+        u.resumeTo = 'idle';
+        const stop = alarm(u, 'warning', 'FAIL_STREAK', `불합격 연속 ${u.failStreak}건: 로봇을 멈췄다. 관리자 확인 뒤 재개한다`, true, { alarm_id: `${u.cell}-fail-streak` });
+        return { accepted: true, out: [stateMsg(u), check, stop] };
+      }
+      return { accepted: true, out: [stateMsg(u), check] };
     }
     case 'estop': {
       if (u.state === 'estopped') return { accepted: true, out: [] };
@@ -130,9 +156,16 @@ export function command(u, name, payload, now) {
       const out = [stateMsg(u)];
       if (u.state === 'proposed') out.push(proposalMsg(u));
       if (wasEstop) out.push(alarm(u, 'critical', 'ESTOP', '긴급정지 해제', false, { alarm_id: `${u.cell}-estop` }));
-      else out.push(alarm(u, 'warning', 'HEARTBEAT_LOST', '일시정지 해제', false, { alarm_id: `${u.cell}-heartbeat` }));
+      const code = u.pauseCode ?? (wasEstop ? null : 'HEARTBEAT_LOST');
+      if (code === 'FAIL_STREAK') {
+        out.push(alarm(u, 'warning', code, '일시정지 해제', false, { alarm_id: `${u.cell}-fail-streak` }));
+        u.failStreak = 0;
+      } else if (code) out.push(alarm(u, 'warning', code, '일시정지 해제', false, { alarm_id: `${u.cell}-heartbeat` }));
+      u.pauseCode = null;
       return { accepted: true, out };
     }
+    case 'scan': // 작업 전 둘러보기(ADR 0019)는 실물·가상 팔(파이썬 서버의 ArmRobot)만 한다
+      return reject(u, name, payload, '이 로봇은 둘러보기를 하지 않는다(실물·가상 팔만)');
     default:
       return reject(u, name, payload, '모르는 명령');
   }
@@ -142,6 +175,7 @@ export function command(u, name, payload, now) {
 export function pause(u, why) {
   if (u.state !== 'running') return [];
   u.state = 'paused';
+  u.pauseCode = 'HEARTBEAT_LOST';
   u.resumeTo = 'proposed';
   return [stateMsg(u), alarm(u, 'warning', 'HEARTBEAT_LOST', why, true, { alarm_id: `${u.cell}-heartbeat` })];
 }

@@ -1,0 +1,13 @@
+{
+  "schema": "arm-scan",
+  "why": "밑동 범위는 값 둘이어야 한다",
+  "payload": {
+    "v": 1,
+    "ts": 1796812819000,
+    "scan_id": "scan-spider-1-0002",
+    "preset": "chase",
+    "outer_pan_deg": [
+      -90
+    ]
+  }
+}

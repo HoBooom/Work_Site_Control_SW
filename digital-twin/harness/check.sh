@@ -96,6 +96,17 @@ if [ "$LEVEL" -ge 2 ]; then
   else
     note L2 "서버 단위(pytest)" "server/.venv가 없다(uv sync --project server)"
   fi
+  if [ -x lab/.venv/bin/python ]; then
+    step L2 "연구실 서버(pytest)" bash -c "cd lab && .venv/bin/python -m pytest -q"
+  else
+    note L2 "연구실 서버(pytest)" "lab/.venv가 없다(uv sync --project lab)"
+  fi
+  # 가상 팔(시연, ADR 0015): 카메라 기하·경로·실시간 지도·map 계약. 팔 모델은 받아 오는 파일로 만든다
+  if [ -x sim/.venv/bin/python ] && [ -f sim/model/weld_arm.xml ]; then
+    step L2 "가상 팔(pytest)" uv run --project sim --with pytest --with jsonschema pytest sim -q
+  else
+    note L2 "가상 팔(pytest)" "sim/.venv나 sim/model이 없다(sim/docs/README.md)"
+  fi
 fi
 
 # L3 씬 상태, L4 스크린샷
@@ -106,6 +117,12 @@ if [ "$LEVEL" -ge 3 ]; then
     step L3 "관제(파이썬 서버)" env WELD_SERVER=python PW_OUTPUT_DIR=./out/test-results/L3-server npx playwright test -c "$PW_CONFIG" app.spec.ts
   else
     note L3 "관제(파이썬 서버)" "server/.venv가 없다(uv sync --project server)"
+  fi
+  # 연구자 대시보드(/admin): 가짜 기록 + 연구실 서버, 관리자 확인은 관제 서버까지(ADR 0014)
+  if [ -x server/.venv/bin/python ] && [ -x lab/.venv/bin/python ]; then
+    step L3 "연구자 대시보드" env PW_OUTPUT_DIR=./out/test-results/L3-admin npx playwright test -c "$PW_CONFIG" admin.spec.ts
+  else
+    note L3 "연구자 대시보드" "server/.venv 또는 lab/.venv가 없다(uv sync --project server, uv sync --project lab)"
   fi
 fi
 if [ "$LEVEL" -ge 4 ]; then

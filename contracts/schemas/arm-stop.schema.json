@@ -1,0 +1,38 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "arm-stop",
+  "title": "ArmStop",
+  "description": "innoworks/{site}/{cell}/arm/stop. 서버→젯슨 팔, QoS 1, retained 금지. 지금 동작을 바로 멈춘다(긴급정지·일시정지). 멈춘 뒤 arm/status phase=stopped.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "v",
+    "ts",
+    "reason"
+  ],
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "ts": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "epoch ms"
+    },
+    "reason": {
+      "type": "string",
+      "enum": [
+        "estop",
+        "pause"
+      ],
+      "description": "estop 긴급정지, pause 일시정지(운영자 화면 끊김·장면 변화 등)"
+    },
+    "task_id": {
+      "type": "string"
+    },
+    "message": {
+      "type": "string",
+      "maxLength": 500
+    }
+  }
+}

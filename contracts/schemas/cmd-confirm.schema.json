@@ -40,9 +40,9 @@
       "type": "string",
       "enum": [
         "ok",
-        "rework"
+        "fail"
       ],
-      "description": "ok 합격, rework 재작업(같은 자리를 다시 제안)"
+      "description": "ok 합격, fail 불합격(같은 자리를 다시 제안하지 않는다. 관리자의 현장 확인 대기로 쌓인다)"
     }
   }
 }

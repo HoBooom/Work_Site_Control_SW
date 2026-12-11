@@ -1,0 +1,45 @@
+{
+  "schema": "map",
+  "why": "camera 자세는 위치와 쿼터니언이 다 있어야 한다(쿼터니언 빠짐)",
+  "payload": {
+    "v": 1,
+    "ts": 1796040000000,
+    "map_id": "m-0001",
+    "phase": "tracking",
+    "views": 12,
+    "voxel_mm": 3,
+    "count": 3,
+    "points": "8AAAADIA8QACADIA7wD9/zEA",
+    "colors": "eHh9eHh9eHh9",
+    "seam_score": "Cvoo",
+    "seams": [
+      {
+        "id": "seam-1",
+        "points_mm": [
+          [
+            215,
+            0,
+            50
+          ],
+          [
+            265,
+            0,
+            50
+          ]
+        ],
+        "confidence": 0.92
+      }
+    ],
+    "depth_source": "sim-render",
+    "model_version": "seam-unet-0.1.0",
+    "age_s": "AAT/",
+    "camera": {
+      "position_mm": [
+        240,
+        -20,
+        190
+      ],
+      "fov_deg": 60
+    }
+  }
+}

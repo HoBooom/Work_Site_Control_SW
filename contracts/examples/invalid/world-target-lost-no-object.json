@@ -1,0 +1,10 @@
+{
+  "schema": "world-target",
+  "why": "lost인데 어느 물체인지(object_id)·언제부터인지(lost_ts)가 없다",
+  "payload": {
+    "v": 1,
+    "ts": 1796900000900,
+    "map_id": "scan-spider-1-20261210-165420-2",
+    "status": "lost"
+  }
+}

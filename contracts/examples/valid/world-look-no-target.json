@@ -1,0 +1,11 @@
+{
+  "schema": "world-look",
+  "why": "지도에 대상이 없으면 자세 없이 알린다",
+  "payload": {
+    "v": 1,
+    "ts": 1796040000000,
+    "map_id": "scan-spider-1-0002",
+    "status": "no_target",
+    "message": "지도에 대상이 없다"
+  }
+}

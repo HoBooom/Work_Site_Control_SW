@@ -1,0 +1,71 @@
+{
+  "schema": "analysis",
+  "why": "일일 분석: 사흘, 바람이 불합격과 함께 나타났다(표시), 연속 불합격과 확인 대기, 템플릿 문장",
+  "payload": {
+    "v": 1,
+    "generated_ts": 1796632000000,
+    "filters": { "site": "ship-block", "day_from": "2026-12-05", "day_to": "2026-12-07" },
+    "range": { "from": "2026-12-05", "to": "2026-12-07" },
+    "totals": { "n": 62, "ok": 44, "fail": 16, "judged": 60, "rate": 0.7333, "ci": [0.6104, 0.8288], "rejected": 1, "open": 1, "check_pending": 2 },
+    "series": [
+      { "day": "2026-12-05", "n": 21, "ok": 17, "fail": 3, "judged": 20, "rate": 0.85 },
+      { "day": "2026-12-06", "n": 0, "ok": 0, "fail": 0, "judged": 0, "rate": null },
+      { "day": "2026-12-07", "n": 41, "ok": 27, "fail": 13, "judged": 40, "rate": 0.675 }
+    ],
+    "models": [
+      { "model": "policy-0.3.1", "site": ["ship-block"], "n": 62, "ok": 44, "fail": 16, "judged": 60, "rate": 0.7333, "ci": [0.6104, 0.8288], "first_day": "2026-12-05", "last_day": "2026-12-07" }
+    ],
+    "causes": [
+      { "cause": "disturbance", "n": 9, "share": 0.5625 },
+      { "cause": "vision", "n": 5, "share": 0.3125 },
+      { "cause": "unchecked", "n": 2, "share": 0.125 }
+    ],
+    "factors": [
+      {
+        "key": "weather.wind_mps",
+        "label": "바람",
+        "unit": "m/s",
+        "source": "weather",
+        "kind": "number",
+        "n_ok": 44,
+        "n_fail": 16,
+        "mean_ok": 3.1,
+        "mean_fail": 6.2,
+        "bins": [
+          { "label": "1~2.5", "lo": 1, "hi": 2.5, "n": 15, "ok": 14, "fail": 1, "rate": 0.9333, "ci": [0.7018, 0.9881] },
+          { "label": "2.5~6", "lo": 2.5, "hi": 6, "n": 30, "ok": 25, "fail": 5, "rate": 0.8333, "ci": [0.6644, 0.9266] },
+          { "label": "6~8.1", "lo": 6, "hi": 8.1, "n": 15, "ok": 5, "fail": 10, "rate": 0.3333, "ci": [0.1518, 0.5829] }
+        ],
+        "split": { "cut": 6, "hi": { "n": 15, "fail": 10, "fail_rate": 0.6667 }, "lo": { "n": 45, "fail": 6, "fail_rate": 0.1333 }, "diff": 0.5333, "z": 4.07, "p": 0.00005, "tests": 3 },
+        "flag": true,
+        "direction": "high"
+      },
+      {
+        "key": "stops",
+        "label": "도중 정지",
+        "source": "episode",
+        "kind": "flag",
+        "n_ok": 44,
+        "n_fail": 16,
+        "mean_ok": 0.0227,
+        "mean_fail": 0.0625,
+        "bins": [
+          { "label": "없음", "n": 57, "ok": 43, "fail": 14, "rate": 0.7544, "ci": [0.6289, 0.8476] },
+          { "label": "있음", "n": 3, "ok": 1, "fail": 2, "rate": 0.3333, "ci": [0.0615, 0.7923] }
+        ],
+        "split": null,
+        "flag": false,
+        "direction": null
+      }
+    ],
+    "notable": [
+      { "kind": "fail_streak", "site": "ship-block", "cell": "spider-1", "length": 3, "day": "2026-12-07", "first_task": "t-spider-1-0031", "last_task": "t-spider-1-0033", "ongoing": false },
+      { "kind": "pending_checks", "n": 2, "day": "2026-12-07" }
+    ],
+    "text": [
+      "[주의] 12월 5일~12월 7일 **합격률은 73.3%** · 작업 62건 중 판정 60건(합격 44건, 불합격 16건)",
+      "[주의] **바람 6 m/s 이상에서 불합격률 66.7%**(15건 중 10건) · 미만에서 13.3%(45건 중 6건) → 우연으로 보기 어려운 차이(p=0.0001)"
+    ],
+    "text_source": "template"
+  }
+}

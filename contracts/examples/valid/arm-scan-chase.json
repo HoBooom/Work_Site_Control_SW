@@ -1,0 +1,14 @@
+{
+  "schema": "arm-scan",
+  "why": "한쪽에 의자가 가까워 먼 고리·높은 줄은 밑동 −90°~+30°만 돈다(ADR 0024)",
+  "payload": {
+    "v": 1,
+    "ts": 1796812819000,
+    "scan_id": "scan-spider-1-20261209-184019-1",
+    "preset": "chase",
+    "outer_pan_deg": [
+      -90,
+      30
+    ]
+  }
+}

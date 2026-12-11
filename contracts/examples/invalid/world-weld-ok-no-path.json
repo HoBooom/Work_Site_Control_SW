@@ -1,0 +1,25 @@
+{
+  "schema": "world-weld",
+  "why": "ok인데 관절 경로가 없다",
+  "payload": {
+    "v": 1,
+    "ts": 1796890000000,
+    "map_id": "scan-1",
+    "status": "ok",
+    "plan_id": "w-1",
+    "path_px": [
+      [
+        1,
+        2
+      ],
+      [
+        3,
+        4
+      ]
+    ],
+    "frame_size": [
+      960,
+      600
+    ]
+  }
+}

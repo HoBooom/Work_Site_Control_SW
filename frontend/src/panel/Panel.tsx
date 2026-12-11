@@ -89,6 +89,9 @@ function UnitPanel({ config, cellId, name }: { config: SiteConfig; cellId: strin
       case 'approve':
         cmdId = bus.command(cellId, 'cmd/approve', { task_id });
         break;
+      case 'reject':
+        cmdId = bus.command(cellId, 'cmd/reject', { task_id });
+        break;
       case 'edit':
         cmdId = bus.command(cellId, 'cmd/edit_start', { task_id });
         break;
@@ -98,8 +101,8 @@ function UnitPanel({ config, cellId, name }: { config: SiteConfig; cellId: strin
       case 'confirm-ok':
         cmdId = bus.command(cellId, 'cmd/confirm', { task_id, result: 'ok' });
         break;
-      case 'confirm-rework':
-        cmdId = bus.command(cellId, 'cmd/confirm', { task_id, result: 'rework' });
+      case 'confirm-fail':
+        cmdId = bus.command(cellId, 'cmd/confirm', { task_id, result: 'fail' });
         break;
       case 'resume':
         cmdId = bus.command(cellId, 'cmd/resume', {});
@@ -128,8 +131,9 @@ function UnitPanel({ config, cellId, name }: { config: SiteConfig; cellId: strin
   const CLASS: Record<ControlId, string> = {
     edit: 'btn btn-secondary',
     'edit-cancel': 'btn btn-secondary',
+    reject: 'btn btn-secondary',
     approve: 'btn btn-primary btn-wide',
-    'confirm-rework': 'btn btn-secondary',
+    'confirm-fail': 'btn btn-secondary',
     'confirm-ok': 'btn btn-primary btn-wide',
     resume: 'btn btn-dark btn-wide',
     estop: 'btn btn-stop',

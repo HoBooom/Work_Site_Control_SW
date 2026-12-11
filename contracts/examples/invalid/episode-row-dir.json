@@ -1,0 +1,19 @@
+{
+  "schema": "episode-row",
+  "why": "dir은 {날짜}/{폴더} 꼴만(위 폴더로 올라가는 경로는 안 된다)",
+  "payload": {
+    "episode_id": "x",
+    "day": "2026-12-07",
+    "dir": "../secret",
+    "site": "ship-block",
+    "cell": "spider-1",
+    "task_id": "t-1",
+    "created_ts": 1,
+    "outcome": "ok",
+    "confidence": 0.5,
+    "edited": false,
+    "edits": 0,
+    "stops": [],
+    "run_frames": 0
+  }
+}

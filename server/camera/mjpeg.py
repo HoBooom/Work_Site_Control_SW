@@ -8,8 +8,10 @@ BOUNDARY = "frame"
 MEDIA_TYPE = f"multipart/x-mixed-replace; boundary={BOUNDARY}"
 
 
-async def mjpeg(next_jpeg: Callable[[], bytes], fps: float = 10, is_closed: Callable[[], bool] = lambda: False) -> AsyncIterator[bytes]:
+async def mjpeg(next_frame: Callable[[], bytes | tuple[bytes, str]], fps: float = 10, is_closed: Callable[[], bool] = lambda: False) -> AsyncIterator[bytes]:
+    """next_frame: JPEG 바이트, 또는 (바이트, mime). 카메라가 없을 때의 빈 화면은 PNG로 섞어 보낸다"""
     while not is_closed():
-        jpg = next_jpeg()
-        yield b"--" + BOUNDARY.encode() + b"\r\nContent-Type: image/jpeg\r\nContent-Length: " + str(len(jpg)).encode() + b"\r\n\r\n" + jpg + b"\r\n"
+        got = next_frame()
+        data, mime = got if isinstance(got, tuple) else (got, "image/jpeg")
+        yield b"--" + BOUNDARY.encode() + b"\r\nContent-Type: " + mime.encode() + b"\r\nContent-Length: " + str(len(data)).encode() + b"\r\n\r\n" + data + b"\r\n"
         await asyncio.sleep(1 / fps)

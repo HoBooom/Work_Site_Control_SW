@@ -57,6 +57,62 @@
       "dir": "server->web",
       "qos": 0,
       "retained": false
+    },
+    {
+      "suffix": "map",
+      "schema": "map",
+      "dir": "arm->web",
+      "qos": 0,
+      "retained": true
+    },
+    {
+      "suffix": "world",
+      "schema": "map",
+      "dir": "arm->web",
+      "qos": 1,
+      "retained": true
+    },
+    {
+      "suffix": "world/photo",
+      "schema": "world-photo",
+      "dir": "arm->web",
+      "qos": 1,
+      "retained": true
+    },
+    {
+      "suffix": "world/splat",
+      "schema": "world-splat",
+      "dir": "arm->web",
+      "qos": 1,
+      "retained": true
+    },
+    {
+      "suffix": "world/live",
+      "schema": "world-live",
+      "dir": "arm->web",
+      "qos": 0,
+      "retained": true
+    },
+    {
+      "suffix": "world/look",
+      "schema": "world-look",
+      "dir": "map->server",
+      "qos": 1,
+      "retained": true
+    },
+    {
+      "suffix": "world/weld",
+      "schema": "world-weld",
+      "dir": "map->server",
+      "qos": 1,
+      "retained": true
+    },
+    {
+      "suffix": "world/target",
+      "schema": "world-target",
+      "dir": "map->server",
+      "qos": 1,
+      "retained": true
     }
   ],
   "command_topics": [
@@ -101,8 +157,28 @@
       ]
     },
     {
+      "suffix": "cmd/reject",
+      "schema": "cmd-reject",
+      "dir": "web->server",
+      "qos": 1,
+      "retained": false,
+      "scopes": [
+        "cell"
+      ]
+    },
+    {
       "suffix": "cmd/confirm",
       "schema": "cmd-confirm",
+      "dir": "web->server",
+      "qos": 1,
+      "retained": false,
+      "scopes": [
+        "cell"
+      ]
+    },
+    {
+      "suffix": "cmd/scan",
+      "schema": "cmd-scan",
       "dir": "web->server",
       "qos": 1,
       "retained": false,
@@ -140,6 +216,89 @@
       "dir": "web->server",
       "qos": 0,
       "retained": false
+    }
+  ],
+  "arm_note": "젯슨 팔 ↔ 서버(ADR 0011). 셀 토픽 {prefix}/{site}/{cell}/arm/…. 웹은 구독하지 않는다. arm/frame은 JSON이 아니라 JPEG 바이트",
+  "arm_topics": [
+    {
+      "suffix": "arm/plan",
+      "schema": "arm-plan",
+      "dir": "arm->server",
+      "qos": 1,
+      "retained": false
+    },
+    {
+      "suffix": "arm/status",
+      "schema": "arm-status",
+      "dir": "arm->server",
+      "qos": 0,
+      "retained": false
+    },
+    {
+      "suffix": "arm/frame",
+      "format": "jpeg",
+      "dir": "arm->server",
+      "qos": 0,
+      "retained": false
+    },
+    {
+      "suffix": "arm/decision",
+      "schema": "arm-decision",
+      "dir": "server->arm",
+      "qos": 1,
+      "retained": false
+    },
+    {
+      "suffix": "arm/stop",
+      "schema": "arm-stop",
+      "dir": "server->arm",
+      "qos": 1,
+      "retained": false
+    },
+    {
+      "suffix": "arm/result",
+      "schema": "arm-result",
+      "dir": "server->arm",
+      "qos": 1,
+      "retained": false
+    },
+    {
+      "suffix": "arm/scan",
+      "schema": "arm-scan",
+      "dir": "server->arm",
+      "qos": 1,
+      "retained": false
+    },
+    {
+      "suffix": "arm/look",
+      "schema": "arm-look",
+      "dir": "server->arm",
+      "qos": 1,
+      "retained": false
+    },
+    {
+      "suffix": "arm/view",
+      "schema": "arm-view",
+      "dir": "arm->map",
+      "qos": 1,
+      "retained": false
+    },
+    {
+      "suffix": "arm/depth",
+      "schema": "arm-depth",
+      "dir": "arm->map",
+      "qos": 0,
+      "retained": false
+    }
+  ],
+  "site_note": "사이트 토픽 {prefix}/{site}/{suffix}(ADR 0013). {source}는 값을 보내는 곳 이름(소문자 kebab-case). 웹은 구독하지 않는다",
+  "site_topics": [
+    {
+      "suffix": "env/{source}",
+      "schema": "env",
+      "dir": "sensor->server",
+      "qos": 0,
+      "retained": true
     }
   ]
 }

@@ -9,3 +9,28 @@ data/
 .venv/
 __pycache__/
 .pytest_cache/
+
+# 가상 학습 환경: 받아 오는 공식 모델과 그림 출력
+sim/vendor/
+sim/out/
+sim/MUJOCO_LOG.TXT
+sim/model/seam_unet.onnx
+sim/model/seam_unet.npz
+sim/model/seam_unet.pt
+
+# MuJoCo가 오류 때 남기는 기록
+MUJOCO_LOG.TXT
+
+# Isaac Lab 학습 기록(sim/isaac/train.py)
+/logs/
+
+# 개인 실행 설정(Claude 앱 미리 보기: 기계 주소가 들어 있다)
+.claude/launch.json
+.claude/settings.local.json
+
+# 발표 판넬의 큰 출력물(44MB). build.py·img·미리보기만 올린다
+docs/poster/panel/*.pptx
+docs/poster/panel/*.pdf
+
+# 배포 때 남는 백업
+*.bak-*

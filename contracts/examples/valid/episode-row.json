@@ -1,0 +1,25 @@
+{
+  "schema": "episode-row",
+  "why": "목록 한 줄: 불합격, 관리자 확인 끝",
+  "payload": {
+    "episode_id": "ship-block_t-spider-1-0007_1796040000000",
+    "day": "2026-12-07",
+    "dir": "2026-12-07/t-spider-1-0007_1796040000000",
+    "site": "ship-block",
+    "cell": "spider-1",
+    "task_id": "t-spider-1-0007",
+    "surface": "bottom-shell",
+    "created_ts": 1796040000000,
+    "ended_ts": 1796040031000,
+    "outcome": "fail",
+    "model_version": "mock-vision-1",
+    "confidence": 0.88,
+    "edited": true,
+    "edits": 1,
+    "stops": [],
+    "run_frames": 20,
+    "check_state": "done",
+    "cause": "vision",
+    "operator": "op-7f3a"
+  }
+}

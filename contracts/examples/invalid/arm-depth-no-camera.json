@@ -1,0 +1,13 @@
+{
+  "schema": "arm-depth",
+  "why": "가상 팔 깊이에는 진짜 자세가 같이 와야 한다(자세 없이는 지도에 못 놓는다)",
+  "payload": {
+    "v": 1,
+    "ts": 1796900000000,
+    "frame_size": [
+      3,
+      2
+    ],
+    "depth_png": "iVBORw0KGgoAAAANSUhEUgAAAAMAAAACEAAAAADoj+WFAAAAE0lEQVR4nGNk1GFgYGBgAhEMDAACRwAx9lNjjQAAAABJRU5ErkJggg=="
+  }
+}

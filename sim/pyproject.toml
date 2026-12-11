@@ -1,0 +1,14 @@
+[project]
+name = "welding-hitl-sim"
+version = "0.1.0"
+description = "가상 학습 환경: SO-101 팔 + 용접 끝단(레이저·카메라) MuJoCo 모델"
+requires-python = ">=3.10"
+dependencies = [
+  "mujoco>=3.3",
+  "numpy>=1.26",
+  "pillow>=10",
+  "paho-mqtt>=2.1",
+]
+
+[tool.uv]
+package = false

@@ -1,0 +1,215 @@
+{
+ "steps": 2000,
+ "variants": [
+  {
+   "key": "B2",
+   "what": "B1 + 깊이에서 촘촘히 시작 · 늘리기 끔",
+   "options": {
+    "near": 0.005,
+    "scene_by": "depth",
+    "init": "dense",
+    "densify": false
+   }
+  },
+  {
+   "key": "B5",
+   "what": "B2를 11만 개로 묶기(보내는 크기 3.5MB 안)",
+   "options": {
+    "near": 0.005,
+    "scene_by": "depth",
+    "init": "dense",
+    "densify": false,
+    "cap": 110000
+   }
+  }
+ ],
+ "scans": [
+  {
+   "scan": "scan-spider-1-20261208-223144-6",
+   "views": 57,
+   "held": {
+    "interp": 7,
+    "ring": 19,
+    "sector": 21
+   },
+   "variants": {
+    "B2": {
+     "interp": {
+      "held_psnr": 22.18,
+      "held_ssim": 0.768,
+      "held_depth_mm": 2.13,
+      "held_hole_pct": 3.05,
+      "held": 7,
+      "seen_psnr": 24.76,
+      "seen_ssim": 0.807,
+      "seen_hole_pct": 0.83,
+      "seen_pct": 83.6,
+      "seconds": 172.2,
+      "count": 167816
+     },
+     "ring": {
+      "held_psnr": 18.19,
+      "held_ssim": 0.644,
+      "held_depth_mm": 4.39,
+      "held_hole_pct": 4.5,
+      "held": 17,
+      "seen_psnr": 22.44,
+      "seen_ssim": 0.702,
+      "seen_hole_pct": 1.17,
+      "seen_pct": 70.0,
+      "seconds": 197.7,
+      "count": 143534
+     },
+     "sector": {
+      "held_psnr": 11.83,
+      "held_ssim": 0.395,
+      "held_depth_mm": 122.08,
+      "held_hole_pct": 48.06,
+      "held": 19,
+      "seen_psnr": 20.24,
+      "seen_ssim": 0.743,
+      "seen_hole_pct": 1.41,
+      "seen_pct": 40.4,
+      "seconds": 193.7,
+      "count": 151496
+     },
+     "full": {
+      "seconds": 127.2,
+      "wall_s": 127.2,
+      "count": 178700,
+      "init": 200000,
+      "scene_m": 0.2357,
+      "faded": null
+     },
+     "chase": {
+      "뒤 위(따라 보기)": {
+       "hole_pct": 46.52,
+       "geom_med_mm": 2.16,
+       "geom_p90_mm": 22.5,
+       "desk_med_mm": 1.67,
+       "desk_p90_mm": 15.34,
+       "float_pct": 8.53
+      },
+      "뒤 위 왼쪽": {
+       "hole_pct": 35.78,
+       "geom_med_mm": 2.02,
+       "geom_p90_mm": 25.4,
+       "desk_med_mm": 1.43,
+       "desk_p90_mm": 17.1,
+       "float_pct": 11.82
+      },
+      "더 높이": {
+       "hole_pct": 47.89,
+       "geom_med_mm": 1.27,
+       "geom_p90_mm": 22.69,
+       "desk_med_mm": 0.97,
+       "desk_p90_mm": 15.8,
+       "float_pct": 9.54
+      }
+     },
+     "gap_ring_db": 2.32,
+     "gap_sector_db": 4.52
+    },
+    "B5": {
+     "interp": {
+      "held_psnr": 22.04,
+      "held_ssim": 0.767,
+      "held_depth_mm": 2.19,
+      "held_hole_pct": 3.35,
+      "held": 7,
+      "seen_psnr": 24.49,
+      "seen_ssim": 0.802,
+      "seen_hole_pct": 1.04,
+      "seen_pct": 83.6,
+      "seconds": 144.0,
+      "count": 101245
+     },
+     "ring": {
+      "held_psnr": 18.16,
+      "held_ssim": 0.645,
+      "held_depth_mm": 4.47,
+      "held_hole_pct": 4.55,
+      "held": 17,
+      "seen_psnr": 22.38,
+      "seen_ssim": 0.702,
+      "seen_hole_pct": 1.2,
+      "seen_pct": 70.0,
+      "seconds": 134.2,
+      "count": 104763
+     },
+     "sector": {
+      "held_psnr": 11.78,
+      "held_ssim": 0.395,
+      "held_depth_mm": 122.16,
+      "held_hole_pct": 48.2,
+      "held": 19,
+      "seen_psnr": 20.19,
+      "seen_ssim": 0.747,
+      "seen_hole_pct": 1.45,
+      "seen_pct": 40.4,
+      "seconds": 143.9,
+      "count": 99426
+     },
+     "full": {
+      "seconds": 98.2,
+      "wall_s": 98.2,
+      "count": 100895,
+      "init": 110000,
+      "scene_m": 0.2357,
+      "faded": null
+     },
+     "chase": {
+      "뒤 위(따라 보기)": {
+       "hole_pct": 47.16,
+       "geom_med_mm": 2.16,
+       "geom_p90_mm": 21.95,
+       "desk_med_mm": 1.7,
+       "desk_p90_mm": 14.33,
+       "float_pct": 8.26
+      },
+      "뒤 위 왼쪽": {
+       "hole_pct": 36.84,
+       "geom_med_mm": 2.02,
+       "geom_p90_mm": 23.98,
+       "desk_med_mm": 1.49,
+       "desk_p90_mm": 14.96,
+       "float_pct": 11.3
+      },
+      "더 높이": {
+       "hole_pct": 48.37,
+       "geom_med_mm": 1.27,
+       "geom_p90_mm": 22.06,
+       "desk_med_mm": 0.92,
+       "desk_p90_mm": 14.77,
+       "float_pct": 9.17
+      }
+     },
+     "gap_ring_db": 2.11,
+     "gap_sector_db": 4.3
+    }
+   },
+   "A": {
+    "interp": {
+     "psnr": 25.08,
+     "cover_pct": 42.7,
+     "views_drawn": 6
+    },
+    "ring": {
+     "psnr": 23.48,
+     "cover_pct": 14.8,
+     "views_drawn": 14
+    },
+    "sector": {
+     "psnr": 22.67,
+     "cover_pct": 10.5,
+     "views_drawn": 12
+    }
+   },
+   "support": {
+    "뒤 위(따라 보기)": 34.1,
+    "뒤 위 왼쪽": 43.4,
+    "더 높이": 35.8
+   }
+  }
+ ]
+}

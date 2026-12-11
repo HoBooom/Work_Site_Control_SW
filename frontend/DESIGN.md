@@ -199,7 +199,7 @@ Tesla's approach to elevation is essentially "none." The site avoids box-shadows
 3. **Photography-as-depth**: The full-bleed images create their own visual depth through perspective, lighting, and composition — making UI shadows redundant
 
 ### Decorative Depth
-- No gradients, glows, or atmospheric effects on UI elements
+- No gradients, glows, or atmospheric effects on UI elements (관제 화면 예외: 상태 알림과 하단 독 상태 점, ADR 0008)
 - The hero imagery itself provides all visual richness — sunset skies, reflected light on car surfaces, ground shadows from studio lighting
 - The carousel arrow buttons use a semi-transparent white background to float above the hero imagery without disrupting it
 

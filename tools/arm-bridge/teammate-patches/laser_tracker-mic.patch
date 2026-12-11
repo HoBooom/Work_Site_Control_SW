@@ -1,0 +1,553 @@
+--- a/laser_tracker/arc_mode.py
++++ b/laser_tracker/arc_mode.py
+@@ -9,7 +9,9 @@
+   * line mask: lighting flattened (line_detect.FLAT), limited to the sheet region
+     (sheet.FLAT), the rim of the core ignored.
+   * the part of the line hidden under the arc is bridged: where the line enters and leaves
+-    the hidden disc it is joined by a straight chord (only what is seen around the disc).
++    the hidden disc it is joined by a straight chord (only what is seen around the disc);
++    a CORNER hidden under the arc (Z / S shapes) is joined through the point where the
++    incoming and outgoing pieces' continuations meet.
+ The SIMULATOR (ArcCamera) places the arc at the real laser dot in the raw frame; the
+ tracker never gets that raw frame or that position.
+ """
+@@ -25,6 +27,9 @@
+ HOLE_MARGIN = 34          # full-res px beyond the saturated core where the line is not trusted
+ ROI_PX = 200              # full-res px: window around the torch where the line is searched
+ RING_PX = 90              # full-res px beyond the core searched for the line pieces to bridge
++SIM_TRACK_PX = 120     # simulator: search radius for the laser around the last torch
++PIECE_MIN_LEN = 12     # half-res px: a line piece in the ring is long; sparks are specks
++CORNER_MIN_AREA = 15   # half-res px: smallest line piece accepted as the way out of a hidden corner
+ ACTIVE = False
+ _state = {'radius': 20.0}
+ 
+@@ -39,7 +44,14 @@
+     def _f(self, f):
+         if not self.on:
+             return f
+-        p, _ = find_laser(f)                 # simulator only: the torch is where the laser is
++        # simulator only: the torch is where the laser is. Once found, look only near the last
++        # torch position (the dot moves a few px per frame) so glare / LEDs elsewhere in the
++        # view cannot teleport the arc.
++        region = None
++        if self.torch is not None:
++            region = np.zeros(f.shape[:2], np.uint8)
++            cv2.circle(region, (int(self.torch[0]), int(self.torch[1])), SIM_TRACK_PX, 255, -1)
++        p, _ = find_laser(f, region=region)
+         if p is not None:
+             self.torch = p
+         return self.sim.apply(f, self.torch)
+@@ -115,23 +127,68 @@
+     mask[d2 < r_core ** 2] = 0                       # nothing inside the core is real ink
+     ring = ((d2 <= r_out ** 2) & (mask > 0)).astype(np.uint8)
+     n, lab, st, _ = cv2.connectedComponentsWithStats(ring, 8)
+-    ends = []
++    pieces = []                                       # (inner end, outward dir, area)
+     for i in range(1, n):
+         if st[i, cv2.CC_STAT_AREA] < 6:
+             continue
+         ys, xs = np.nonzero(lab == i)
+         k = int(np.argmin((xs - c[0]) ** 2 + (ys - c[1]) ** 2))
+-        ends.append(((xs[k], ys[k]), st[i, cv2.CC_STAT_AREA]))
+-    # the line passes UNDER the arc: two pieces on opposite sides of the torch (>= ~120 deg
+-    # apart). Spatter/flare false bits are rarely placed like that; take the most opposite pair.
++        e = np.array([xs[k], ys[k]], float)
++        length = float(np.sqrt(np.max((xs - e[0]) ** 2 + (ys - e[1]) ** 2)))
++        if length < PIECE_MIN_LEN:                            # spatter / flare speck, not ink
++            continue
++        out = np.array([xs.mean(), ys.mean()]) - e            # from the inner end outward
++        nrm = np.linalg.norm(out)
++        if nrm < 1e-6:
++            out = e - c; nrm = max(np.linalg.norm(out), 1e-6)
++        pieces.append((e, out / nrm, int(st[i, cv2.CC_STAT_AREA])))
++    # 1) the line passes straight UNDER the arc: two pieces on opposite sides (>= ~120 deg).
++    #    Spatter/flare false bits are rarely placed like that; take the most opposite pair.
+     best, best_cos = None, -0.5
+-    for i in range(len(ends)):
+-        for j in range(i + 1, len(ends)):
+-            u = np.subtract(ends[i][0], c); v = np.subtract(ends[j][0], c)
++    for i in range(len(pieces)):
++        for j in range(i + 1, len(pieces)):
++            u = pieces[i][0] - c; v = pieces[j][0] - c
+             cs = float(u @ v) / max(np.linalg.norm(u) * np.linalg.norm(v), 1e-6)
+             if cs < best_cos:
+-                best, best_cos = (ends[i][0], ends[j][0]), cs
++                best, best_cos = (pieces[i], pieces[j]), cs
+     if best is not None:
+-        a, b = best
++        a, b = best[0][0], best[1][0]
++        cv2.line(mask, (int(a[0]), int(a[1])), (int(b[0]), int(b[1])), 255, 3)
++        return mask
++    # 2) a CORNER under the arc (Z / S): the piece we came from (against the heading seen in
++    #    the last frames) and another sizeable piece leaving at an angle. They are joined
++    #    through the point where their straight continuations meet (the hidden corner).
++    h = _state.get('heading')
++    if h is None or len(pieces) < 2:
++        return mask
++    h = np.asarray(h, float)
++    back = min(pieces, key=lambda p: float(p[1] @ h))
++    if float(back[1] @ h) > -0.3:                     # no piece behind us: not a corner
++        return mask
++    fwd = [p for p in pieces if p is not back and p[2] >= CORNER_MIN_AREA
++           and float(p[1] @ back[1]) < 0.85]           # leaves at >= ~30 deg from the way back
++    if not fwd:
++        return mask                                    # one piece only: the line ends here
++    f = max(fwd, key=lambda p: p[2])
++    corner = _meet(back[0], -back[1], f[0], -f[1])
++    if corner is None or np.linalg.norm(corner - c) > r_out:
++        corner = c
++    for a, b in ((back[0], corner), (corner, f[0])):
+         cv2.line(mask, (int(a[0]), int(a[1])), (int(b[0]), int(b[1])), 255, 3)
+     return mask
++
++
++def _meet(p, u, q, v):
++    """Point where rays p + t*u and q + s*v (t, s >= 0) meet, or None (parallel / behind)."""
++    A = np.array([u, -v]).T
++    if abs(np.linalg.det(A)) < 1e-3:
++        return None
++    t, s_ = np.linalg.solve(A, q - p)
++    if t < 0 or s_ < 0:
++        return None
++    return p + t * u
++
++
++def set_heading(h):
++    """Travel direction (unit, image) seen in the last frames; None = unknown."""
++    _state['heading'] = None if h is None else np.asarray(h, float)
+--- a/laser_tracker/follow5.py
++++ b/laser_tracker/follow5.py
+@@ -13,7 +13,7 @@
+   3. approach: closed loop until the laser sits on the line seen in the current frame.
+   Calibration: image Jacobian measured once on a grid of poses (base x vertical) around the
+   observe pose, saved to calib_grid.json and reused by every later run/task
+-  (re-measured only if the observe pose or the laser pixel / table height changed, or --recalibrate).
++  (re-measured only if the observe pose changed, or with --recalibrate).
+ Path: walked along the line in the current frame (geodesic), so sharp corners (Z, zig-zag) are
+   followed; travel direction = continuity ("not the branch we came from").
+ 
+@@ -28,6 +28,7 @@
+ The image Jacobian is re-measured whenever the arm has moved far from where it was measured.
+ """
+ import argparse
++import collections
+ import csv
+ import json
+ import os
+@@ -43,6 +44,7 @@
+ import vision
+ import config as C
+ from laser_spot import find_laser
++import marks
+ from marks import find_marks
+ from sheet import sheet_region
+ import arc_mode
+@@ -124,6 +126,40 @@
+             'dir': direction}
+ 
+ 
++def path_only(mask, frame, laser):
++    """Keep only line components that carry a start (blue) or end mark observed in THIS frame:
++    the drawn path has a mark at each end; glare / board-edge false lines have none.
++    If no mark is seen at all, the mask is returned unchanged."""
++    blue, end = find_marks(frame, laser, exclude_r=14, exclude_blue=0)
++    pts = [p for p in (blue, end) if p is not None]
++    if not pts:
++        return mask
++    n, lab = cv2.connectedComponents((mask > 0).astype(np.uint8), connectivity=8)
++    keep = set()
++    r = int(marks.NEAR_LINE * 2)              # half-res px around the mark centre
++    h, w = lab.shape
++    for p in pts:
++        x, y = int(p[0] * S), int(p[1] * S)
++        win = lab[max(y - r, 0):min(y + r + 1, h), max(x - r, 0):min(x + r + 1, w)]
++        keep.update(int(v) for v in np.unique(win) if v)
++    if not keep:
++        return mask
++    return np.where(np.isin(lab, list(keep)), mask, 0).astype(mask.dtype)
++
++
++def own_line(mask, line):
++    """Only the line component the laser is on: marks next to OTHER dark strokes (handwriting
++    on a whiteboard, other drawings) must not count as the start / end of this path."""
++    if line is None:
++        return mask
++    n, lab = cv2.connectedComponents((mask > 0).astype(np.uint8), connectivity=8)
++    x, y = int(line['closest_h'][0]), int(line['closest_h'][1])
++    k = lab[min(max(y, 0), lab.shape[0] - 1), min(max(x, 0), lab.shape[1] - 1)]
++    if k == 0:
++        return mask
++    return np.where(lab == k, mask, 0).astype(mask.dtype)
++
++
+ def line_mask_now(frame):
+     return arc_mode.line_mask(frame) if arc_mode.ACTIVE else vision.line_mask(frame)
+ 
+@@ -344,8 +380,13 @@
+         g = json.load(f)
+     if np.max(np.abs(np.array(g['center']) - center)) > 15:
+         return None, 'observe pose changed'
+-    if np.linalg.norm(np.array(g['laser']) - laser) > 25:
+-        return None, f'laser pixel moved ({np.round(g["laser"]).tolist()} -> {laser.round().tolist()}): table height changed?'
++    moved = float(np.linalg.norm(np.array(g['laser']) - laser))
++    if moved > 25:
++        # the laser pixel wanders 30-100 px between runs (arm sag, sheet/board height); the
++        # closed loop corrects small Jacobian errors every frame, so keep the saved grid.
++        # Re-measure only on request (--recalibrate).
++        print(f'note: laser pixel {laser.round().tolist()} is {moved:.0f}px from the calibration '
++              f'({np.round(g["laser"]).tolist()}); using it anyway (--recalibrate to re-measure)', flush=True)
+     return g, 'ok'
+ 
+ 
+@@ -397,6 +438,112 @@
+     return W @ J.T @ np.linalg.inv(J @ W @ J.T + lam ** 2 * np.eye(2))
+ 
+ 
++class ImagePI:
++    """--ctrl pi: latency-compensated PI in the image, split along / across the line.
++
++    The old loop (q_cmd += gain*DLS(J)*err) is already an integrator in joint space, i.e. an
++    I-controller on position. Raising its gain makes it oscillate because the camera sees each
++    move only ~2-3 frames later. This controller
++      1. Smith predictor: err_pred = err + J*(moves sent in the last `delay` cycles, not seen yet)
++      2. along the line (heading t): same gain as before -> same travel speed
++         across the line (normal n): stiffer kp + integral (removes the steady side offset that
++         Jacobian error x travel speed produces), with anti-windup
++      3. no low-pass on the command (it only added lag; the predictor handles the delay)
++    """
++
++    def __init__(self, gain, kp, ki, delay, i_max=4.0, i_zone=8.0):
++        self.gain, self.kp, self.ki, self.i_max, self.i_zone = gain, kp, ki, i_max, i_zone
++        self.pend = collections.deque(maxlen=max(int(delay), 0) or 1)
++        self.delay = int(delay)
++        self.I = np.zeros(2)
++
++    def reset(self):
++        self.I[:] = 0
++
++    def predicted(self, err):
++        """Error as it will look once the moves already sent show up in the camera."""
++        if self.delay <= 0 or not self.pend:
++            return np.asarray(err, float)
++        return np.asarray(err, float) + np.sum(self.pend, axis=0)
++
++    def step(self, J, err, heading, slow, max_px, max_step, corner):
++        e = self.predicted(err)
++        if heading is None:                         # no travel direction: plain (predicted) P
++            u = self.gain * slow * e
++        else:
++            t = np.asarray(heading, float); t = t / max(np.linalg.norm(t), 1e-9)
++            e_t = float(e @ t) * t
++            e_n = e - e_t
++            if corner:
++                self.I *= 0.5                       # side bias belongs to the old direction
++            u = self.gain * slow * e_t + self.kp * e_n + self.I
++        dq = dls_inverse(J) @ (-u)
++        px = float(np.linalg.norm(J @ dq))
++        sat = px > max_px
++        if sat:
++            dq *= max_px / px
++        dq = np.clip(dq, -max_step, max_step)
++        if heading is not None and not sat and np.linalg.norm(e_n) < self.i_zone:
++            self.I = self.I + self.ki * e_n          # conditional integration = anti-windup
++            n = np.linalg.norm(self.I)
++            if n > self.i_max:
++                self.I *= self.i_max / n
++        return dq
++
++    def sent(self, J, dq_applied):
++        """Record the image motion of the move actually commanded this cycle."""
++        if self.delay > 0:
++            self.pend.append(J @ dq_applied)
++
++
++class LineBroyden:
++    """--adapt: learns a 2x2 correction M so that J_used = M @ J_grid (Broyden update).
++
++    The calibration grid is blended from 4 poses, so between poses J is typically 10-25 % off;
++    that error x travel speed is what pushes the laser sideways off the line. On straight
++    stretches the sideways shift of the line in the image is measured directly (line point
++    minus laser, along the line normal) and compared with what J predicted for the moves that
++    caused it (delay-aligned). Only the normal direction is observable on a line, so only that
++    part of M is corrected. No extra image processing is needed."""
++
++    def __init__(self, alpha=0.3, window=8, delay=3):
++        self.M, self.alpha, self.W, self.D = np.eye(2), alpha, int(window), max(int(delay), 0)
++        self.hist = collections.deque(maxlen=self.W + self.D + 2)
++        self.k, self.updates = 0, 0
++
++    def J(self, J_grid):
++        return self.M @ J_grid
++
++    def record(self, rel, normal, straight, du_grid):
++        """rel: line point - laser now (px) or None; normal: unit normal of the line;
++        du_grid: J_grid @ dq actually sent this cycle."""
++        ok = rel is not None and normal is not None and straight
++        self.hist.append((np.asarray(rel, float) if ok else None,
++                          np.asarray(normal, float) if ok else None, np.asarray(du_grid, float)))
++        self.k += 1
++        if self.k % self.W or len(self.hist) < self.W + self.D + 1:
++            return
++        h = list(self.hist)
++        span = h[-1 - self.W:]
++        if any(x[0] is None for x in span):
++            return
++        n = span[-1][1]
++        if float(n @ span[0][1]) < 0.98:              # line direction changed: not straight
++            return
++        ds = float(n @ (span[-1][0] - span[0][0]))    # measured sideways shift of the line
++        du = np.sum([x[2] for x in h[-(self.W + self.D + 1):-(self.D + 1)]], axis=0)
++        if np.linalg.norm(du) < 5:
++            return
++        r = ds - float(n @ (self.M @ du))
++        M = self.M + self.alpha * np.outer(n * r, du) / float(du @ du)
++        sv = np.linalg.svd(M, compute_uv=False)
++        if sv[-1] < 0.5 or sv[0] > 2.0:               # implausible: start over from the grid
++            print('jacobian adapt: correction out of range, reset', np.round(M, 2).tolist(), flush=True)
++            self.M = np.eye(2)
++            return
++        self.M, self.updates = M, self.updates + 1
++
++
+ def goal_with_speed(bus, q, speed):
+     """One sync-write per cycle: goal position + per-joint speed (STS regs 42..47) so each
+     servo arrives just as the next command comes -> continuous motion, no stop-and-go."""
+@@ -530,7 +677,7 @@
+     while time.time() - t0 < 25:
+         seq, frame = cam.read(newer_than=seq)
+         laser = lt.update(frame)
+-        mask = bridge_laser_gap(vision.line_mask(frame), laser)
++        mask = path_only(bridge_laser_gap(vision.line_mask(frame), laser), frame, laser)
+         line = line_at_laser(mask, laser)
+         dq = np.zeros(len(IDS))
+         if not lt.usable:
+@@ -607,7 +754,7 @@
+     ap = argparse.ArgumentParser()
+     ap.add_argument('--teach', action='store_true')
+     ap.add_argument('--save-rest', action='store_true')
+-    ap.add_argument('--lookahead', type=float, default=15.0, help='px ahead on the line (sets speed)')
++    ap.add_argument('--lookahead', type=float, default=7.0, help='px ahead on the line (sets speed)')
+     ap.add_argument('--gain', type=float, default=0.25)
+     ap.add_argument('--max-step', type=int, default=10)
+     ap.add_argument('--max-px', type=float, default=8.0, help='max laser motion in the image per cycle (px)')
+@@ -620,13 +767,25 @@
+                     help='calibration: vertical view offsets in image px (+ = laser goes up the image)')
+     ap.add_argument('--smooth', type=float, default=0.5, help='0..1 low-pass on commands/target (higher=smoother)')
+     ap.add_argument('--delta', type=int, default=40)
++    ap.add_argument('--ctrl', choices=['p', 'pi'], default='pi',
++                    help='p = original loop; pi = latency-compensated PI across the line (ImagePI)')
++    ap.add_argument('--kp', type=float, default=0.3, help='pi: gain ACROSS the line (along = --gain)')
++    ap.add_argument('--ki', type=float, default=0.03, help='pi: integral gain across the line')
++    ap.add_argument('--delay', type=int, default=3, help='pi/adapt: camera latency in control cycles (frames)')
++    ap.add_argument('--no-adapt', dest='adapt', action='store_false',
++                    help='turn OFF the online Jacobian correction (LineBroyden, on by default)')
++    ap.add_argument('--adapt-rate', type=float, default=0.3, help='adapt: Broyden step 0..1')
++    ap.add_argument('--slow', choices=['step', 'cont'], default='cont',
++                    help='corner slow-down: step = 0.4/1.0 (original), cont = in proportion to the turn')
+     ap.add_argument('--timeout', type=float, default=90.0)
+     ap.add_argument('--snap', default=None)
+     ap.add_argument('--log', default=None)
+     ap.add_argument('--record', default=None)
++    ap.add_argument('--end-color', default='yellow', choices=['yellow', 'red'], help='colour of the end mark')
+     ap.add_argument('--arc', default=None, choices=['weak', 'medium', 'strong'],
+                     help='synthetic welding arc light while travelling (arc_filter / arc_mode)')
+     args = ap.parse_args()
++    marks.END_COLOR = args.end_color
+ 
+     bus = T.ServoBus(ids=IDS).connect()
+     if args.save_rest or args.teach:
+@@ -703,6 +862,9 @@
+         bus.set_speed(speed=800, accel=50)
+         q_cmd = q.copy(); dq_f = np.zeros(len(IDS)); target_f = None; period = 1 / 30
+         load_idx = 0
++        pi = ImagePI(args.gain, args.kp, args.ki, args.delay) if args.ctrl == 'pi' else None
++        last_phase = None
++        adapt = LineBroyden(args.adapt_rate, delay=args.delay) if args.adapt else None
+ 
+         phase, prev_dir, settle, lost, offline, reversals = 'SEEK_START', None, 0, 0, 0, 0
+         blue_missing = end_frames = 0
+@@ -711,19 +873,23 @@
+         t0, t_done, seq, n, last_snap, last_load = time.time(), None, None, 0, 0.0, time.time()
+         while time.time() - t0 < args.timeout:
+             if arc is not None:                           # arc struck at START, out at the END
+-                arc.on = phase == 'TRAVEL'
++                was_on, arc.on = arc.on, phase == 'TRAVEL'
++                if arc.on and not was_on and laser is not None:
++                    arc.torch = np.asarray(laser, float)    # strike the arc at the observed dot
+                 arc_mode.set_active(arc.on)
+             seq, frame = cam.read(newer_than=seq)
+             region = sheet_region(frame)                  # only look ON the paper
+             if phase == 'ARRIVED':
+                 lt.bad = 0                     # after arrival the dot may sit on the red ink
+             laser = lt.update(frame)           # observed NOW (or last observed, within COAST_PX)
++            arc_mode.set_heading(prev_dir if phase == 'TRAVEL' else None)
+             mask = bridge_laser_gap(line_mask_now(frame), laser)
++            line = line_at_laser(mask, laser)
+             if region is None:
+                 blue = red = None
+-            else:                                         # marks ON the line only, observed NOW
+-                blue, red = find_marks(frame, laser, exclude_r=14, region=region, exclude_blue=0, line_mask=mask)
+-            line = line_at_laser(mask, laser)
++            else:                     # marks ON the line under the laser only, observed NOW
++                blue, red = find_marks(frame, laser, exclude_r=14, region=region, exclude_blue=0,
++                                       line_mask=own_line(mask, line))
+             on_line = line is not None and line['dist'] < 120 and line['dir'] is not None
+             target, note, slow = None, '', 1.0
+ 
+@@ -778,7 +944,7 @@
+                     red_near_t = time.time()                 # red really seen close by, this frame
+                 if red is not None and np.linalg.norm(red - laser) < 20:
+                     phase, t_done = 'ARRIVED', time.time()
+-                    print('reached END (red)', flush=True)
++                    print('reached END (end mark)', flush=True)
+                     target = red
+                 elif on_line:
+                     away = blue * S if (prev_dir is None and blue is not None) else None
+@@ -797,7 +963,11 @@
+                             far = _branches_at(mask, int(round(ch[0])), int(round(ch[1])), 24)[0]
+                             turn = min([float(d @ prev_dir)] +
+                                        [float(x[1] @ prev_dir) for x in far if float(x[1] @ prev_dir) > -0.6])
+-                            if turn < 0.7:
++                            if args.slow == 'cont':
++                                slow = float(np.clip(0.4 + 0.6 * (turn - 0.3) / 0.65, 0.4, 1.0))
++                                if slow < 1.0:
++                                    note = 'corner x%.2f, line dist %.0fpx' % (slow, line['dist'])
++                            elif turn < 0.7:
+                                 slow, note = 0.4, 'corner, line dist %.0fpx' % line['dist']
+                         # heading = recent travel direction (~0.3 s), so "where we came from"
+                         # does not flip at a corner
+@@ -809,7 +979,7 @@
+                         # line ends under the laser and the small red dot was seen right here
+                         # a moment ago (now hidden by the laser glare): this is the end
+                         phase, t_done = 'ARRIVED', time.time()
+-                        print('reached END (line end at the red mark)', flush=True)
++                        print('reached END (line end at the end mark)', flush=True)
+                     elif end_frames >= 5:
+                         raise RuntimeError('line ended (5 frames) but the red end mark is not here')
+                     else:
+@@ -840,21 +1010,41 @@
+                 lost = 0
+                 tgt = np.asarray(target, float)
+                 target_f = tgt if target_f is None else args.smooth * target_f + (1 - args.smooth) * tgt
+-                err = (target_f - laser) * slow
++                err = (target_f - laser) * (1.0 if pi is not None else slow)   # pi: slow only along
+             now = time.time()
+             period = 0.8 * period + 0.2 * min(max(now - getattr(main, '_t_last', now - period), 0.01), 0.2)
+             main._t_last = now
+-            J = J_fn(q_cmd)
++            J_grid = J_fn(q_cmd)
++            J = adapt.J(J_grid) if adapt is not None else J_grid
+             dq = np.zeros(len(IDS))
+-            if target is not None and np.linalg.norm(err) > 1.5:
+-                dq = servo_step(J, err, args.gain, args.max_px, args.max_step)
+-            if target is None:
+-                target_f = None
+-                dq_f = np.zeros(len(IDS))                               # nothing seen: stop, no residual drift
+-            dq_f = args.smooth * dq_f + (1 - args.smooth) * dq          # low-pass the command
++            if pi is not None:
++                if target is None or phase != last_phase:
++                    pi.reset()
++                last_phase = phase
++                heading = prev_dir if (phase == 'TRAVEL' and on_line and 'final' not in note) else None
++                if target is not None and np.linalg.norm(pi.predicted(err)) > 1.5:
++                    dq = pi.step(J, err, heading, slow, args.max_px, args.max_step, corner=slow < 0.7)
++                if target is None:
++                    target_f = None
++                dq_f = dq                                               # no command low-pass
++            else:
++                if target is not None and np.linalg.norm(err) > 1.5:
++                    dq = servo_step(J, err, args.gain, args.max_px, args.max_step)
++                if target is None:
++                    target_f = None
++                    dq_f = np.zeros(len(IDS))                           # nothing seen: stop, no residual drift
++                dq_f = args.smooth * dq_f + (1 - args.smooth) * dq      # low-pass the command
+             q_new = np.clip(q_cmd + dq_f, qmin, qmax)
+             speed = np.clip(np.abs(q_new - q_cmd) / period * 1.3, 20, 1500)   # arrive by next cycle
+             lt.moved(J, q_new - q_cmd)
++            if pi is not None:
++                pi.sent(J, q_new - q_cmd)                               # after clipping to limits
++            if adapt is not None:
++                straight_on_line = (phase == 'TRAVEL' and on_line and prev_dir is not None
++                                    and slow >= 0.999 and line['dist'] < 30)
++                adapt.record(line['closest'] - laser if straight_on_line else None,
++                             None if prev_dir is None else np.array([-prev_dir[1], prev_dir[0]]),
++                             straight_on_line, J_grid @ (q_new - q_cmd))
+             q_cmd = q_new; q = q_cmd
+             goal_with_speed(bus, q_cmd, speed)
+ 
+@@ -871,6 +1061,8 @@
+                               '' if line is None else round(line['dist'], 1), *np.round(err, 1),
+                               *q.astype(int).tolist()])
+             if n % 15 == 0:
++                if adapt is not None and n % 150 == 0:
++                    print(f'jacobian adapt: {adapt.updates} updates, M={np.round(adapt.M, 2).tolist()}', flush=True)
+                 print(f'{phase:10s} {note:28s} err=({err[0]:+4.0f},{err[1]:+4.0f}) '
+                       f'blue={"Y" if blue is not None else "-"} red={"Y" if red is not None else "-"} '
+                       f'q={q.astype(int).tolist()}', flush=True)
+@@ -881,7 +1073,7 @@
+             if blue is not None:
+                 cv2.circle(vis, T.P(blue), 14, (255, 0, 0), 2)
+             if red is not None:
+-                cv2.circle(vis, T.P(red), 14, (255, 0, 255), 2)
++                cv2.circle(vis, T.P(red), 14, (0, 255, 255) if marks.END_COLOR == 'yellow' else (255, 0, 255), 2)
+             if target is not None:
+                 cv2.circle(vis, T.P(target), 7, (0, 255, 0), 2)
+             cv2.circle(vis, T.P(laser), 16, (0, 255, 255), 1)   # hollow: never hides the dot
+--- a/laser_tracker/laser_pixel.json
++++ b/laser_tracker/laser_pixel.json
+@@ -1 +1 @@
+-{"q": [525, 466], "time": "2026-11-26 18:44:21"}
+\ No newline at end of file
++{"q": [571, 347], "time": "2026-11-30 23:00:43"}
+\ No newline at end of file
+--- a/laser_tracker/marks.py
++++ b/laser_tracker/marks.py
+@@ -1,4 +1,7 @@
+-"""Detect the start (blue) and end (red) marker dots drawn on the sheet.
++"""Detect the start (blue) and end marker dots drawn on the sheet.
++
++The end mark is YELLOW by default (END_COLOR; 'red' for the old sheets). Callers still name the
++end mark `red` for historical reasons.
+ 
+ The red mark is ink (saturated colour, not over-exposed); the laser dot is a tiny
+ over-exposed spot, so pixels near the laser and very bright pixels are excluded.
+@@ -10,6 +13,7 @@
+ RED_MIN_AREA = 30  # px at FULL res: a small red ink dot is ~50 px; reddish pen line bits are < 25 px
+ 
+ 
++END_COLOR = 'yellow'   # colour of the end mark: 'yellow' (current sheets) or 'red'
+ NEAR_LINE = 12     # px at half scale: a start/end mark sits ON the line (at its end)
+ 
+ 
+@@ -58,10 +62,13 @@
+ 
+ 
+ def _red_full(frame, laser_px, exclude_r, region, dist=None):
+-    """Red end mark at full resolution (it can be only a few pixels across)."""
++    """End mark (END_COLOR) at full resolution (it can be only a few pixels across)."""
+     hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
+     h, s, v = cv2.split(hsv)
+-    red = (((h <= 8) | (h >= 170)) & (s > 120) & (v > 60) & (v < 250)).astype(np.uint8)
++    if END_COLOR == 'yellow':        # yellow ink (H23 S196 V202); wood desk is H20 S105 V99 -> excluded; laser halo hue < 12
++        red = ((h >= 18) & (h <= 38) & (s > 150) & (v > 140) & (v < 252)).astype(np.uint8)
++    else:
++        red = (((h <= 8) | (h >= 170)) & (s > 120) & (v > 60) & (v < 250)).astype(np.uint8)
+     if region is not None:
+         red[region == 0] = 0
+     if laser_px is not None:
+--- a/laser_tracker/vision.py
++++ b/laser_tracker/vision.py
+@@ -12,6 +12,13 @@
+ 
+     def __init__(self, index=C.CAMERA_INDEX, w=C.FRAME_W, h=C.FRAME_H, fps=C.FPS):
+         self.cap = cv2.VideoCapture(index, cv2.CAP_V4L2)
++        if not self.cap.isOpened():          # re-enumerated (video0 -> video1): find it by id
++            import glob, os
++            for link in sorted(glob.glob('/dev/v4l/by-id/*Arducam*-video-index0')):
++                index = int(os.path.realpath(link).replace('/dev/video', ''))
++                self.cap = cv2.VideoCapture(index, cv2.CAP_V4L2)
++                if self.cap.isOpened():
++                    break
+         if not self.cap.isOpened():
+             raise RuntimeError("cannot open camera %s" % index)
+         self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, w)

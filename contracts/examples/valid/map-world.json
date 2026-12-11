@@ -1,0 +1,131 @@
+{
+  "schema": "map",
+  "why": "둘러보기로 쌓은 주변 지도(world 토픽)",
+  "payload": {
+    "v": 1,
+    "ts": 1796040030000,
+    "map_id": "scan-spider-1-0001",
+    "phase": "ready",
+    "views": 18,
+    "views_total": 18,
+    "voxel_mm": 4,
+    "count": 1,
+    "points": "AAAAAAAA",
+    "base_mm": [
+      1500,
+      2000,
+      300
+    ],
+    "objects": [
+      {
+        "id": "obj-1",
+        "kind": "object",
+        "footprint_mm": [
+          [
+            1600,
+            2000,
+            300
+          ],
+          [
+            1640,
+            2000,
+            300
+          ],
+          [
+            1640,
+            2040,
+            300
+          ],
+          [
+            1600,
+            2040,
+            300
+          ]
+        ],
+        "height_mm": 71,
+        "shape": {
+          "origin_mm": [
+            1600,
+            2000,
+            300
+          ],
+          "u_mm": [
+            8,
+            0,
+            0
+          ],
+          "v_mm": [
+            0,
+            8,
+            0
+          ],
+          "cols": 5,
+          "rows": 3,
+          "step_mm": 4,
+          "heights": "AAoLCgAJCwsLCQAKCwoA"
+        }
+      },
+      {
+        "id": "obj-2",
+        "kind": "target",
+        "footprint_mm": [
+          [
+            1680,
+            1990,
+            300
+          ],
+          [
+            1880,
+            1990,
+            300
+          ],
+          [
+            1880,
+            2030,
+            300
+          ],
+          [
+            1680,
+            2030,
+            300
+          ]
+        ],
+        "height_mm": 44,
+        "label": "연결핀",
+        "confidence": 0.47,
+        "seen_views": 7
+      }
+    ],
+    "camera": {
+      "position_mm": [
+        1660,
+        1980,
+        400
+      ],
+      "orientation_xyzw": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "fov_deg": 60
+    },
+    "view_poses": [
+      {
+        "position_mm": [
+          1660,
+          1980,
+          435
+        ],
+        "orientation_xyzw": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    ],
+    "scale_source": "arm",
+    "depth_source": "roma-v2+moge2"
+  }
+}

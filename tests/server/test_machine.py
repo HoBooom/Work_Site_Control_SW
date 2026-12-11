@@ -44,19 +44,77 @@ def test_flow_ok(proposed):
     r = m.command(u, "confirm", {**OP, "task_id": u.task_id, "result": "ok"})
     assert_contract(r.out)
     assert (u.state, u.task_id) == ("idle", None)
-    assert ("record", "confirmed", {"task_id": "t-spider-1-0001", "result": "ok"}) in r.effects
+    assert ("record", "confirmed", {"task_id": "t-spider-1-0001", "result": "ok", "operator": "op-test"}) in r.effects
     assert not effects(r, "propose")
 
 
-def test_rework_reproposes(proposed):
-    u = proposed
+def confirm(u, result):
     run(u)
-    r = m.command(u, "confirm", {**OP, "task_id": u.task_id, "result": "rework"})
-    assert u.state == "idle"
-    assert ("propose", "rework") in r.effects, "재작업이면 비전을 다시 불러 같은 자리를 제안한다"
-    r2 = m.propose(u, SEAM, 0.8)
-    assert u.state == "proposed" and u.task_id == "t-spider-1-0002"
-    assert_contract(r2.out)
+    r = m.command(u, "confirm", {**OP, "task_id": u.task_id, "result": result})
+    assert_contract(r.out)
+    return r
+
+
+def alarms(out, code):
+    return [x["payload"] for x in out if x["suffix"] == "alarm" and x["payload"]["code"] == code]
+
+
+def test_fail_goes_on_and_waits_for_check(proposed):
+    u = proposed
+    r = confirm(u, "fail")
+    assert (u.state, u.task_id) == ("idle", None), "불합격이어도 다음 작업으로 간다"
+    assert not effects(r, "propose"), "같은 자리를 다시 제안하지 않는다"
+    a = alarms(r.out, "WELD_FAILED")
+    assert a and a[0]["alarm_id"] == "spider-1-check" and a[0]["active"] and "1건" in a[0]["message"]
+    assert (u.fail_streak, u.checks_pending) == (1, 1)
+    m.propose(u, SEAM, 0.8)
+    assert u.task_id == "t-spider-1-0002"
+    r = confirm(u, "ok")
+    assert u.fail_streak == 0 and u.checks_pending == 1, "합격하면 연속 수는 0, 확인 대기는 그대로"
+    assert not alarms(r.out, "WELD_FAILED")
+    r = m.check_done(u)
+    assert_contract(r.out)
+    assert u.checks_pending == 0 and alarms(r.out, "WELD_FAILED")[0]["active"] is False, "확인을 다 적으면 알람을 푼다"
+    assert not m.check_done(u).accepted
+
+
+def test_fail_streak_stops_robot():
+    u = new_unit()
+    for i in range(3):
+        assert u.state == "idle"
+        m.propose(u, SEAM, 0.8)
+        r = confirm(u, "fail")
+    assert (u.state, u.task_id, u.pause_code) == ("paused", None, "FAIL_STREAK"), "불합격 3건이 이어지면 멈춘다"
+    assert states(r.out) == ["paused"]
+    stop = alarms(r.out, "FAIL_STREAK")
+    assert stop and stop[0]["active"] and stop[0]["alarm_id"] == "spider-1-fail-streak"
+    assert "3건" in alarms(r.out, "WELD_FAILED")[0]["message"]
+    assert not m.propose(u, SEAM, 0.8).accepted, "멈춘 동안에는 제안하지 않는다"
+    r = m.command(u, "resume", {**OP})
+    assert_contract(r.out)
+    assert u.state == "idle" and u.fail_streak == 0 and u.pause_code is None
+    assert alarms(r.out, "FAIL_STREAK")[0]["active"] is False
+    assert u.checks_pending == 3, "재개해도 현장 확인 대기는 남는다"
+
+
+def test_fail_streak_cleared_through_estop():
+    u = new_unit()
+    for _ in range(3):
+        m.propose(u, SEAM, 0.8)
+        confirm(u, "fail")
+    m.command(u, "estop", {**OP})
+    r = m.command(u, "resume", {**OP})
+    assert u.state == "idle" and u.fail_streak == 0
+    assert alarms(r.out, "FAIL_STREAK")[0]["active"] is False and alarms(r.out, "ESTOP")[0]["active"] is False
+
+
+def test_fail_stop_off():
+    u = new_unit()
+    u.fail_stop = 0
+    for _ in range(5):
+        m.propose(u, SEAM, 0.8)
+        confirm(u, "fail")
+    assert u.state == "idle" and u.checks_pending == 5
 
 
 def test_edit_snap(proposed):

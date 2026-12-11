@@ -1,0 +1,13 @@
+{
+  "schema": "arm-scan",
+  "why": "서지 않고 지나며 찍는 둘러보기(ADR 0032)",
+  "payload": {
+    "v": 1,
+    "ts": 1796910001000,
+    "scan_id": "scan-spider-1-20261210-213000-1",
+    "preset": "refind",
+    "reason": "target_lost",
+    "motion": "sweep",
+    "sweep_deg_s": 15
+  }
+}

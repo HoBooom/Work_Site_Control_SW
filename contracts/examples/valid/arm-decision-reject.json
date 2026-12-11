@@ -1,0 +1,11 @@
+{
+  "schema": "arm-decision",
+  "why": "거부(경로 없이)",
+  "payload": {
+    "v": 1,
+    "ts": 1796040000000,
+    "plan_id": "p-0001",
+    "task_id": "t-spider-1-0001",
+    "approve": false
+  }
+}

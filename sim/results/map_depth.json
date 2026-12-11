@@ -1,0 +1,4091 @@
+{
+ "note": "sim/exp_map_depth.py, ADR 0017",
+ "records": [
+  [
+   "clean",
+   0.0,
+   0.0,
+   0.0
+  ],
+  [
+   "arm",
+   0.25,
+   1.0,
+   2.0
+  ]
+ ],
+ "evals": [
+  [
+   "정답 깊이",
+   "gt",
+   "true",
+   "none"
+  ],
+  [
+   "단안 흉내(배율 ±15%)",
+   "synth:0.15,0,0",
+   "true",
+   "none"
+  ],
+  [
+   "단안 흉내 + 레이저 배율",
+   "synth:0.15,0,0",
+   "true",
+   "laser"
+  ],
+  [
+   "단안 흉내(+휨 3%, 흐림) + 레이저 배율",
+   "synth:0.15,0.03,3",
+   "true",
+   "laser"
+  ],
+  [
+   "단안 흉내(+휨 3%, 흐림) + 정답 배율(상한)",
+   "synth:0.15,0.03,3",
+   "true",
+   "oracle"
+  ],
+  [
+   "미터 모델 흉내(배율 ±5%, 휨 3%)",
+   "synth:0.05,0.03,3",
+   "true",
+   "none"
+  ]
+ ],
+ "summary": [
+  {
+   "scene": "pipe",
+   "record": "clean",
+   "pose": "true",
+   "eval": "정답 깊이",
+   "scans": 4,
+   "found": 4,
+   "seam_median_mm": 0.32349837787258706,
+   "seam_worst_mm": 0.3595794159829686
+  },
+  {
+   "scene": "pipe",
+   "record": "clean",
+   "pose": "true",
+   "eval": "단안 흉내(배율 ±15%)",
+   "scans": 4,
+   "found": 4,
+   "seam_median_mm": 9.799630943623889,
+   "seam_worst_mm": 10.502101399646136
+  },
+  {
+   "scene": "pipe",
+   "record": "clean",
+   "pose": "true",
+   "eval": "단안 흉내 + 레이저 배율",
+   "scans": 4,
+   "found": 4,
+   "seam_median_mm": 0.7378332866495109,
+   "seam_worst_mm": 0.9278629129375446
+  },
+  {
+   "scene": "pipe",
+   "record": "clean",
+   "pose": "true",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 레이저 배율",
+   "scans": 4,
+   "found": 4,
+   "seam_median_mm": 1.2977076124753415,
+   "seam_worst_mm": 4.895012176518234
+  },
+  {
+   "scene": "pipe",
+   "record": "clean",
+   "pose": "true",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 정답 배율(상한)",
+   "scans": 4,
+   "found": 4,
+   "seam_median_mm": 3.00923576186927,
+   "seam_worst_mm": 3.073231866792155
+  },
+  {
+   "scene": "pipe",
+   "record": "clean",
+   "pose": "true",
+   "eval": "미터 모델 흉내(배율 ±5%, 휨 3%)",
+   "scans": 4,
+   "found": 4,
+   "seam_median_mm": 4.621103709035685,
+   "seam_worst_mm": 5.64034799131557
+  },
+  {
+   "scene": "pipe",
+   "record": "arm",
+   "pose": "true",
+   "eval": "정답 깊이",
+   "scans": 4,
+   "found": 4,
+   "seam_median_mm": 0.38036797434803854,
+   "seam_worst_mm": 0.46288965769941226
+  },
+  {
+   "scene": "pipe",
+   "record": "arm",
+   "pose": "bel",
+   "eval": "정답 깊이",
+   "scans": 4,
+   "found": 4,
+   "seam_median_mm": 1.6071135710860962,
+   "seam_worst_mm": 3.061924595129274
+  },
+  {
+   "scene": "pipe",
+   "record": "arm",
+   "pose": "true",
+   "eval": "단안 흉내(배율 ±15%)",
+   "scans": 4,
+   "found": 4,
+   "seam_median_mm": 10.30112509274506,
+   "seam_worst_mm": 11.089256722934298
+  },
+  {
+   "scene": "pipe",
+   "record": "arm",
+   "pose": "bel",
+   "eval": "단안 흉내(배율 ±15%)",
+   "scans": 4,
+   "found": 4,
+   "seam_median_mm": 10.148360902921194,
+   "seam_worst_mm": 11.463958924542984
+  },
+  {
+   "scene": "pipe",
+   "record": "arm",
+   "pose": "true",
+   "eval": "단안 흉내 + 레이저 배율",
+   "scans": 4,
+   "found": 4,
+   "seam_median_mm": 0.8352462786644712,
+   "seam_worst_mm": 0.9708331564262144
+  },
+  {
+   "scene": "pipe",
+   "record": "arm",
+   "pose": "bel",
+   "eval": "단안 흉내 + 레이저 배율",
+   "scans": 4,
+   "found": 4,
+   "seam_median_mm": 1.3532191760560401,
+   "seam_worst_mm": 3.1030394984104466
+  },
+  {
+   "scene": "pipe",
+   "record": "arm",
+   "pose": "true",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 레이저 배율",
+   "scans": 4,
+   "found": 4,
+   "seam_median_mm": 1.4035334694263513,
+   "seam_worst_mm": 1.577554507704667
+  },
+  {
+   "scene": "pipe",
+   "record": "arm",
+   "pose": "bel",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 레이저 배율",
+   "scans": 4,
+   "found": 4,
+   "seam_median_mm": 1.7844527298593005,
+   "seam_worst_mm": 2.369906338841916
+  },
+  {
+   "scene": "pipe",
+   "record": "arm",
+   "pose": "true",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 정답 배율(상한)",
+   "scans": 4,
+   "found": 4,
+   "seam_median_mm": 2.989960393258719,
+   "seam_worst_mm": 3.324492583214958
+  },
+  {
+   "scene": "pipe",
+   "record": "arm",
+   "pose": "bel",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 정답 배율(상한)",
+   "scans": 4,
+   "found": 4,
+   "seam_median_mm": 2.123399576948768,
+   "seam_worst_mm": 3.4116191411338
+  },
+  {
+   "scene": "pipe",
+   "record": "arm",
+   "pose": "true",
+   "eval": "미터 모델 흉내(배율 ±5%, 휨 3%)",
+   "scans": 4,
+   "found": 4,
+   "seam_median_mm": 4.755457837698195,
+   "seam_worst_mm": 6.552201728548743
+  },
+  {
+   "scene": "pipe",
+   "record": "arm",
+   "pose": "bel",
+   "eval": "미터 모델 흉내(배율 ±5%, 휨 3%)",
+   "scans": 4,
+   "found": 4,
+   "seam_median_mm": 3.972072098338929,
+   "seam_worst_mm": 7.62014093770439
+  },
+  {
+   "scene": "pin",
+   "record": "clean",
+   "pose": "true",
+   "eval": "정답 깊이",
+   "scans": 4,
+   "found": 4,
+   "seam_median_mm": 0.8958394263091123,
+   "seam_worst_mm": 1.1308142723896588
+  },
+  {
+   "scene": "pin",
+   "record": "clean",
+   "pose": "true",
+   "eval": "단안 흉내(배율 ±15%)",
+   "scans": 4,
+   "found": 4,
+   "seam_median_mm": 11.531694915834041,
+   "seam_worst_mm": 13.048511590296778
+  },
+  {
+   "scene": "pin",
+   "record": "clean",
+   "pose": "true",
+   "eval": "단안 흉내 + 레이저 배율",
+   "scans": 4,
+   "found": 4,
+   "seam_median_mm": 2.008779480609603,
+   "seam_worst_mm": 2.363341315906884
+  },
+  {
+   "scene": "pin",
+   "record": "clean",
+   "pose": "true",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 레이저 배율",
+   "scans": 4,
+   "found": 4,
+   "seam_median_mm": 1.800978530039913,
+   "seam_worst_mm": 2.4834912532030526
+  },
+  {
+   "scene": "pin",
+   "record": "clean",
+   "pose": "true",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 정답 배율(상한)",
+   "scans": 4,
+   "found": 4,
+   "seam_median_mm": 2.2087757339579968,
+   "seam_worst_mm": 2.581133091487132
+  },
+  {
+   "scene": "pin",
+   "record": "clean",
+   "pose": "true",
+   "eval": "미터 모델 흉내(배율 ±5%, 휨 3%)",
+   "scans": 4,
+   "found": 4,
+   "seam_median_mm": 8.170441061273186,
+   "seam_worst_mm": 8.737799431158713
+  },
+  {
+   "scene": "pin",
+   "record": "arm",
+   "pose": "true",
+   "eval": "정답 깊이",
+   "scans": 4,
+   "found": 4,
+   "seam_median_mm": 0.9174613978162574,
+   "seam_worst_mm": 1.0990072405335742
+  },
+  {
+   "scene": "pin",
+   "record": "arm",
+   "pose": "bel",
+   "eval": "정답 깊이",
+   "scans": 4,
+   "found": 4,
+   "seam_median_mm": 2.1156359687531108,
+   "seam_worst_mm": 2.545366804997327
+  },
+  {
+   "scene": "pin",
+   "record": "arm",
+   "pose": "true",
+   "eval": "단안 흉내(배율 ±15%)",
+   "scans": 4,
+   "found": 4,
+   "seam_median_mm": 11.265817397099438,
+   "seam_worst_mm": 12.032160327186276
+  },
+  {
+   "scene": "pin",
+   "record": "arm",
+   "pose": "bel",
+   "eval": "단안 흉내(배율 ±15%)",
+   "scans": 4,
+   "found": 4,
+   "seam_median_mm": 11.612759099870878,
+   "seam_worst_mm": 11.976790831914485
+  },
+  {
+   "scene": "pin",
+   "record": "arm",
+   "pose": "true",
+   "eval": "단안 흉내 + 레이저 배율",
+   "scans": 4,
+   "found": 4,
+   "seam_median_mm": 1.7666049082710886,
+   "seam_worst_mm": 2.3116607199248564
+  },
+  {
+   "scene": "pin",
+   "record": "arm",
+   "pose": "bel",
+   "eval": "단안 흉내 + 레이저 배율",
+   "scans": 4,
+   "found": 4,
+   "seam_median_mm": 2.3748474374726096,
+   "seam_worst_mm": 2.6329357837249114
+  },
+  {
+   "scene": "pin",
+   "record": "arm",
+   "pose": "true",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 레이저 배율",
+   "scans": 4,
+   "found": 4,
+   "seam_median_mm": 0.9305740120203424,
+   "seam_worst_mm": 3.651436927059758
+  },
+  {
+   "scene": "pin",
+   "record": "arm",
+   "pose": "bel",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 레이저 배율",
+   "scans": 4,
+   "found": 4,
+   "seam_median_mm": 2.98087800670048,
+   "seam_worst_mm": 4.173677990549128
+  },
+  {
+   "scene": "pin",
+   "record": "arm",
+   "pose": "true",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 정답 배율(상한)",
+   "scans": 4,
+   "found": 4,
+   "seam_median_mm": 2.288758917801233,
+   "seam_worst_mm": 2.3016974206221583
+  },
+  {
+   "scene": "pin",
+   "record": "arm",
+   "pose": "bel",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 정답 배율(상한)",
+   "scans": 4,
+   "found": 4,
+   "seam_median_mm": 2.391087664433834,
+   "seam_worst_mm": 4.063135080068895
+  },
+  {
+   "scene": "pin",
+   "record": "arm",
+   "pose": "true",
+   "eval": "미터 모델 흉내(배율 ±5%, 휨 3%)",
+   "scans": 4,
+   "found": 4,
+   "seam_median_mm": 7.811380977137958,
+   "seam_worst_mm": 8.943413923123547
+  },
+  {
+   "scene": "pin",
+   "record": "arm",
+   "pose": "bel",
+   "eval": "미터 모델 흉내(배율 ±5%, 휨 3%)",
+   "scans": 4,
+   "found": 4,
+   "seam_median_mm": 7.249891845914345,
+   "seam_worst_mm": 9.34674096216298
+  }
+ ],
+ "rows": [
+  {
+   "scan": "pipe-s0-clean",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "gt",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 0.3110624685366984,
+   "seam_p95_mm": 1.4769401782216045,
+   "seam_confidence": 0.958,
+   "seams_found": 1,
+   "record": "clean",
+   "eval": "정답 깊이",
+   "seed": 0
+  },
+  {
+   "scan": "pipe-s0-clean",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 3.798748450899783,
+   "seam_p95_mm": 9.914435143890515,
+   "seam_confidence": 0.795,
+   "seams_found": 6,
+   "depth_metrics": {
+    "abs_mm": 14.6882905960083,
+    "abs_rel": 0.08382459729909897,
+    "delta_1_05": 0.0,
+    "delta_1_25": 1.0
+   },
+   "record": "clean",
+   "eval": "단안 흉내(배율 ±15%)",
+   "seed": 0
+  },
+  {
+   "scan": "pipe-s0-clean",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "true",
+   "scale": "laser",
+   "seam_median_mm": 0.9278629129375446,
+   "seam_p95_mm": 0.9720471744842569,
+   "seam_confidence": 0.904,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.3991892337799072,
+    "abs_rel": 0.0070090326480567455,
+    "delta_1_05": 1.0,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.13488064827312204,
+   "record": "clean",
+   "eval": "단안 흉내 + 레이저 배율",
+   "seed": 0
+  },
+  {
+   "scan": "pipe-s0-clean",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "true",
+   "scale": "laser",
+   "seam_median_mm": 4.895012176518234,
+   "seam_p95_mm": 8.899141211660591,
+   "seam_confidence": 0.932,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 2.050343871116638,
+    "abs_rel": 0.016123842913657427,
+    "delta_1_05": 0.9785904947916667,
+    "delta_1_25": 0.9999853515625
+   },
+   "scale_spread": 0.18465193682022418,
+   "record": "clean",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 레이저 배율",
+   "seed": 0
+  },
+  {
+   "scan": "pipe-s0-clean",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "true",
+   "scale": "oracle",
+   "seam_median_mm": 2.9862855065171923,
+   "seam_p95_mm": 6.00693046899372,
+   "seam_confidence": 0.886,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.3563856482505798,
+    "abs_rel": 0.012272993102669716,
+    "delta_1_05": 0.9813639322916666,
+    "delta_1_25": 0.9999869791666667
+   },
+   "scale_spread": 0.18361717726003107,
+   "record": "clean",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 정답 배율(상한)",
+   "seed": 0
+  },
+  {
+   "scan": "pipe-s0-clean",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "synth:0.05,0.03,3",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 5.64034799131557,
+   "seam_p95_mm": 9.494240817552914,
+   "seam_confidence": 0.77,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 9.497396469116211,
+    "abs_rel": 0.05287346802651882,
+    "delta_1_05": 0.45882097954326584,
+    "delta_1_25": 0.9995589192708333
+   },
+   "record": "clean",
+   "eval": "미터 모델 흉내(배율 ±5%, 휨 3%)",
+   "seed": 0
+  },
+  {
+   "scan": "pipe-s0-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "gt",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 0.3280974118179023,
+   "seam_p95_mm": 1.0944380416590025,
+   "seam_confidence": 0.941,
+   "seams_found": 1,
+   "record": "arm",
+   "eval": "정답 깊이",
+   "seed": 0
+  },
+  {
+   "scan": "pipe-s0-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "gt",
+   "pose": "bel",
+   "scale": "none",
+   "seam_median_mm": 3.061924595129274,
+   "seam_p95_mm": 4.538626650364755,
+   "seam_confidence": 0.603,
+   "seams_found": 1,
+   "record": "arm",
+   "eval": "정답 깊이",
+   "seed": 0
+  },
+  {
+   "scan": "pipe-s0-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 7.770544173433915,
+   "seam_p95_mm": 12.548727738727633,
+   "seam_confidence": 0.858,
+   "seams_found": 6,
+   "depth_metrics": {
+    "abs_mm": 14.683898448944092,
+    "abs_rel": 0.08382459729909897,
+    "delta_1_05": 0.0,
+    "delta_1_25": 1.0
+   },
+   "record": "arm",
+   "eval": "단안 흉내(배율 ±15%)",
+   "seed": 0
+  },
+  {
+   "scan": "pipe-s0-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "bel",
+   "scale": "none",
+   "seam_median_mm": 9.219651469444694,
+   "seam_p95_mm": 17.22771963079213,
+   "seam_confidence": 0.81,
+   "seams_found": 4,
+   "depth_metrics": {
+    "abs_mm": 14.683898448944092,
+    "abs_rel": 0.08382459729909897,
+    "delta_1_05": 0.0,
+    "delta_1_25": 1.0
+   },
+   "record": "arm",
+   "eval": "단안 흉내(배율 ±15%)",
+   "seed": 0
+  },
+  {
+   "scan": "pipe-s0-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "true",
+   "scale": "laser",
+   "seam_median_mm": 0.9708331564262144,
+   "seam_p95_mm": 0.9912147515032814,
+   "seam_confidence": 0.897,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.2999810576438904,
+    "abs_rel": 0.007263725623488426,
+    "delta_1_05": 1.0,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.13511071930836183,
+   "record": "arm",
+   "eval": "단안 흉내 + 레이저 배율",
+   "seed": 0
+  },
+  {
+   "scan": "pipe-s0-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "bel",
+   "scale": "laser",
+   "seam_median_mm": 1.4375757001675507,
+   "seam_p95_mm": 2.6362540269383,
+   "seam_confidence": 0.693,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.2999810576438904,
+    "abs_rel": 0.007263725623488426,
+    "delta_1_05": 1.0,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.13511071930836183,
+   "record": "arm",
+   "eval": "단안 흉내 + 레이저 배율",
+   "seed": 0
+  },
+  {
+   "scan": "pipe-s0-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "true",
+   "scale": "laser",
+   "seam_median_mm": 1.4423952603902919,
+   "seam_p95_mm": 2.814287074001495,
+   "seam_confidence": 0.882,
+   "seams_found": 2,
+   "depth_metrics": {
+    "abs_mm": 2.0888763666152954,
+    "abs_rel": 0.01419983059167862,
+    "delta_1_05": 0.9825813802083334,
+    "delta_1_25": 0.9999869791666667
+   },
+   "scale_spread": 0.1829145094381824,
+   "record": "arm",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 레이저 배율",
+   "seed": 0
+  },
+  {
+   "scan": "pipe-s0-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "bel",
+   "scale": "laser",
+   "seam_median_mm": 2.280126829626918,
+   "seam_p95_mm": 8.87671608348683,
+   "seam_confidence": 0.697,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 2.0888763666152954,
+    "abs_rel": 0.01419983059167862,
+    "delta_1_05": 0.9825813802083334,
+    "delta_1_25": 0.9999869791666667
+   },
+   "scale_spread": 0.1829145094381824,
+   "record": "arm",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 레이저 배율",
+   "seed": 0
+  },
+  {
+   "scan": "pipe-s0-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "true",
+   "scale": "oracle",
+   "seam_median_mm": 2.714283028311502,
+   "seam_p95_mm": 6.635423764840661,
+   "seam_confidence": 0.906,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.3322401642799377,
+    "abs_rel": 0.012302116490900517,
+    "delta_1_05": 0.9825065104166667,
+    "delta_1_25": 0.9999837239583333
+   },
+   "scale_spread": 0.1836371980889341,
+   "record": "arm",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 정답 배율(상한)",
+   "seed": 0
+  },
+  {
+   "scan": "pipe-s0-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "bel",
+   "scale": "oracle",
+   "seam_median_mm": 3.4116191411338,
+   "seam_p95_mm": 10.08409717010926,
+   "seam_confidence": 0.702,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.3322401642799377,
+    "abs_rel": 0.012302116490900517,
+    "delta_1_05": 0.9825065104166667,
+    "delta_1_25": 0.9999837239583333
+   },
+   "scale_spread": 0.1836371980889341,
+   "record": "arm",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 정답 배율(상한)",
+   "seed": 0
+  },
+  {
+   "scan": "pipe-s0-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.05,0.03,3",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 6.552201728548743,
+   "seam_p95_mm": 11.149208444159692,
+   "seam_confidence": 0.796,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 9.597383499145508,
+    "abs_rel": 0.052875692024827003,
+    "delta_1_05": 0.4580127247123938,
+    "delta_1_25": 0.9995751953125
+   },
+   "record": "arm",
+   "eval": "미터 모델 흉내(배율 ±5%, 휨 3%)",
+   "seed": 0
+  },
+  {
+   "scan": "pipe-s0-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.05,0.03,3",
+   "pose": "bel",
+   "scale": "none",
+   "seam_median_mm": 7.62014093770439,
+   "seam_p95_mm": 13.261565002063271,
+   "seam_confidence": 0.75,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 9.597383499145508,
+    "abs_rel": 0.052875692024827003,
+    "delta_1_05": 0.4580127247123938,
+    "delta_1_25": 0.9995751953125
+   },
+   "record": "arm",
+   "eval": "미터 모델 흉내(배율 ±5%, 휨 3%)",
+   "seed": 0
+  },
+  {
+   "scan": "pipe-s1-clean",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "gt",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 0.3359342872084758,
+   "seam_p95_mm": 1.0278497870460517,
+   "seam_confidence": 0.908,
+   "seams_found": 1,
+   "record": "clean",
+   "eval": "정답 깊이",
+   "seed": 1
+  },
+  {
+   "scan": "pipe-s1-clean",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 10.502101399646136,
+   "seam_p95_mm": 21.011521343941585,
+   "seam_confidence": 0.807,
+   "seams_found": 3,
+   "depth_metrics": {
+    "abs_mm": 14.75607967376709,
+    "abs_rel": 0.08382459729909897,
+    "delta_1_05": 0.0,
+    "delta_1_25": 1.0
+   },
+   "record": "clean",
+   "eval": "단안 흉내(배율 ±15%)",
+   "seed": 1
+  },
+  {
+   "scan": "pipe-s1-clean",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "true",
+   "scale": "laser",
+   "seam_median_mm": 0.6956757619142615,
+   "seam_p95_mm": 0.90066727822069,
+   "seam_confidence": 0.906,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.4018192887306213,
+    "abs_rel": 0.00695074163377285,
+    "delta_1_05": 1.0,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.1352283403645393,
+   "record": "clean",
+   "eval": "단안 흉내 + 레이저 배율",
+   "seed": 1
+  },
+  {
+   "scan": "pipe-s1-clean",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "true",
+   "scale": "laser",
+   "seam_median_mm": 0.7619160292501366,
+   "seam_p95_mm": 2.2289251631420397,
+   "seam_confidence": 0.859,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.8696598410606384,
+    "abs_rel": 0.014777895528823137,
+    "delta_1_05": 0.9822932942708333,
+    "delta_1_25": 0.999990234375
+   },
+   "scale_spread": 0.1829754045387985,
+   "record": "clean",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 레이저 배율",
+   "seed": 1
+  },
+  {
+   "scan": "pipe-s1-clean",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "true",
+   "scale": "oracle",
+   "seam_median_mm": 1.4746497002660148,
+   "seam_p95_mm": 3.7353335873057274,
+   "seam_confidence": 0.903,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.3851784467697144,
+    "abs_rel": 0.012243366334587336,
+    "delta_1_05": 0.9820426432291667,
+    "delta_1_25": 0.9999869791666667
+   },
+   "scale_spread": 0.18366581283679878,
+   "record": "clean",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 정답 배율(상한)",
+   "seed": 1
+  },
+  {
+   "scan": "pipe-s1-clean",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "synth:0.05,0.03,3",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 5.103900978872078,
+   "seam_p95_mm": 10.920887804655555,
+   "seam_confidence": 0.755,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 9.565681457519531,
+    "abs_rel": 0.05281268246471882,
+    "delta_1_05": 0.4582419123526934,
+    "delta_1_25": 0.9995703125
+   },
+   "record": "clean",
+   "eval": "미터 모델 흉내(배율 ±5%, 휨 3%)",
+   "seed": 1
+  },
+  {
+   "scan": "pipe-s1-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "gt",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 0.4326385368781748,
+   "seam_p95_mm": 1.4885963089879863,
+   "seam_confidence": 0.904,
+   "seams_found": 1,
+   "record": "arm",
+   "eval": "정답 깊이",
+   "seed": 1
+  },
+  {
+   "scan": "pipe-s1-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "gt",
+   "pose": "bel",
+   "scale": "none",
+   "seam_median_mm": 1.03340470874335,
+   "seam_p95_mm": 2.3169880561544693,
+   "seam_confidence": 0.628,
+   "seams_found": 1,
+   "record": "arm",
+   "eval": "정답 깊이",
+   "seed": 1
+  },
+  {
+   "scan": "pipe-s1-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 10.997199425162124,
+   "seam_p95_mm": 20.981421271510452,
+   "seam_confidence": 0.835,
+   "seams_found": 3,
+   "depth_metrics": {
+    "abs_mm": 14.700446128845215,
+    "abs_rel": 0.08382459729909897,
+    "delta_1_05": 0.0,
+    "delta_1_25": 1.0
+   },
+   "record": "arm",
+   "eval": "단안 흉내(배율 ±15%)",
+   "seed": 1
+  },
+  {
+   "scan": "pipe-s1-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "bel",
+   "scale": "none",
+   "seam_median_mm": 11.463958924542984,
+   "seam_p95_mm": 20.984978694244663,
+   "seam_confidence": 0.809,
+   "seams_found": 2,
+   "depth_metrics": {
+    "abs_mm": 14.700446128845215,
+    "abs_rel": 0.08382459729909897,
+    "delta_1_05": 0.0,
+    "delta_1_25": 1.0
+   },
+   "record": "arm",
+   "eval": "단안 흉내(배율 ±15%)",
+   "seed": 1
+  },
+  {
+   "scan": "pipe-s1-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "true",
+   "scale": "laser",
+   "seam_median_mm": 0.9435483676101785,
+   "seam_p95_mm": 2.2149576735573944,
+   "seam_confidence": 0.91,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.2786425948143005,
+    "abs_rel": 0.007239142199978232,
+    "delta_1_05": 1.0,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.13513431071664195,
+   "record": "arm",
+   "eval": "단안 흉내 + 레이저 배율",
+   "seed": 1
+  },
+  {
+   "scan": "pipe-s1-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "bel",
+   "scale": "laser",
+   "seam_median_mm": 1.2019510108728622,
+   "seam_p95_mm": 2.9628905413749815,
+   "seam_confidence": 0.69,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.2786425948143005,
+    "abs_rel": 0.007239142199978232,
+    "delta_1_05": 1.0,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.13513431071664195,
+   "record": "arm",
+   "eval": "단안 흉내 + 레이저 배율",
+   "seed": 1
+  },
+  {
+   "scan": "pipe-s1-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "true",
+   "scale": "laser",
+   "seam_median_mm": 1.182923679973122,
+   "seam_p95_mm": 5.516755073130457,
+   "seam_confidence": 0.835,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 2.006242036819458,
+    "abs_rel": 0.015254251658916473,
+    "delta_1_05": 0.9815836588541667,
+    "delta_1_25": 0.9999869791666667
+   },
+   "scale_spread": 0.1832614305219251,
+   "record": "arm",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 레이저 배율",
+   "seed": 1
+  },
+  {
+   "scan": "pipe-s1-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "bel",
+   "scale": "laser",
+   "seam_median_mm": 1.288778630091683,
+   "seam_p95_mm": 3.264982203320032,
+   "seam_confidence": 0.659,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 2.006242036819458,
+    "abs_rel": 0.015254251658916473,
+    "delta_1_05": 0.9815836588541667,
+    "delta_1_25": 0.9999869791666667
+   },
+   "scale_spread": 0.1832614305219251,
+   "record": "arm",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 레이저 배율",
+   "seed": 1
+  },
+  {
+   "scan": "pipe-s1-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "true",
+   "scale": "oracle",
+   "seam_median_mm": 1.379057251963074,
+   "seam_p95_mm": 2.339418628855045,
+   "seam_confidence": 0.886,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.3882014751434326,
+    "abs_rel": 0.012309179175645113,
+    "delta_1_05": 0.981103515625,
+    "delta_1_25": 0.9999853515625
+   },
+   "scale_spread": 0.18366176866093376,
+   "record": "arm",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 정답 배율(상한)",
+   "seed": 1
+  },
+  {
+   "scan": "pipe-s1-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "bel",
+   "scale": "oracle",
+   "seam_median_mm": 1.760353395741404,
+   "seam_p95_mm": 3.174141048727468,
+   "seam_confidence": 0.738,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.3882014751434326,
+    "abs_rel": 0.012309179175645113,
+    "delta_1_05": 0.981103515625,
+    "delta_1_25": 0.9999853515625
+   },
+   "scale_spread": 0.18366176866093376,
+   "record": "arm",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 정답 배율(상한)",
+   "seed": 1
+  },
+  {
+   "scan": "pipe-s1-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.05,0.03,3",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 5.327054667152643,
+   "seam_p95_mm": 14.422180242860327,
+   "seam_confidence": 0.757,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 9.473852634429932,
+    "abs_rel": 0.0528170857578516,
+    "delta_1_05": 0.45839735025142914,
+    "delta_1_25": 0.9995458984375001
+   },
+   "record": "arm",
+   "eval": "미터 모델 흉내(배율 ±5%, 휨 3%)",
+   "seed": 1
+  },
+  {
+   "scan": "pipe-s1-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.05,0.03,3",
+   "pose": "bel",
+   "scale": "none",
+   "seam_median_mm": 4.547275239432913,
+   "seam_p95_mm": 10.956791130322578,
+   "seam_confidence": 0.731,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 9.473852634429932,
+    "abs_rel": 0.0528170857578516,
+    "delta_1_05": 0.45839735025142914,
+    "delta_1_25": 0.9995458984375001
+   },
+   "record": "arm",
+   "eval": "미터 모델 흉내(배율 ±5%, 휨 3%)",
+   "seed": 1
+  },
+  {
+   "scan": "pipe-s2-clean",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "gt",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 0.3595794159829686,
+   "seam_p95_mm": 1.4664222639439695,
+   "seam_confidence": 0.876,
+   "seams_found": 1,
+   "record": "clean",
+   "eval": "정답 깊이",
+   "seed": 2
+  },
+  {
+   "scan": "pipe-s2-clean",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 9.427402953408428,
+   "seam_p95_mm": 22.433825883195905,
+   "seam_confidence": 0.733,
+   "seams_found": 3,
+   "depth_metrics": {
+    "abs_mm": 14.757551193237305,
+    "abs_rel": 0.08382459729909897,
+    "delta_1_05": 0.0,
+    "delta_1_25": 1.0
+   },
+   "record": "clean",
+   "eval": "단안 흉내(배율 ±15%)",
+   "seed": 2
+  },
+  {
+   "scan": "pipe-s2-clean",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "true",
+   "scale": "laser",
+   "seam_median_mm": 0.7799908113847602,
+   "seam_p95_mm": 1.0032327710586386,
+   "seam_confidence": 0.917,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.4592223167419434,
+    "abs_rel": 0.007921446347609162,
+    "delta_1_05": 1.0,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.13520895783594566,
+   "record": "clean",
+   "eval": "단안 흉내 + 레이저 배율",
+   "seed": 2
+  },
+  {
+   "scan": "pipe-s2-clean",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "true",
+   "scale": "laser",
+   "seam_median_mm": 1.680652822527161,
+   "seam_p95_mm": 3.5080547630737713,
+   "seam_confidence": 0.891,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.9842945337295532,
+    "abs_rel": 0.014610877260565758,
+    "delta_1_05": 0.9816341145833334,
+    "delta_1_25": 0.9999869791666667
+   },
+   "scale_spread": 0.1832319567727794,
+   "record": "clean",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 레이저 배율",
+   "seed": 2
+  },
+  {
+   "scan": "pipe-s2-clean",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "true",
+   "scale": "oracle",
+   "seam_median_mm": 3.0321860172213486,
+   "seam_p95_mm": 6.171666207808984,
+   "seam_confidence": 0.877,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.3459287881851196,
+    "abs_rel": 0.011963201221078634,
+    "delta_1_05": 0.9820279947916666,
+    "delta_1_25": 0.9999853515625
+   },
+   "scale_spread": 0.18362272990654427,
+   "record": "clean",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 정답 배율(상한)",
+   "seed": 2
+  },
+  {
+   "scan": "pipe-s2-clean",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "synth:0.05,0.03,3",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 4.138306439199293,
+   "seam_p95_mm": 8.168916072451642,
+   "seam_confidence": 0.747,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 9.682730197906494,
+    "abs_rel": 0.05280350707471371,
+    "delta_1_05": 0.458574102829972,
+    "delta_1_25": 0.9995686848958334
+   },
+   "record": "clean",
+   "eval": "미터 모델 흉내(배율 ±5%, 휨 3%)",
+   "seed": 2
+  },
+  {
+   "scan": "pipe-s2-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "gt",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 0.24254274920783386,
+   "seam_p95_mm": 0.6783743419102319,
+   "seam_confidence": 0.859,
+   "seams_found": 1,
+   "record": "arm",
+   "eval": "정답 깊이",
+   "seed": 2
+  },
+  {
+   "scan": "pipe-s2-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "gt",
+   "pose": "bel",
+   "scale": "none",
+   "seam_median_mm": 1.5235412344729093,
+   "seam_p95_mm": 2.351310549796394,
+   "seam_confidence": 0.765,
+   "seams_found": 1,
+   "record": "arm",
+   "eval": "정답 깊이",
+   "seed": 2
+  },
+  {
+   "scan": "pipe-s2-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 9.605050760327996,
+   "seam_p95_mm": 21.773063865543637,
+   "seam_confidence": 0.806,
+   "seams_found": 3,
+   "depth_metrics": {
+    "abs_mm": 14.794107437133789,
+    "abs_rel": 0.08382459729909897,
+    "delta_1_05": 0.0,
+    "delta_1_25": 1.0
+   },
+   "record": "arm",
+   "eval": "단안 흉내(배율 ±15%)",
+   "seed": 2
+  },
+  {
+   "scan": "pipe-s2-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "bel",
+   "scale": "none",
+   "seam_median_mm": 4.004513474728094,
+   "seam_p95_mm": 23.211340915635716,
+   "seam_confidence": 0.776,
+   "seams_found": 3,
+   "depth_metrics": {
+    "abs_mm": 14.794107437133789,
+    "abs_rel": 0.08382459729909897,
+    "delta_1_05": 0.0,
+    "delta_1_25": 1.0
+   },
+   "record": "arm",
+   "eval": "단안 흉내(배율 ±15%)",
+   "seed": 2
+  },
+  {
+   "scan": "pipe-s2-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "true",
+   "scale": "laser",
+   "seam_median_mm": 0.7269441897187638,
+   "seam_p95_mm": 0.9180985833929276,
+   "seam_confidence": 0.925,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.278601586818695,
+    "abs_rel": 0.0069139034021645784,
+    "delta_1_05": 1.0,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.13501913852360437,
+   "record": "arm",
+   "eval": "단안 흉내 + 레이저 배율",
+   "seed": 2
+  },
+  {
+   "scan": "pipe-s2-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "bel",
+   "scale": "laser",
+   "seam_median_mm": 1.2688626519445294,
+   "seam_p95_mm": 2.7336162460298397,
+   "seam_confidence": 0.638,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.278601586818695,
+    "abs_rel": 0.0069139034021645784,
+    "delta_1_05": 1.0,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.13501913852360437,
+   "record": "arm",
+   "eval": "단안 흉내 + 레이저 배율",
+   "seed": 2
+  },
+  {
+   "scan": "pipe-s2-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "true",
+   "scale": "laser",
+   "seam_median_mm": 1.577554507704667,
+   "seam_p95_mm": 4.408334304583349,
+   "seam_confidence": 0.886,
+   "seams_found": 2,
+   "depth_metrics": {
+    "abs_mm": 2.1241549253463745,
+    "abs_rel": 0.014482724480330944,
+    "delta_1_05": 0.9819075520833334,
+    "delta_1_25": 0.9999869791666667
+   },
+   "scale_spread": 0.18885761029278442,
+   "record": "arm",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 레이저 배율",
+   "seed": 2
+  },
+  {
+   "scan": "pipe-s2-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "bel",
+   "scale": "laser",
+   "seam_median_mm": 1.145445799229047,
+   "seam_p95_mm": 4.937206590365207,
+   "seam_confidence": 0.696,
+   "seams_found": 2,
+   "depth_metrics": {
+    "abs_mm": 2.1241549253463745,
+    "abs_rel": 0.014482724480330944,
+    "delta_1_05": 0.9819075520833334,
+    "delta_1_25": 0.9999869791666667
+   },
+   "scale_spread": 0.18885761029278442,
+   "record": "arm",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 레이저 배율",
+   "seed": 2
+  },
+  {
+   "scan": "pipe-s2-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "true",
+   "scale": "oracle",
+   "seam_median_mm": 3.2656377582059353,
+   "seam_p95_mm": 6.5102654736854015,
+   "seam_confidence": 0.855,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.3373382687568665,
+    "abs_rel": 0.011974787805229425,
+    "delta_1_05": 0.9823014322916667,
+    "delta_1_25": 0.9999869791666667
+   },
+   "scale_spread": 0.1836495756701153,
+   "record": "arm",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 정답 배율(상한)",
+   "seed": 2
+  },
+  {
+   "scan": "pipe-s2-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "bel",
+   "scale": "oracle",
+   "seam_median_mm": 2.4585274033891675,
+   "seam_p95_mm": 5.2854472147389675,
+   "seam_confidence": 0.699,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.3373382687568665,
+    "abs_rel": 0.011974787805229425,
+    "delta_1_05": 0.9823014322916667,
+    "delta_1_25": 0.9999869791666667
+   },
+   "scale_spread": 0.1836495756701153,
+   "record": "arm",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 정답 배율(상한)",
+   "seed": 2
+  },
+  {
+   "scan": "pipe-s2-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.05,0.03,3",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 4.183861008243746,
+   "seam_p95_mm": 10.4908595428948,
+   "seam_confidence": 0.745,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 9.860726356506348,
+    "abs_rel": 0.0528167299926281,
+    "delta_1_05": 0.45665285431118907,
+    "delta_1_25": 0.9996468098958333
+   },
+   "record": "arm",
+   "eval": "미터 모델 흉내(배율 ±5%, 휨 3%)",
+   "seed": 2
+  },
+  {
+   "scan": "pipe-s2-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.05,0.03,3",
+   "pose": "bel",
+   "scale": "none",
+   "seam_median_mm": 3.396868957244945,
+   "seam_p95_mm": 10.081377321023579,
+   "seam_confidence": 0.721,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 9.860726356506348,
+    "abs_rel": 0.0528167299926281,
+    "delta_1_05": 0.45665285431118907,
+    "delta_1_25": 0.9996468098958333
+   },
+   "record": "arm",
+   "eval": "미터 모델 흉내(배율 ±5%, 휨 3%)",
+   "seed": 2
+  },
+  {
+   "scan": "pipe-s3-clean",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "gt",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 0.298945475438085,
+   "seam_p95_mm": 1.1882554020128049,
+   "seam_confidence": 0.869,
+   "seams_found": 1,
+   "record": "clean",
+   "eval": "정답 깊이",
+   "seed": 3
+  },
+  {
+   "scan": "pipe-s3-clean",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 10.17185893383935,
+   "seam_p95_mm": 23.123939199664854,
+   "seam_confidence": 0.761,
+   "seams_found": 3,
+   "depth_metrics": {
+    "abs_mm": 14.757551193237305,
+    "abs_rel": 0.08382459729909897,
+    "delta_1_05": 0.0,
+    "delta_1_25": 1.0
+   },
+   "record": "clean",
+   "eval": "단안 흉내(배율 ±15%)",
+   "seed": 3
+  },
+  {
+   "scan": "pipe-s3-clean",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "true",
+   "scale": "laser",
+   "seam_median_mm": 0.6136369342687488,
+   "seam_p95_mm": 1.0205848740215944,
+   "seam_confidence": 0.901,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.461416482925415,
+    "abs_rel": 0.007309966953471303,
+    "delta_1_05": 1.0,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.13526780655907228,
+   "record": "clean",
+   "eval": "단안 흉내 + 레이저 배율",
+   "seed": 3
+  },
+  {
+   "scan": "pipe-s3-clean",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "true",
+   "scale": "laser",
+   "seam_median_mm": 0.9147624024235218,
+   "seam_p95_mm": 2.527418866238978,
+   "seam_confidence": 0.932,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.9804798364639282,
+    "abs_rel": 0.014625031035393476,
+    "delta_1_05": 0.981201171875,
+    "delta_1_25": 0.999990234375
+   },
+   "scale_spread": 0.18352101916737865,
+   "record": "clean",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 레이저 배율",
+   "seed": 3
+  },
+  {
+   "scan": "pipe-s3-clean",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "true",
+   "scale": "oracle",
+   "seam_median_mm": 3.073231866792155,
+   "seam_p95_mm": 7.18740204270923,
+   "seam_confidence": 0.878,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.3432912826538086,
+    "abs_rel": 0.011779590975493193,
+    "delta_1_05": 0.9828401692708333,
+    "delta_1_25": 0.999990234375
+   },
+   "scale_spread": 0.1836404531444987,
+   "record": "clean",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 정답 배율(상한)",
+   "seed": 3
+  },
+  {
+   "scan": "pipe-s3-clean",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "synth:0.05,0.03,3",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 3.37489983063808,
+   "seam_p95_mm": 9.308604684811387,
+   "seam_confidence": 0.741,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 9.697437286376953,
+    "abs_rel": 0.05285311117768288,
+    "delta_1_05": 0.460262824175946,
+    "delta_1_25": 0.9995654296875001
+   },
+   "record": "clean",
+   "eval": "미터 모델 흉내(배율 ±5%, 휨 3%)",
+   "seed": 3
+  },
+  {
+   "scan": "pipe-s3-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "gt",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 0.46288965769941226,
+   "seam_p95_mm": 2.1347882486093503,
+   "seam_confidence": 0.862,
+   "seams_found": 1,
+   "record": "arm",
+   "eval": "정답 깊이",
+   "seed": 3
+  },
+  {
+   "scan": "pipe-s3-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "gt",
+   "pose": "bel",
+   "scale": "none",
+   "seam_median_mm": 1.690685907699283,
+   "seam_p95_mm": 2.590095687791452,
+   "seam_confidence": 0.793,
+   "seams_found": 1,
+   "record": "arm",
+   "eval": "정답 깊이",
+   "seed": 3
+  },
+  {
+   "scan": "pipe-s3-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 11.089256722934298,
+   "seam_p95_mm": 22.860500830166224,
+   "seam_confidence": 0.802,
+   "seams_found": 4,
+   "depth_metrics": {
+    "abs_mm": 14.748416900634766,
+    "abs_rel": 0.08382459729909897,
+    "delta_1_05": 0.0,
+    "delta_1_25": 1.0
+   },
+   "record": "arm",
+   "eval": "단안 흉내(배율 ±15%)",
+   "seed": 3
+  },
+  {
+   "scan": "pipe-s3-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "bel",
+   "scale": "none",
+   "seam_median_mm": 11.077070336397696,
+   "seam_p95_mm": 26.018416280006804,
+   "seam_confidence": 0.814,
+   "seams_found": 4,
+   "depth_metrics": {
+    "abs_mm": 14.748416900634766,
+    "abs_rel": 0.08382459729909897,
+    "delta_1_05": 0.0,
+    "delta_1_25": 1.0
+   },
+   "record": "arm",
+   "eval": "단안 흉내(배율 ±15%)",
+   "seed": 3
+  },
+  {
+   "scan": "pipe-s3-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "true",
+   "scale": "laser",
+   "seam_median_mm": 0.6122176617628861,
+   "seam_p95_mm": 2.4099704517818368,
+   "seam_confidence": 0.84,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.3533868193626404,
+    "abs_rel": 0.007182978093624115,
+    "delta_1_05": 1.0,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.1352993021979919,
+   "record": "arm",
+   "eval": "단안 흉내 + 레이저 배율",
+   "seed": 3
+  },
+  {
+   "scan": "pipe-s3-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "bel",
+   "scale": "laser",
+   "seam_median_mm": 3.1030394984104466,
+   "seam_p95_mm": 4.00044633834117,
+   "seam_confidence": 0.778,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.3533868193626404,
+    "abs_rel": 0.007182978093624115,
+    "delta_1_05": 1.0,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.1352993021979919,
+   "record": "arm",
+   "eval": "단안 흉내 + 레이저 배율",
+   "seed": 3
+  },
+  {
+   "scan": "pipe-s3-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "true",
+   "scale": "laser",
+   "seam_median_mm": 1.3646716784624107,
+   "seam_p95_mm": 3.3080255864875046,
+   "seam_confidence": 0.94,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 2.117093563079834,
+    "abs_rel": 0.014608640689402819,
+    "delta_1_05": 0.9817626953125,
+    "delta_1_25": 0.999990234375
+   },
+   "scale_spread": 0.18391085519728215,
+   "record": "arm",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 레이저 배율",
+   "seed": 3
+  },
+  {
+   "scan": "pipe-s3-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "bel",
+   "scale": "laser",
+   "seam_median_mm": 2.369906338841916,
+   "seam_p95_mm": 5.213318261795629,
+   "seam_confidence": 0.82,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 2.117093563079834,
+    "abs_rel": 0.014608640689402819,
+    "delta_1_05": 0.9817626953125,
+    "delta_1_25": 0.999990234375
+   },
+   "scale_spread": 0.18391085519728215,
+   "record": "arm",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 레이저 배율",
+   "seed": 3
+  },
+  {
+   "scan": "pipe-s3-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "true",
+   "scale": "oracle",
+   "seam_median_mm": 3.324492583214958,
+   "seam_p95_mm": 5.627981823159715,
+   "seam_confidence": 0.868,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.3416539430618286,
+    "abs_rel": 0.011804207228124142,
+    "delta_1_05": 0.9826871744791666,
+    "delta_1_25": 0.9999869791666667
+   },
+   "scale_spread": 0.1836290428081669,
+   "record": "arm",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 정답 배율(상한)",
+   "seed": 3
+  },
+  {
+   "scan": "pipe-s3-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "bel",
+   "scale": "oracle",
+   "seam_median_mm": 1.7882717505083685,
+   "seam_p95_mm": 5.53905482576489,
+   "seam_confidence": 0.773,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.3416539430618286,
+    "abs_rel": 0.011804207228124142,
+    "delta_1_05": 0.9826871744791666,
+    "delta_1_25": 0.9999869791666667
+   },
+   "scale_spread": 0.1836290428081669,
+   "record": "arm",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 정답 배율(상한)",
+   "seed": 3
+  },
+  {
+   "scan": "pipe-s3-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.05,0.03,3",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 3.740152677018635,
+   "seam_p95_mm": 9.026542835837134,
+   "seam_confidence": 0.747,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 9.750198364257812,
+    "abs_rel": 0.05285602994263172,
+    "delta_1_05": 0.46098639120533913,
+    "delta_1_25": 0.9996468098958333
+   },
+   "record": "arm",
+   "eval": "미터 모델 흉내(배율 ±5%, 휨 3%)",
+   "seed": 3
+  },
+  {
+   "scan": "pipe-s3-arm",
+   "scene": "pipe",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.05,0.03,3",
+   "pose": "bel",
+   "scale": "none",
+   "seam_median_mm": 2.988578989889114,
+   "seam_p95_mm": 6.777317547471769,
+   "seam_confidence": 0.713,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 9.750198364257812,
+    "abs_rel": 0.05285602994263172,
+    "delta_1_05": 0.46098639120533913,
+    "delta_1_25": 0.9996468098958333
+   },
+   "record": "arm",
+   "eval": "미터 모델 흉내(배율 ±5%, 휨 3%)",
+   "seed": 3
+  },
+  {
+   "scan": "pin-s0-clean",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "gt",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 0.9680773190282548,
+   "seam_p95_mm": 1.4241005847508352,
+   "seam_confidence": 0.76,
+   "seams_found": 1,
+   "record": "clean",
+   "eval": "정답 깊이",
+   "seed": 0
+  },
+  {
+   "scan": "pin-s0-clean",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 13.048511590296778,
+   "seam_p95_mm": 27.53393684986097,
+   "seam_confidence": 0.838,
+   "seams_found": 2,
+   "depth_metrics": {
+    "abs_mm": 15.243124008178711,
+    "abs_rel": 0.08382459729909897,
+    "delta_1_05": 0.0,
+    "delta_1_25": 1.0
+   },
+   "record": "clean",
+   "eval": "단안 흉내(배율 ±15%)",
+   "seed": 0
+  },
+  {
+   "scan": "pin-s0-clean",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "true",
+   "scale": "laser",
+   "seam_median_mm": 2.00938013002273,
+   "seam_p95_mm": 3.8155634699108862,
+   "seam_confidence": 0.756,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.5437081456184387,
+    "abs_rel": 0.008359870873391628,
+    "delta_1_05": 1.0,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.13505429604786826,
+   "record": "clean",
+   "eval": "단안 흉내 + 레이저 배율",
+   "seed": 0
+  },
+  {
+   "scan": "pin-s0-clean",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "true",
+   "scale": "laser",
+   "seam_median_mm": 1.060617309676108,
+   "seam_p95_mm": 2.400497115092318,
+   "seam_confidence": 0.786,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 2.1801646947860718,
+    "abs_rel": 0.013756942935287952,
+    "delta_1_05": 0.9857893880208333,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.18327116341333247,
+   "record": "clean",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 레이저 배율",
+   "seed": 0
+  },
+  {
+   "scan": "pin-s0-clean",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "true",
+   "scale": "oracle",
+   "seam_median_mm": 2.039395568652534,
+   "seam_p95_mm": 4.32748326024694,
+   "seam_confidence": 0.819,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.4495272636413574,
+    "abs_rel": 0.011277306824922562,
+    "delta_1_05": 0.9861938756006543,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.18360894832132546,
+   "record": "clean",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 정답 배율(상한)",
+   "seed": 0
+  },
+  {
+   "scan": "pin-s0-clean",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "synth:0.05,0.03,3",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 8.737799431158713,
+   "seam_p95_mm": 18.239685018301824,
+   "seam_confidence": 0.711,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 9.912725925445557,
+    "abs_rel": 0.052421921864151955,
+    "delta_1_05": 0.46427889192278676,
+    "delta_1_25": 0.9999820960362629
+   },
+   "record": "clean",
+   "eval": "미터 모델 흉내(배율 ±5%, 휨 3%)",
+   "seed": 0
+  },
+  {
+   "scan": "pin-s0-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "gt",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 1.0990072405335742,
+   "seam_p95_mm": 1.426349467564221,
+   "seam_confidence": 0.781,
+   "seams_found": 1,
+   "record": "arm",
+   "eval": "정답 깊이",
+   "seed": 0
+  },
+  {
+   "scan": "pin-s0-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "gt",
+   "pose": "bel",
+   "scale": "none",
+   "seam_median_mm": 2.300717697682937,
+   "seam_p95_mm": 3.9651599066437337,
+   "seam_confidence": 0.697,
+   "seams_found": 1,
+   "record": "arm",
+   "eval": "정답 깊이",
+   "seed": 0
+  },
+  {
+   "scan": "pin-s0-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 11.263093998555954,
+   "seam_p95_mm": 24.26501238417475,
+   "seam_confidence": 0.839,
+   "seams_found": 2,
+   "depth_metrics": {
+    "abs_mm": 15.076972484588623,
+    "abs_rel": 0.08382459729909897,
+    "delta_1_05": 0.0,
+    "delta_1_25": 1.0
+   },
+   "record": "arm",
+   "eval": "단안 흉내(배율 ±15%)",
+   "seed": 0
+  },
+  {
+   "scan": "pin-s0-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "bel",
+   "scale": "none",
+   "seam_median_mm": 11.976790831914485,
+   "seam_p95_mm": 24.339859626132675,
+   "seam_confidence": 0.78,
+   "seams_found": 2,
+   "depth_metrics": {
+    "abs_mm": 15.076972484588623,
+    "abs_rel": 0.08382459729909897,
+    "delta_1_05": 0.0,
+    "delta_1_25": 1.0
+   },
+   "record": "arm",
+   "eval": "단안 흉내(배율 ±15%)",
+   "seed": 0
+  },
+  {
+   "scan": "pin-s0-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "true",
+   "scale": "laser",
+   "seam_median_mm": 2.0115087038535,
+   "seam_p95_mm": 3.114179471736901,
+   "seam_confidence": 0.779,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.5170276165008545,
+    "abs_rel": 0.008437886834144592,
+    "delta_1_05": 1.0,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.1352063970153906,
+   "record": "arm",
+   "eval": "단안 흉내 + 레이저 배율",
+   "seed": 0
+  },
+  {
+   "scan": "pin-s0-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "bel",
+   "scale": "laser",
+   "seam_median_mm": 2.133462161477238,
+   "seam_p95_mm": 3.6313351130867817,
+   "seam_confidence": 0.72,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.5170276165008545,
+    "abs_rel": 0.008437886834144592,
+    "delta_1_05": 1.0,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.1352063970153906,
+   "record": "arm",
+   "eval": "단안 흉내 + 레이저 배율",
+   "seed": 0
+  },
+  {
+   "scan": "pin-s0-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "true",
+   "scale": "laser",
+   "seam_median_mm": 0.9353825552619766,
+   "seam_p95_mm": 2.6240083668138445,
+   "seam_confidence": 0.794,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 2.2065118551254272,
+    "abs_rel": 0.013701637275516987,
+    "delta_1_05": 0.986145742265649,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.18671068265145593,
+   "record": "arm",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 레이저 배율",
+   "seed": 0
+  },
+  {
+   "scan": "pin-s0-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "bel",
+   "scale": "laser",
+   "seam_median_mm": 3.551342417370265,
+   "seam_p95_mm": 5.176301919614539,
+   "seam_confidence": 0.673,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 2.2065118551254272,
+    "abs_rel": 0.013701637275516987,
+    "delta_1_05": 0.986145742265649,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.18671068265145593,
+   "record": "arm",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 레이저 배율",
+   "seed": 0
+  },
+  {
+   "scan": "pin-s0-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "true",
+   "scale": "oracle",
+   "seam_median_mm": 2.3016974206221583,
+   "seam_p95_mm": 3.734988066858928,
+   "seam_confidence": 0.827,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.4321394562721252,
+    "abs_rel": 0.011300734244287014,
+    "delta_1_05": 0.9861751077590747,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.18362047610858565,
+   "record": "arm",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 정답 배율(상한)",
+   "seed": 0
+  },
+  {
+   "scan": "pin-s0-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "bel",
+   "scale": "oracle",
+   "seam_median_mm": 4.063135080068895,
+   "seam_p95_mm": 6.830687811935004,
+   "seam_confidence": 0.743,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.4321394562721252,
+    "abs_rel": 0.011300734244287014,
+    "delta_1_05": 0.9861751077590747,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.18362047610858565,
+   "record": "arm",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 정답 배율(상한)",
+   "seed": 0
+  },
+  {
+   "scan": "pin-s0-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.05,0.03,3",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 8.943413923123547,
+   "seam_p95_mm": 17.348330793931474,
+   "seam_confidence": 0.741,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 9.897980690002441,
+    "abs_rel": 0.05243043042719364,
+    "delta_1_05": 0.4636529550936547,
+    "delta_1_25": 0.9999641927083334
+   },
+   "record": "arm",
+   "eval": "미터 모델 흉내(배율 ±5%, 휨 3%)",
+   "seed": 0
+  },
+  {
+   "scan": "pin-s0-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.05,0.03,3",
+   "pose": "bel",
+   "scale": "none",
+   "seam_median_mm": 9.34674096216298,
+   "seam_p95_mm": 17.730952324120896,
+   "seam_confidence": 0.729,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 9.897980690002441,
+    "abs_rel": 0.05243043042719364,
+    "delta_1_05": 0.4636529550936547,
+    "delta_1_25": 0.9999641927083334
+   },
+   "record": "arm",
+   "eval": "미터 모델 흉내(배율 ±5%, 휨 3%)",
+   "seed": 0
+  },
+  {
+   "scan": "pin-s1-clean",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "gt",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 1.1308142723896588,
+   "seam_p95_mm": 1.9034476974787835,
+   "seam_confidence": 0.774,
+   "seams_found": 1,
+   "record": "clean",
+   "eval": "정답 깊이",
+   "seed": 1
+  },
+  {
+   "scan": "pin-s1-clean",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 11.589981199100475,
+   "seam_p95_mm": 25.47107285609542,
+   "seam_confidence": 0.842,
+   "seams_found": 2,
+   "depth_metrics": {
+    "abs_mm": 15.20954418182373,
+    "abs_rel": 0.08382459729909897,
+    "delta_1_05": 0.0,
+    "delta_1_25": 1.0
+   },
+   "record": "clean",
+   "eval": "단안 흉내(배율 ±15%)",
+   "seed": 1
+  },
+  {
+   "scan": "pin-s1-clean",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "true",
+   "scale": "laser",
+   "seam_median_mm": 2.363341315906884,
+   "seam_p95_mm": 3.7827978903142414,
+   "seam_confidence": 0.767,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.5845410227775574,
+    "abs_rel": 0.008268172387033701,
+    "delta_1_05": 1.0,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.13535776271109384,
+   "record": "clean",
+   "eval": "단안 흉내 + 레이저 배율",
+   "seed": 1
+  },
+  {
+   "scan": "pin-s1-clean",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "true",
+   "scale": "laser",
+   "seam_median_mm": 2.4834912532030526,
+   "seam_p95_mm": 6.899679637414273,
+   "seam_confidence": 0.721,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 2.3076534271240234,
+    "abs_rel": 0.013746476266533136,
+    "delta_1_05": 0.9859254760712635,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.18341380755040362,
+   "record": "clean",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 레이저 배율",
+   "seed": 1
+  },
+  {
+   "scan": "pin-s1-clean",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "true",
+   "scale": "oracle",
+   "seam_median_mm": 1.6021474578682668,
+   "seam_p95_mm": 3.9388998691768733,
+   "seam_confidence": 0.797,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.46406888961792,
+    "abs_rel": 0.011271287221461535,
+    "delta_1_05": 0.9862239583333334,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.1836531613613902,
+   "record": "clean",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 정답 배율(상한)",
+   "seed": 1
+  },
+  {
+   "scan": "pin-s1-clean",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "synth:0.05,0.03,3",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 8.117571550481912,
+   "seam_p95_mm": 17.32551538172534,
+   "seam_confidence": 0.747,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 9.972050666809082,
+    "abs_rel": 0.052354274317622185,
+    "delta_1_05": 0.46407084522454956,
+    "delta_1_25": 0.9999853515625
+   },
+   "record": "clean",
+   "eval": "미터 모델 흉내(배율 ±5%, 휨 3%)",
+   "seed": 1
+  },
+  {
+   "scan": "pin-s1-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "gt",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 0.9644953074802453,
+   "seam_p95_mm": 1.744207244755293,
+   "seam_confidence": 0.782,
+   "seams_found": 1,
+   "record": "arm",
+   "eval": "정답 깊이",
+   "seed": 1
+  },
+  {
+   "scan": "pin-s1-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "gt",
+   "pose": "bel",
+   "scale": "none",
+   "seam_median_mm": 1.9305542398232842,
+   "seam_p95_mm": 3.9883610015436477,
+   "seam_confidence": 0.654,
+   "seams_found": 1,
+   "record": "arm",
+   "eval": "정답 깊이",
+   "seed": 1
+  },
+  {
+   "scan": "pin-s1-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 12.032160327186276,
+   "seam_p95_mm": 25.309408176918293,
+   "seam_confidence": 0.839,
+   "seams_found": 2,
+   "depth_metrics": {
+    "abs_mm": 15.255980014801025,
+    "abs_rel": 0.08382459729909897,
+    "delta_1_05": 0.0,
+    "delta_1_25": 1.0
+   },
+   "record": "arm",
+   "eval": "단안 흉내(배율 ±15%)",
+   "seed": 1
+  },
+  {
+   "scan": "pin-s1-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "bel",
+   "scale": "none",
+   "seam_median_mm": 10.67156899703592,
+   "seam_p95_mm": 25.17862808831317,
+   "seam_confidence": 0.812,
+   "seams_found": 2,
+   "depth_metrics": {
+    "abs_mm": 15.255980014801025,
+    "abs_rel": 0.08382459729909897,
+    "delta_1_05": 0.0,
+    "delta_1_25": 1.0
+   },
+   "record": "arm",
+   "eval": "단안 흉내(배율 ±15%)",
+   "seed": 1
+  },
+  {
+   "scan": "pin-s1-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "true",
+   "scale": "laser",
+   "seam_median_mm": 2.3116607199248564,
+   "seam_p95_mm": 3.869683343088756,
+   "seam_confidence": 0.768,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.552391767501831,
+    "abs_rel": 0.007925227284431458,
+    "delta_1_05": 1.0,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.13538853816282867,
+   "record": "arm",
+   "eval": "단안 흉내 + 레이저 배율",
+   "seed": 1
+  },
+  {
+   "scan": "pin-s1-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "bel",
+   "scale": "laser",
+   "seam_median_mm": 2.513492364389685,
+   "seam_p95_mm": 5.505922023744989,
+   "seam_confidence": 0.663,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.552391767501831,
+    "abs_rel": 0.007925227284431458,
+    "delta_1_05": 1.0,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.13538853816282867,
+   "record": "arm",
+   "eval": "단안 흉내 + 레이저 배율",
+   "seed": 1
+  },
+  {
+   "scan": "pin-s1-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "true",
+   "scale": "laser",
+   "seam_median_mm": 3.651436927059758,
+   "seam_p95_mm": 6.5797286740566285,
+   "seam_confidence": 0.741,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 2.2787433862686157,
+    "abs_rel": 0.014175241813063622,
+    "delta_1_05": 0.9857784757283838,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.1835390985510956,
+   "record": "arm",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 레이저 배율",
+   "seed": 1
+  },
+  {
+   "scan": "pin-s1-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "bel",
+   "scale": "laser",
+   "seam_median_mm": 4.173677990549128,
+   "seam_p95_mm": 6.98534136081518,
+   "seam_confidence": 0.612,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 2.2787433862686157,
+    "abs_rel": 0.014175241813063622,
+    "delta_1_05": 0.9857784757283838,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.1835390985510956,
+   "record": "arm",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 레이저 배율",
+   "seed": 1
+  },
+  {
+   "scan": "pin-s1-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "true",
+   "scale": "oracle",
+   "seam_median_mm": 1.7710961693735314,
+   "seam_p95_mm": 3.835122269725696,
+   "seam_confidence": 0.793,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.4666374921798706,
+    "abs_rel": 0.0112746087834239,
+    "delta_1_05": 0.98611328125,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.18364914566884508,
+   "record": "arm",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 정답 배율(상한)",
+   "seed": 1
+  },
+  {
+   "scan": "pin-s1-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "bel",
+   "scale": "oracle",
+   "seam_median_mm": 2.5068062444751398,
+   "seam_p95_mm": 5.34141763558785,
+   "seam_confidence": 0.688,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.4666374921798706,
+    "abs_rel": 0.0112746087834239,
+    "delta_1_05": 0.98611328125,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.18364914566884508,
+   "record": "arm",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 정답 배율(상한)",
+   "seed": 1
+  },
+  {
+   "scan": "pin-s1-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.05,0.03,3",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 7.8234270026686055,
+   "seam_p95_mm": 17.79536346562319,
+   "seam_confidence": 0.75,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 10.0004563331604,
+    "abs_rel": 0.052354391664266586,
+    "delta_1_05": 0.4640427462813365,
+    "delta_1_25": 0.9999934895833333
+   },
+   "record": "arm",
+   "eval": "미터 모델 흉내(배율 ±5%, 휨 3%)",
+   "seed": 1
+  },
+  {
+   "scan": "pin-s1-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.05,0.03,3",
+   "pose": "bel",
+   "scale": "none",
+   "seam_median_mm": 7.254114178975015,
+   "seam_p95_mm": 18.613507853204716,
+   "seam_confidence": 0.734,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 10.0004563331604,
+    "abs_rel": 0.052354391664266586,
+    "delta_1_05": 0.4640427462813365,
+    "delta_1_25": 0.9999934895833333
+   },
+   "record": "arm",
+   "eval": "미터 모델 흉내(배율 ±5%, 휨 3%)",
+   "seed": 1
+  },
+  {
+   "scan": "pin-s2-clean",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "gt",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 0.6666077750539885,
+   "seam_p95_mm": 1.416803065999788,
+   "seam_confidence": 0.766,
+   "seams_found": 1,
+   "record": "clean",
+   "eval": "정답 깊이",
+   "seed": 2
+  },
+  {
+   "scan": "pin-s2-clean",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 11.473408632567608,
+   "seam_p95_mm": 22.330654600915818,
+   "seam_confidence": 0.802,
+   "seams_found": 3,
+   "depth_metrics": {
+    "abs_mm": 15.576984405517578,
+    "abs_rel": 0.08382459729909897,
+    "delta_1_05": 0.0,
+    "delta_1_25": 1.0
+   },
+   "record": "clean",
+   "eval": "단안 흉내(배율 ±15%)",
+   "seed": 2
+  },
+  {
+   "scan": "pin-s2-clean",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "true",
+   "scale": "laser",
+   "seam_median_mm": 2.0081788311964757,
+   "seam_p95_mm": 2.5312665259550386,
+   "seam_confidence": 0.746,
+   "seams_found": 2,
+   "depth_metrics": {
+    "abs_mm": 1.638080894947052,
+    "abs_rel": 0.008379285223782063,
+    "delta_1_05": 1.0,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.15044060354866237,
+   "record": "clean",
+   "eval": "단안 흉내 + 레이저 배율",
+   "seed": 2
+  },
+  {
+   "scan": "pin-s2-clean",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "true",
+   "scale": "laser",
+   "seam_median_mm": 2.4215918552772795,
+   "seam_p95_mm": 16.750422583397665,
+   "seam_confidence": 0.821,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 2.286372661590576,
+    "abs_rel": 0.014874651096761227,
+    "delta_1_05": 0.9856617731646417,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.1775766354083696,
+   "record": "clean",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 레이저 배율",
+   "seed": 2
+  },
+  {
+   "scan": "pin-s2-clean",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "true",
+   "scale": "oracle",
+   "seam_median_mm": 2.581133091487132,
+   "seam_p95_mm": 3.588408781308499,
+   "seam_confidence": 0.834,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.4404821991920471,
+    "abs_rel": 0.01123987790197134,
+    "delta_1_05": 0.9864680989583334,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.183614150574422,
+   "record": "clean",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 정답 배율(상한)",
+   "seed": 2
+  },
+  {
+   "scan": "pin-s2-clean",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "synth:0.05,0.03,3",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 8.084155207680137,
+   "seam_p95_mm": 16.60834745053288,
+   "seam_confidence": 0.736,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 10.14827585220337,
+    "abs_rel": 0.052366526797413826,
+    "delta_1_05": 0.4658036248758376,
+    "delta_1_25": 0.9999869788487628
+   },
+   "record": "clean",
+   "eval": "미터 모델 흉내(배율 ±5%, 휨 3%)",
+   "seed": 2
+  },
+  {
+   "scan": "pin-s2-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "gt",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 0.5450324762005958,
+   "seam_p95_mm": 1.1684422446008442,
+   "seam_confidence": 0.772,
+   "seams_found": 1,
+   "record": "arm",
+   "eval": "정답 깊이",
+   "seed": 2
+  },
+  {
+   "scan": "pin-s2-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "gt",
+   "pose": "bel",
+   "scale": "none",
+   "seam_median_mm": 1.6948713800734247,
+   "seam_p95_mm": 3.1059430151009306,
+   "seam_confidence": 0.712,
+   "seams_found": 1,
+   "record": "arm",
+   "eval": "정답 깊이",
+   "seed": 2
+  },
+  {
+   "scan": "pin-s2-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 10.80403696671101,
+   "seam_p95_mm": 22.230502046123203,
+   "seam_confidence": 0.803,
+   "seams_found": 3,
+   "depth_metrics": {
+    "abs_mm": 15.700403213500977,
+    "abs_rel": 0.08382459729909897,
+    "delta_1_05": 0.0,
+    "delta_1_25": 1.0
+   },
+   "record": "arm",
+   "eval": "단안 흉내(배율 ±15%)",
+   "seed": 2
+  },
+  {
+   "scan": "pin-s2-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "bel",
+   "scale": "none",
+   "seam_median_mm": 11.873411092569576,
+   "seam_p95_mm": 24.929828201971574,
+   "seam_confidence": 0.804,
+   "seams_found": 2,
+   "depth_metrics": {
+    "abs_mm": 15.700403213500977,
+    "abs_rel": 0.08382459729909897,
+    "delta_1_05": 0.0,
+    "delta_1_25": 1.0
+   },
+   "record": "arm",
+   "eval": "단안 흉내(배율 ±15%)",
+   "seed": 2
+  },
+  {
+   "scan": "pin-s2-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "true",
+   "scale": "laser",
+   "seam_median_mm": 1.1027621034962998,
+   "seam_p95_mm": 2.450140317042288,
+   "seam_confidence": 0.728,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.5498660802841187,
+    "abs_rel": 0.007998768705874681,
+    "delta_1_05": 1.0,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.13534655355483838,
+   "record": "arm",
+   "eval": "단안 흉내 + 레이저 배율",
+   "seed": 2
+  },
+  {
+   "scan": "pin-s2-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "bel",
+   "scale": "laser",
+   "seam_median_mm": 2.2362025105555343,
+   "seam_p95_mm": 3.8826902027703465,
+   "seam_confidence": 0.654,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.5498660802841187,
+    "abs_rel": 0.007998768705874681,
+    "delta_1_05": 1.0,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.13534655355483838,
+   "record": "arm",
+   "eval": "단안 흉내 + 레이저 배율",
+   "seed": 2
+  },
+  {
+   "scan": "pin-s2-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "true",
+   "scale": "laser",
+   "seam_median_mm": 0.7848154801948533,
+   "seam_p95_mm": 1.8189138266535056,
+   "seam_confidence": 0.754,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 2.225920557975769,
+    "abs_rel": 0.013939149677753448,
+    "delta_1_05": 0.9864609341418412,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.18318785306193247,
+   "record": "arm",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 레이저 배율",
+   "seed": 2
+  },
+  {
+   "scan": "pin-s2-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "bel",
+   "scale": "laser",
+   "seam_median_mm": 1.7100957850077754,
+   "seam_p95_mm": 4.273610139296124,
+   "seam_confidence": 0.667,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 2.225920557975769,
+    "abs_rel": 0.013939149677753448,
+    "delta_1_05": 0.9864609341418412,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.18318785306193247,
+   "record": "arm",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 레이저 배율",
+   "seed": 2
+  },
+  {
+   "scan": "pin-s2-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "true",
+   "scale": "oracle",
+   "seam_median_mm": 2.2855203229574594,
+   "seam_p95_mm": 3.7327438507154524,
+   "seam_confidence": 0.854,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.4391764402389526,
+    "abs_rel": 0.011257543694227934,
+    "delta_1_05": 0.9862776692708333,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.1836375070609815,
+   "record": "arm",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 정답 배율(상한)",
+   "seed": 2
+  },
+  {
+   "scan": "pin-s2-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "bel",
+   "scale": "oracle",
+   "seam_median_mm": 2.275369084392528,
+   "seam_p95_mm": 5.652570780708434,
+   "seam_confidence": 0.738,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.4391764402389526,
+    "abs_rel": 0.011257543694227934,
+    "delta_1_05": 0.9862776692708333,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.1836375070609815,
+   "record": "arm",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 정답 배율(상한)",
+   "seed": 2
+  },
+  {
+   "scan": "pin-s2-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.05,0.03,3",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 7.79933495160731,
+   "seam_p95_mm": 16.167179244638646,
+   "seam_confidence": 0.734,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 10.271154403686523,
+    "abs_rel": 0.0523969791829586,
+    "delta_1_05": 0.46269406023575743,
+    "delta_1_25": 0.99998046875
+   },
+   "record": "arm",
+   "eval": "미터 모델 흉내(배율 ±5%, 휨 3%)",
+   "seed": 2
+  },
+  {
+   "scan": "pin-s2-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.05,0.03,3",
+   "pose": "bel",
+   "scale": "none",
+   "seam_median_mm": 7.245669512853674,
+   "seam_p95_mm": 17.046162531353943,
+   "seam_confidence": 0.708,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 10.271154403686523,
+    "abs_rel": 0.0523969791829586,
+    "delta_1_05": 0.46269406023575743,
+    "delta_1_25": 0.99998046875
+   },
+   "record": "arm",
+   "eval": "미터 모델 흉내(배율 ±5%, 휨 3%)",
+   "seed": 2
+  },
+  {
+   "scan": "pin-s3-clean",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "gt",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 0.8236015335899699,
+   "seam_p95_mm": 1.1581020752185014,
+   "seam_confidence": 0.777,
+   "seams_found": 1,
+   "record": "clean",
+   "eval": "정답 깊이",
+   "seed": 3
+  },
+  {
+   "scan": "pin-s3-clean",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 9.961614329658866,
+   "seam_p95_mm": 23.235393767041028,
+   "seam_confidence": 0.819,
+   "seams_found": 3,
+   "depth_metrics": {
+    "abs_mm": 15.783961296081543,
+    "abs_rel": 0.08382459729909897,
+    "delta_1_05": 0.0,
+    "delta_1_25": 1.0
+   },
+   "record": "clean",
+   "eval": "단안 흉내(배율 ±15%)",
+   "seed": 3
+  },
+  {
+   "scan": "pin-s3-clean",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "true",
+   "scale": "laser",
+   "seam_median_mm": 1.795088876288168,
+   "seam_p95_mm": 2.5239193134082476,
+   "seam_confidence": 0.762,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.662522554397583,
+    "abs_rel": 0.008350999560207129,
+    "delta_1_05": 1.0,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.135247568537778,
+   "record": "clean",
+   "eval": "단안 흉내 + 레이저 배율",
+   "seed": 3
+  },
+  {
+   "scan": "pin-s3-clean",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "true",
+   "scale": "laser",
+   "seam_median_mm": 1.1803652048025468,
+   "seam_p95_mm": 2.0636883179034973,
+   "seam_confidence": 0.804,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 2.2112579345703125,
+    "abs_rel": 0.013925057370215654,
+    "delta_1_05": 0.9859749348958333,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.18320847262188875,
+   "record": "clean",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 레이저 배율",
+   "seed": 3
+  },
+  {
+   "scan": "pin-s3-clean",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "true",
+   "scale": "oracle",
+   "seam_median_mm": 2.37815589926346,
+   "seam_p95_mm": 4.002908954496313,
+   "seam_confidence": 0.866,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.4377050399780273,
+    "abs_rel": 0.011081366799771786,
+    "delta_1_05": 0.9862602126359793,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.18361796019171592,
+   "record": "clean",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 정답 배율(상한)",
+   "seed": 3
+  },
+  {
+   "scan": "pin-s3-clean",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.0,
+    "handeye_deg": 0.0,
+    "handeye_mm": 0.0
+   },
+   "depth": "synth:0.05,0.03,3",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 8.22331057206446,
+   "seam_p95_mm": 16.927825735034627,
+   "seam_confidence": 0.731,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 10.149545669555664,
+    "abs_rel": 0.052369337528944016,
+    "delta_1_05": 0.4652388241674766,
+    "delta_1_25": 0.9999869788487628
+   },
+   "record": "clean",
+   "eval": "미터 모델 흉내(배율 ±5%, 휨 3%)",
+   "seed": 3
+  },
+  {
+   "scan": "pin-s3-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "gt",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 0.8704274881522696,
+   "seam_p95_mm": 1.3979835886074492,
+   "seam_confidence": 0.773,
+   "seams_found": 1,
+   "record": "arm",
+   "eval": "정답 깊이",
+   "seed": 3
+  },
+  {
+   "scan": "pin-s3-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "gt",
+   "pose": "bel",
+   "scale": "none",
+   "seam_median_mm": 2.545366804997327,
+   "seam_p95_mm": 3.870656879325948,
+   "seam_confidence": 0.782,
+   "seams_found": 1,
+   "record": "arm",
+   "eval": "정답 깊이",
+   "seed": 3
+  },
+  {
+   "scan": "pin-s3-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 11.268540795642922,
+   "seam_p95_mm": 21.915351520377698,
+   "seam_confidence": 0.82,
+   "seams_found": 3,
+   "depth_metrics": {
+    "abs_mm": 15.463512420654297,
+    "abs_rel": 0.08382459729909897,
+    "delta_1_05": 0.0,
+    "delta_1_25": 1.0
+   },
+   "record": "arm",
+   "eval": "단안 흉내(배율 ±15%)",
+   "seed": 3
+  },
+  {
+   "scan": "pin-s3-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "bel",
+   "scale": "none",
+   "seam_median_mm": 11.352107107172182,
+   "seam_p95_mm": 23.681562107209125,
+   "seam_confidence": 0.78,
+   "seams_found": 3,
+   "depth_metrics": {
+    "abs_mm": 15.463512420654297,
+    "abs_rel": 0.08382459729909897,
+    "delta_1_05": 0.0,
+    "delta_1_25": 1.0
+   },
+   "record": "arm",
+   "eval": "단안 흉내(배율 ±15%)",
+   "seed": 3
+  },
+  {
+   "scan": "pin-s3-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "true",
+   "scale": "laser",
+   "seam_median_mm": 1.5217011126886775,
+   "seam_p95_mm": 2.4652254954103836,
+   "seam_confidence": 0.742,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.6227513551712036,
+    "abs_rel": 0.00876476801931858,
+    "delta_1_05": 1.0,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.13532216564559138,
+   "record": "arm",
+   "eval": "단안 흉내 + 레이저 배율",
+   "seed": 3
+  },
+  {
+   "scan": "pin-s3-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0,0",
+   "pose": "bel",
+   "scale": "laser",
+   "seam_median_mm": 2.6329357837249114,
+   "seam_p95_mm": 4.888670293291885,
+   "seam_confidence": 0.784,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.6227513551712036,
+    "abs_rel": 0.00876476801931858,
+    "delta_1_05": 1.0,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.13532216564559138,
+   "record": "arm",
+   "eval": "단안 흉내 + 레이저 배율",
+   "seed": 3
+  },
+  {
+   "scan": "pin-s3-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "true",
+   "scale": "laser",
+   "seam_median_mm": 0.9257654687787082,
+   "seam_p95_mm": 2.0051232816731375,
+   "seam_confidence": 0.799,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 2.2941715717315674,
+    "abs_rel": 0.013814758509397507,
+    "delta_1_05": 0.9862977195433678,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.18357140959041304,
+   "record": "arm",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 레이저 배율",
+   "seed": 3
+  },
+  {
+   "scan": "pin-s3-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "bel",
+   "scale": "laser",
+   "seam_median_mm": 2.4104135960306943,
+   "seam_p95_mm": 4.520236704015123,
+   "seam_confidence": 0.702,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 2.2941715717315674,
+    "abs_rel": 0.013814758509397507,
+    "delta_1_05": 0.9862977195433678,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.18357140959041304,
+   "record": "arm",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 레이저 배율",
+   "seed": 3
+  },
+  {
+   "scan": "pin-s3-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "true",
+   "scale": "oracle",
+   "seam_median_mm": 2.291997512645006,
+   "seam_p95_mm": 4.210747198334411,
+   "seam_confidence": 0.864,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.4372151494026184,
+    "abs_rel": 0.011092190630733967,
+    "delta_1_05": 0.9863400359478242,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.18360249913408008,
+   "record": "arm",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 정답 배율(상한)",
+   "seed": 3
+  },
+  {
+   "scan": "pin-s3-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.15,0.03,3",
+   "pose": "bel",
+   "scale": "oracle",
+   "seam_median_mm": 1.3697976853077916,
+   "seam_p95_mm": 2.67718864591672,
+   "seam_confidence": 0.77,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 1.4372151494026184,
+    "abs_rel": 0.011092190630733967,
+    "delta_1_05": 0.9863400359478242,
+    "delta_1_25": 1.0
+   },
+   "scale_spread": 0.18360249913408008,
+   "record": "arm",
+   "eval": "단안 흉내(+휨 3%, 흐림) + 정답 배율(상한)",
+   "seed": 3
+  },
+  {
+   "scan": "pin-s3-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.05,0.03,3",
+   "pose": "true",
+   "scale": "none",
+   "seam_median_mm": 7.729916226705793,
+   "seam_p95_mm": 15.776520696722423,
+   "seam_confidence": 0.729,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 10.128777503967285,
+    "abs_rel": 0.05236328765749931,
+    "delta_1_05": 0.4664660251921848,
+    "delta_1_25": 0.9999951171875
+   },
+   "record": "arm",
+   "eval": "미터 모델 흉내(배율 ±5%, 휨 3%)",
+   "seed": 3
+  },
+  {
+   "scan": "pin-s3-arm",
+   "scene": "pin",
+   "views": 22,
+   "noise": {
+    "servo_deg": 0.25,
+    "handeye_deg": 1.0,
+    "handeye_mm": 2.0
+   },
+   "depth": "synth:0.05,0.03,3",
+   "pose": "bel",
+   "scale": "none",
+   "seam_median_mm": 6.076634643068478,
+   "seam_p95_mm": 16.66775083812836,
+   "seam_confidence": 0.724,
+   "seams_found": 1,
+   "depth_metrics": {
+    "abs_mm": 10.128777503967285,
+    "abs_rel": 0.05236328765749931,
+    "delta_1_05": 0.4664660251921848,
+    "delta_1_25": 0.9999951171875
+   },
+   "record": "arm",
+   "eval": "미터 모델 흉내(배율 ±5%, 휨 3%)",
+   "seed": 3
+  }
+ ]
+}

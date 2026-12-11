@@ -77,7 +77,9 @@ export function CameraView({ site, cellId, name, onDraw, drawPending }: { site: 
         ctx.stroke();
         ctx.restore();
       };
-      if (!path || path.length < 2 || state === 'idle' || state === 'unknown') {
+      // 팔에 달린 카메라(live_overlay=false): 실행 중에는 영상이 팔과 함께 움직여 제안 경로가 맞지 않는다. 팀원 추적 화면만 보인다
+      const moving = src?.live_overlay === false && (state === 'running' || state === 'paused' || state === 'estopped');
+      if (!path || path.length < 2 || state === 'idle' || state === 'unknown' || moving) {
         overlayDebug.delete(cellId);
         drawStroke();
         return;
@@ -115,7 +117,7 @@ export function CameraView({ site, cellId, name, onDraw, drawPending }: { site: 
     const ro = new ResizeObserver(draw);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [path, failedPath, fw, fh, state, progress, cellId, imgSrc, stroke, drawPending, failed, editing]);
+  }, [path, failedPath, fw, fh, state, progress, cellId, imgSrc, stroke, drawPending, failed, editing, src?.live_overlay]);
 
   // 수정 모드 그리기: 마우스·터치·펜 모두 Pointer Events 하나로
   const at = (e: ReactPointerEvent<HTMLCanvasElement>): [number, number] => {
@@ -167,7 +169,7 @@ export function CameraView({ site, cellId, name, onDraw, drawPending }: { site: 
           setStroke(null);
         }}
       />
-      <div className="camera-tag">{state === 'editing' ? '프레임 정지 · 여기에 그리기' : '카메라 · 제안 경로'}</div>
+      <div className="camera-tag">{state === 'editing' ? '프레임 정지 · 여기에 그리기' : src?.live_overlay === false ? '팔 카메라 · 선 인식' : '카메라 · 제안 경로'}</div>
     </div>
   );
 }

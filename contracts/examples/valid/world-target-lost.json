@@ -1,0 +1,15 @@
+{
+  "schema": "world-target",
+  "why": "대상이 있던 자리가 비었다(사람이 연결핀을 옮겼다)",
+  "payload": {
+    "v": 1,
+    "ts": 1796900000900,
+    "map_id": "scan-spider-1-20261210-165420-2",
+    "status": "lost",
+    "object_id": "obj-3",
+    "label": "연결핀",
+    "lost_ts": 1796900000100,
+    "since_ts": 1796900000900,
+    "depth_source": "apple/DepthPro2-B"
+  }
+}

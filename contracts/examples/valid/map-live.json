@@ -1,0 +1,24 @@
+{
+  "schema": "map",
+  "why": "실물 카메라의 지금 한 장면: 용접 대상은 점 구름과 윤곽, 그 밖의 물체는 윤곽과 높이만, 레이저 점, 배율 출처(ADR 0018)",
+  "payload": {
+    "v": 1,
+    "ts": 1796040000000,
+    "map_id": "live-0001",
+    "phase": "live",
+    "views": 1,
+    "voxel_mm": 2,
+    "count": 3,
+    "points": "8AAAADIA8QACADIA7wD9/zEA",
+    "colors": "eHh9eHh9eHh9",
+    "seams": [{"id": "seam-1", "points_mm": [[215, 0, 0], [265, 0, 0]], "confidence": 0.8}],
+    "objects": [
+      {"id": "obj-1", "kind": "target", "footprint_mm": [[230, -20, 0], [260, -20, 0], [260, 10, 0], [230, 10, 0]], "height_mm": 45, "confidence": 0.7},
+      {"id": "obj-2", "kind": "object", "footprint_mm": [[300, 40, 0], [330, 40, 0], [315, 70, 0]], "height_mm": 20}
+    ],
+    "laser_spot_mm": [240, 0, 1],
+    "scale_source": "laser",
+    "camera": {"position_mm": [240, -60, 160], "orientation_xyzw": [0.3, 0, 0, 0.954], "fov_deg": 45},
+    "depth_source": "mono-depth"
+  }
+}

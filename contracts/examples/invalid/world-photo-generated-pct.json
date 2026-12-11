@@ -1,0 +1,35 @@
+{
+ "schema": "world-photo",
+ "why": "생성한 몫은 100%를 넘을 수 없다",
+ "payload": {
+  "v": 1,
+  "ts": 1796040031000,
+  "map_id": "scan-spider-1-0001",
+  "origin_mm": [
+   1500,
+   1800,
+   300
+  ],
+  "u_mm": [
+   1,
+   0,
+   0
+  ],
+  "v_mm": [
+   0,
+   1,
+   0
+  ],
+  "width": 4,
+  "height": 2,
+  "jpeg": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAACAAQDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDt6KKK886z/9k=",
+  "mask_png": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAAAAABawyK/AAAAEklEQVR4nGP8z8DQyPD/fwMDABQKBADVEml8AAAAAElFTkSuQmCC",
+  "views": 53,
+  "seen_pct": 45.2,
+  "filled_pct": 3.6,
+  "seconds": 4.0,
+  "support_png": "iVBORw0KGgo=",
+  "seen3_pct": 31.2,
+  "generated_pct": 130
+ }
+}

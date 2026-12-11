@@ -1,0 +1,15 @@
+{
+  "schema": "world-splat",
+  "why": "의미 검사: count는 3인데 data는 가우시안 둘(64바이트)뿐이다(스키마로는 못 거른다)",
+  "payload": {
+    "v": 1,
+    "ts": 1796040075000,
+    "map_id": "scan-spider-1-0001",
+    "format": "splat32",
+    "count": 3,
+    "data": "AADIRAAA+kQAAJZDAABAQAAAQEAAAAA/yLSW//+AgIAAwMhEAAD6RAAAlkMAAEBAAABAQAAAAD/ItJb//4CAgA==",
+    "steps": 2000,
+    "views": 57,
+    "seconds": 42.5
+  }
+}

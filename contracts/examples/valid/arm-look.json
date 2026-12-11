@@ -1,0 +1,17 @@
+{
+  "schema": "arm-look",
+  "why": "서버가 팔을 연결핀 바라보는 자세로 보낸다",
+  "payload": {
+    "v": 1,
+    "ts": 1796040000000,
+    "scan_id": "scan-spider-1-0001",
+    "joints_deg": {
+      "shoulder_pan": -12.4,
+      "shoulder_lift": -62.0,
+      "elbow_flex": 18.5,
+      "wrist_flex": 84.0,
+      "wrist_roll": 2.5
+    },
+    "label": "연결핀"
+  }
+}

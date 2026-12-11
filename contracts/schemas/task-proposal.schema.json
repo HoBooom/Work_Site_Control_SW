@@ -73,6 +73,10 @@
         "maxItems": 2
       },
       "description": "원본 프레임 픽셀 [x, y] 점 배열, 시작 → 끝"
+    },
+    "live_overlay": {
+      "type": "boolean",
+      "description": "false면 카메라가 로봇 팔에 달려 함께 움직인다. 실행 중(running·paused·estopped) 영상 위에는 path_px를 그리지 않는다. 없으면 true"
     }
   }
 }

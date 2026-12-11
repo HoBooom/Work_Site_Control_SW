@@ -1,0 +1,36 @@
+{
+  "schema": "arm-view",
+  "why": "둘러보기 한 시점(실물: 깊이·자세 없음)",
+  "payload": {
+    "v": 1,
+    "ts": 1796040001000,
+    "scan_id": "scan-spider-1-0001",
+    "seq": 3,
+    "total": 18,
+    "ring": "near",
+    "joints_deg": {
+      "shoulder_pan": -60.0,
+      "shoulder_lift": -79.0,
+      "elbow_flex": 41.0,
+      "wrist_flex": 110.0,
+      "wrist_roll": 0.0
+    },
+    "ticks": [
+      1478,
+      1667,
+      2376,
+      2124,
+      83
+    ],
+    "laser_px": [
+      612.0,
+      360.5
+    ],
+    "frame_size": [
+      960,
+      600
+    ],
+    "jpeg": "/9j/4AAQSkZJRgD/2Q=="
+  },
+  "laser": "off"
+}

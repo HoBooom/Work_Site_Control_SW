@@ -1,0 +1,35 @@
+{
+  "schema": "arm-view",
+  "why": "움직이는 중에 찍은 시점: 관절이 돌던 빠르기를 함께 싣는다(ADR 0032)",
+  "payload": {
+    "v": 1,
+    "ts": 1796910012000,
+    "scan_id": "scan-spider-1-20261210-213000-1",
+    "seq": 4,
+    "total": 22,
+    "last": false,
+    "ring": "near",
+    "motion": "sweep",
+    "joints_deg": {
+      "shoulder_pan": 29.62,
+      "shoulder_lift": -42.5,
+      "elbow_flex": 40.2,
+      "wrist_flex": 62.0,
+      "wrist_roll": 2.0
+    },
+    "joint_rate_deg_s": {
+      "shoulder_pan": -15.1,
+      "shoulder_lift": 0.0,
+      "elbow_flex": 0.0,
+      "wrist_flex": 0.0,
+      "wrist_roll": 0.0
+    },
+    "laser_px": null,
+    "laser": "off",
+    "frame_size": [
+      960,
+      600
+    ],
+    "jpeg": "/9j/4AAQ"
+  }
+}
