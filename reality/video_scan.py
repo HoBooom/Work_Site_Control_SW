@@ -1,6 +1,6 @@
 """둘러보기 연속 녹화(ADR 0035) → 지도 다시 돌리기 형식(data/scans/<id>/: NNN.jpg + views.jsonl) + 끝단 가림판.
 
-  python reality/video_scan.py data/scan-videos/<scan_id> --out data/scans --every-deg 3 [--tool-view]
+  python reality/video_scan.py data/scan-videos/<scan_id> --out data/scans --every-deg 6 [--tool-view]
 
 녹화는 영상 모두(frames/*.jpg, frames.jsonl: 받은 시각)와 관절 읽기 모두(joints.jsonl)다. 영상마다 그 시각의 관절 각(앞뒤 읽기 사이 값)과
 빠르기(0.25초 창)를 붙인다. 찍힌 때와 받은 때의 차이는 지도 쪽이 푼다(recon.time_offset: 빠르기가 다른 쌍의 에피폴라 오차).
@@ -95,7 +95,7 @@ def tool_view(rec: Path, F: list, step: int = 3, out_dir: Path = HERE) -> dict:
     return d
 
 
-def convert(rec: Path, out_root: Path, every_deg: float = 3.0, suffix: str = "-video") -> Path:
+def convert(rec: Path, out_root: Path, every_deg: float = 6.0, suffix: str = "-video") -> Path:
     F, tj, qj, meta = load(rec)
     poses = ring_poses()
     scan_id = meta["scan_id"] + suffix
@@ -140,7 +140,8 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("rec", help="data/scan-videos/<scan_id>")
     ap.add_argument("--out", default=str(ROOT / "data" / "scans"))
-    ap.add_argument("--every-deg", type=float, default=3.0, help="같은 줄 안에서 밑동이 이만큼 돌 때마다 한 장")
+    ap.add_argument("--every-deg", type=float, default=6.0,
+                    help="같은 줄 안에서 밑동이 이만큼 돌 때마다 한 장. 6° = 약 108시점: 3°(215시점)와 지도가 같고 4배 빠르다, 10°보다 성기면 위 가로대가 끊긴다(ADR 0038)")
     ap.add_argument("--suffix", default="-video")
     ap.add_argument("--tool-view", action="store_true", help="끝단 가림판·끝 픽셀을 reality/tool_view.json에 적는다")
     a = ap.parse_args()

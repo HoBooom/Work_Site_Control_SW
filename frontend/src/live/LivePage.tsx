@@ -14,6 +14,7 @@ import {
   VIEW_KO,
   type ViewMode,
 } from "./live-look";
+import { armTool } from "./live-arm";
 import { useLiveFeed } from "./use-live-feed";
 import { ModeNav } from "../app/ModeNav";
 import { CHANGE_COLORS, COLORS, LiveWorld3D } from "./LiveWorld3D";
@@ -301,10 +302,18 @@ export default function LivePage() {
               주변 물체 {others}
               {namedText ? ` (${namedText})` : ""}
             </span>
-            <span>
-              <i style={{ background: COLORS.laser }} />
-              레이저{world?.laser ? "" : " (안 보임)"}
-            </span>
+            {/* 실물 팔은 막대 끝단이다(ADR 0034): 레이저는 가상 팔 시연이거나 레이저 점이 보일 때만 알린다 */}
+            {armTool(around ?? world ?? null, new URLSearchParams(window.location.search).get("tool")) === "laser" || world?.laser ? (
+              <span>
+                <i style={{ background: COLORS.laser }} />
+                레이저{world?.laser ? "" : " (안 보임)"}
+              </span>
+            ) : (
+              <span data-testid="live-tool-rod">
+                <i style={{ background: COLORS.laser }} />
+                막대 끝
+              </span>
+            )}
             {rw && (
               <>
                 <span>

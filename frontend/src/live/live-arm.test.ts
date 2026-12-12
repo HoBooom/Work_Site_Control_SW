@@ -156,3 +156,14 @@ describe("작업 자세 미리 보기(ADR 0025)", () => {
     expect(p.errorM).toBeGreaterThan(APPROACH_OK_M);
   });
 });
+
+describe("팔의 끝단 고르기", () => {
+  it("실물은 막대, 가상 팔은 레이저, 주소가 있으면 그것", async () => {
+    const { armTool } = await import("./live-arm");
+    expect(armTool({ scaleSource: "arm", depthSource: "roma-v2+moge2" })).toBe("rod");
+    expect(armTool({ scaleSource: "sim", depthSource: null })).toBe("laser");
+    expect(armTool({ scaleSource: "arm", depthSource: "sim-render" })).toBe("laser");
+    expect(armTool({ scaleSource: "arm", depthSource: null }, "laser")).toBe("laser");
+    expect(armTool(null)).toBe("rod");
+  });
+});

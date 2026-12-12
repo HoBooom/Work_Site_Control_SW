@@ -337,3 +337,19 @@ export function approachPose(
   }
   return best!;
 }
+
+/** 화면에 세울 팔의 끝단: 막대(ADR 0034, 실물 팔이 지금 이것) · 레이저(옛 끝단, 가상 팔 시연이 쓴다) */
+export type ArmTool = "rod" | "laser";
+
+/**
+ * 지도가 어디서 왔는지로 끝단을 고른다: 가상 팔(배율 sim 또는 깊이 출처가 sim-)이면 레이저, 실물이면 막대.
+ * 주소의 ?tool=rod|laser가 있으면 그것을 따른다
+ */
+export function armTool(
+  world: { scaleSource?: string | null; depthSource?: string | null } | null,
+  q: string | null = null,
+): ArmTool {
+  if (q === "rod" || q === "laser") return q;
+  const sim = world?.scaleSource === "sim" || (world?.depthSource ?? "").startsWith("sim");
+  return sim ? "laser" : "rod";
+}

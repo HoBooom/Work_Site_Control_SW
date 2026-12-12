@@ -25,7 +25,7 @@ import {
 import { suspend } from "suspend-react";
 import { cloneRobot, loadUrdf } from "../scene/Robot";
 import type { V3 } from "../scene/frame";
-import { ARM_JOINTS } from "./live-arm";
+import { ARM_JOINTS, type ArmTool } from "./live-arm";
 import { buildPad, featherEdge, hazePixels, HORIZON_HEX } from "./live-hybrid";
 import type { PhotoSkin } from "./LiveLook3D";
 
@@ -34,8 +34,14 @@ import type { PhotoSkin } from "./LiveLook3D";
  * 계산은 live-hybrid.ts·live-arm.ts에 있고 여기는 three.js 물건만 만든다.
  */
 
-/** /live가 그리는 팔은 늘 우리 팔(SO-101 + 레이저·카메라 끝단)이다: 실물 셀의 site-config 로봇(거미 로봇)과 무관하게 이 모델을 쓴다 */
-export const ARM_URDF = "/robots/so101-weld/robot.urdf";
+/**
+ * /live가 그리는 팔은 늘 우리 팔(SO-101)이다: 실물 셀의 site-config 로봇(거미 로봇)과 무관하게 이 모델을 쓴다.
+ * 끝단은 둘이다(live-arm.armTool): 실물은 막대 끝단(ADR 0034), 가상 팔 시연은 옛 레이저 끝단
+ */
+export const ARM_URDFS: Record<ArmTool, string> = {
+  rod: "/robots/so101-rod/robot.urdf",
+  laser: "/robots/so101-weld/robot.urdf",
+};
 
 /**
  * 깔개: 책상 평균 색의 넓은 원판. 밑동에서 멀어지면 지평선 색으로 바뀌고 화면 끝까지 이어진다(검게 빈 곳이 없다).
@@ -160,6 +166,7 @@ function ContactShadow({
 /** 팔 모델의 색: 몸은 밝은 회색(테슬라 화면의 내 차처럼 눈에 띄되 대상의 파랑과 겹치지 않게), 서보는 짙은 회색 */
 const ARM_BODY = new Color("#f1f3f6");
 const ARM_DARK = new Color("#33373d");
+const ARM_TIP = new Color("#e02424");
 
 /** 미리 보기 팔(ADR 0025)의 색과 불투명도: 대상과 같은 파랑, 비쳐 보이게 */
 export const GHOST_HEX = "#3e6ae1";
@@ -169,20 +176,24 @@ function ArmModel({
   at,
   yawDeg,
   joints,
+  tool,
   ghost = false,
 }: {
   at: V3;
   yawDeg: number;
   joints: number[];
+  tool: ArmTool;
   ghost?: boolean;
 }) {
-  const source = suspend(() => loadUrdf(ARM_URDF), ["urdf", ARM_URDF]);
+  const url = ARM_URDFS[tool];
+  const source = suspend(() => loadUrdf(url), ["urdf", url]);
   const robot = useMemo(() => {
     const r = cloneRobot(source);
     // 광택 없는 단순한 면: 금속성·거칠기 지도를 떼고, 색은 몸·서보 둘로만 나눈다
     const m = r.userData.material as MeshStandardMaterial;
+    // 막대 끝의 빨간 점만 제 색으로 둔다(끝이 어디인지 보여야 한다)
     const palette = (m.userData.palette as Color[]).map((c) =>
-      c.r + c.g + c.b < 0.45 ? ARM_DARK : ARM_BODY,
+      c.r > 0.6 && c.g < 0.3 && c.b < 0.3 ? ARM_TIP : c.r + c.g + c.b < 0.45 ? ARM_DARK : ARM_BODY,
     );
     const data = new Float32Array(palette.length * 4);
     palette.forEach((c, i) => data.set([c.r, c.g, c.b, 1], i * 4));
@@ -281,19 +292,22 @@ export function LiveArm({
   yawDeg,
   joints,
   fallback,
+  tool = "rod",
   ghost = false,
 }: {
   at: V3;
   yawDeg: number;
   joints: number[];
   fallback: ReactNode;
+  /** 끝단: 막대(실물, 기본) · 레이저(가상 팔 시연) */
+  tool?: ArmTool;
   /** 미리 보기 팔: 파랗게 비쳐 보이고 그림자가 없다 */
   ghost?: boolean;
 }) {
   return (
     <ArmBoundary fallback={fallback}>
       <Suspense fallback={null}>
-        <ArmModel at={at} yawDeg={yawDeg} joints={joints} ghost={ghost} />
+        <ArmModel at={at} yawDeg={yawDeg} joints={joints} tool={tool} ghost={ghost} />
       </Suspense>
     </ArmBoundary>
   );

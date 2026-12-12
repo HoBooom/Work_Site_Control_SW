@@ -21,7 +21,10 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
-OUT = ROOT / "digital-twin" / "assets" / "robot" / "so101-weld"
+ROBOTS = ROOT / "digital-twin" / "assets" / "robot"
+# 로봇 이름 → (모델 파일, 설명). so101-weld = 옛 레이저 끝단(시연·연결핀 장면), so101-rod = 막대 끝단(ADR 0034, 실물 팔이 지금 이것)
+MODELS = {"so101-weld": ("weld_arm_laser.xml", "SO-101 + 레이저·카메라 끝단(ADR 0012·0015)"),
+          "so101-rod": ("weld_arm.xml", "SO-101 + 막대 끝단·옆으로 옮긴 카메라(ADR 0034)")}
 RENAME = {"tool_head": "torch"}
 VISUAL_GROUP = 2
 
@@ -65,13 +68,31 @@ def simplify(verts: np.ndarray, faces: np.ndarray, cell: float) -> tuple[np.ndar
 
 def primitive(kind, size) -> tuple[np.ndarray, np.ndarray]:
     """상자·원기둥을 삼각형 메시로(트윈 검사가 링크 삼각형을 STL 합으로 센다)"""
-    if kind == mujoco.mjtGeom.mjGEOM_BOX:
+    kind = int(kind)
+    if kind == int(mujoco.mjtGeom.mjGEOM_BOX):
         sx, sy, sz = size
         v = np.array([[x, y, z] for x in (-sx, sx) for y in (-sy, sy) for z in (-sz, sz)])
         f = np.array([[0, 1, 3], [0, 3, 2], [4, 6, 7], [4, 7, 5], [0, 4, 5], [0, 5, 1],
                       [2, 3, 7], [2, 7, 6], [0, 2, 6], [0, 6, 4], [1, 5, 7], [1, 7, 3]])
         return v, f
-    r, h, n = size[0], size[1], 16
+    if kind == int(mujoco.mjtGeom.mjGEOM_SPHERE):  # 막대 끝의 빨간 점: 위도 6 × 경도 12
+        r, vs, fs = size[0], [[0, 0, -size[0]]], []
+        lat, lon = 6, 12
+        for i in range(1, lat):
+            th = -np.pi / 2 + np.pi * i / lat
+            vs += [[r * np.cos(th) * np.cos(2 * np.pi * j / lon), r * np.cos(th) * np.sin(2 * np.pi * j / lon), r * np.sin(th)] for j in range(lon)]
+        vs.append([0, 0, r])
+        top = len(vs) - 1
+        for j in range(lon):
+            k = (j + 1) % lon
+            fs.append([0, 1 + k, 1 + j])
+            fs.append([top, top - lon + j, top - lon + k])
+            for i in range(lat - 2):
+                a0, b0 = 1 + i * lon, 1 + (i + 1) * lon
+                fs += [[a0 + j, a0 + k, b0 + k], [a0 + j, b0 + k, b0 + j]]
+        return np.array(vs, float), np.array(fs)
+    # 원기둥. 캡슐(막대)은 반구를 뺀 원기둥으로: 반지름 1.6mm라 끝의 둥근 것은 보이지 않는다
+    r, h, n = size[0], size[1] + (size[0] if kind == int(mujoco.mjtGeom.mjGEOM_CAPSULE) else 0.0), 16
     a = np.linspace(0, 2 * np.pi, n, endpoint=False)
     ring = np.stack([r * np.cos(a), r * np.sin(a)], 1)
     v = np.vstack([np.column_stack([ring, np.full(n, -h)]), np.column_stack([ring, np.full(n, h)]), [[0, 0, -h], [0, 0, h]]])
@@ -95,8 +116,25 @@ def write_stl(path: Path, verts: np.ndarray, faces: np.ndarray, simple: bool = T
             f.write(nn.tobytes() + t.tobytes() + b"\0\0")
 
 
-def main() -> None:
-    m = mujoco.MjModel.from_xml_path(str(HERE / "model" / "weld_arm.xml"))
+PRIMITIVES = {int(k) for k in (mujoco.mjtGeom.mjGEOM_BOX, mujoco.mjtGeom.mjGEOM_CYLINDER, mujoco.mjtGeom.mjGEOM_CAPSULE, mujoco.mjtGeom.mjGEOM_SPHERE)}
+
+
+def _camera_rod() -> list[float]:
+    """실물의 옮긴 카메라 자리(sim/arm/tool.json camera_rod, 끝단 좌표 m). 기판은 렌즈 6mm 뒤"""
+    import json  # noqa: PLC0415
+    x, y, z = json.loads((HERE / "arm" / "tool.json").read_text())["camera_rod"]["pos_mm"]
+    return [x / 1000.0, y / 1000.0, z / 1000.0 + 0.006]
+
+
+# 보이는 모델에서만 옮기는 것: 가상 모델(weld_arm.xml)의 카메라는 옛 자리 그대로다(사슬·보정이 그 자리 기준, ADR 0034).
+# 화면의 팔은 실물처럼 막대 옆 50mm에 카메라를 단다
+MOVED = {"so101-rod": {"camera_board": _camera_rod()}}
+
+
+def export(robot: str) -> None:
+    xml, what = MODELS[robot]
+    OUT = ROBOTS / robot  # noqa: N806
+    m = mujoco.MjModel.from_xml_path(str(HERE / "model" / xml))
     if OUT.exists():
         shutil.rmtree(OUT)
     (OUT / "meshes").mkdir(parents=True)
@@ -114,7 +152,7 @@ def main() -> None:
             key = "c" + "".join(f"{int(round(c * 255)):02x}" for c in rgba[:3])
             mats[key] = tuple(float(c) for c in rgba)
             t = m.geom_type[g]
-            o = origin(m.geom_pos[g], m.geom_quat[g])
+            o = origin(MOVED.get(robot, {}).get(m.geom(g).name, m.geom_pos[g]), m.geom_quat[g])
             if t == mujoco.mjtGeom.mjGEOM_MESH:
                 mid = m.geom_dataid[g]
                 va, vn = m.mesh_vertadr[mid], m.mesh_vertnum[mid]
@@ -123,7 +161,7 @@ def main() -> None:
                 if not (OUT / "meshes" / fname).exists():
                     write_stl(OUT / "meshes" / fname, m.mesh_vert[va:va + vn], m.mesh_face[fa:fa + fn])
                 geom = f'<mesh filename="meshes/{fname}"/>'
-            elif t in (mujoco.mjtGeom.mjGEOM_BOX, mujoco.mjtGeom.mjGEOM_CYLINDER):
+            elif int(t) in PRIMITIVES:  # int로 견준다: pybind enum == numpy 정수는 거짓이라 `t in (enum, …)`은 늘 빗나갔다
                 fname = f"{name(b)}_{m.geom(g).name or g}.stl"
                 write_stl(OUT / "meshes" / fname, *primitive(t, m.geom_size[g]), simple=False)
                 geom = f'<mesh filename="meshes/{fname}"/>'
@@ -143,12 +181,19 @@ def main() -> None:
         else:
             joints.append(f'  <joint name="{name(b)}_fixed" type="fixed">\n    <parent link="{pname}"/>\n    <child link="{name(b)}"/>\n    {o}\n  </joint>')
     head = ["<?xml version=\"1.0\"?>", "<!--", "  생성 파일(sim/export_urdf.py). 직접 고치지 않는다.",
-            "  우리 팔: SO-101 + 레이저·카메라 끝단(sim/model/weld_arm.xml, ADR 0012·0015). 관절 이름은 MuJoCo와 같다.",
-            "  좌표: Z-up, m. 받침(root) = 팔 받침 바닥 가운데.", "-->", '<robot name="so101-weld">']
+            f"  우리 팔: {what}, sim/model/{xml}. 관절 이름은 MuJoCo와 같다.",
+            "  좌표: Z-up, m. 받침(root) = 팔 받침 바닥 가운데.", "-->", f'<robot name="{robot}">']
     head += [f'  <material name="{k}"><color rgba="{fmt(v)}"/></material>' for k, v in sorted(mats.items())]
     head.append('  <link name="root"/>')
     (OUT / "robot.urdf").write_text("\n".join(head + links + joints + ["</robot>", ""]), encoding="utf-8")
     print(f"URDF: 링크 {len(links)}, 관절 {sum('revolute' in j for j in joints)} → {OUT.relative_to(ROOT)}")
+
+
+
+def main() -> None:
+    import sys
+    for robot in (sys.argv[1:] or list(MODELS)):
+        export(robot)
 
 
 if __name__ == "__main__":

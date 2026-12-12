@@ -38,7 +38,8 @@ cmd_help() {
                           지도 다시 계산 → 요약 + data/rebuild/<scan>.npz
                           --publish 화면에 낸다(world/look·weld는 안 냄)  --recal 장착 다시 맞춤  --fresh 저장해 둔 모델 결과 안 씀
     frame [npz…]          지도 점을 프레임 실측과 견준 표 + data/rebuild/frame-map.png (기본: 가장 최근 npz)
-    video <녹화> [도]     둘러보기 녹화 → 다시 돌리기 형식(밑동 몇 도마다, 기본 3) → Spark로
+    thin [scan] [몫,…]    시점을 덜어 내며(기본 100,75,60,50,40,30,25,20,15%) 지도·프레임이 버티는지와 시간
+    video <녹화> [도]     둘러보기 녹화 → 다시 돌리기 형식(밑동 몇 도마다, 기본 6) → Spark로
     pull                  MIC의 둘러보기 녹화를 맥 data/scan-videos/로
 
   팔 (MIC가 움직인다. 맥은 신호만)
@@ -125,9 +126,21 @@ cmd_frame() {
   say "그림 data/rebuild/frame-map.png"
 }
 
+cmd_thin() {  # 시점을 덜어 내며 지도가 버티는지(ADR 0038)
+  need SPARK_SSH
+  local scan="${1:-latest}" keep="${2:-100,75,60,50,40,30,25,20,15}"
+  [ "$scan" = latest ] && scan="$(latest_scan)"
+  scan="${scan##*/}"
+  say "Spark에서 시점 덜어 내기: $scan · 남길 몫 $keep%"
+  $SSH "$SPARK_SSH" "cd $SPARK_DIR && mkdir -p data/rebuild && export PATH=$SPARK_ENV:\$PATH HF_HUB_OFFLINE=1 && python -u reality/exp/eval_thin.py data/scans/$scan --keep $keep --site $SITE --cell $CELL --out data/rebuild/thin-$scan.json"
+  mkdir -p data/rebuild
+  rsync -a "$SPARK_SSH:$SPARK_DIR/data/rebuild/thin-$scan.json" data/rebuild/
+  say "표 원본 data/rebuild/thin-$scan.json"
+}
+
 cmd_video() {
   need SPARK_SSH
-  local rec="${1:?./x video <녹화 이름 또는 경로> [도]}" deg="${2:-3}"
+  local rec="${1:?./x video <녹화 이름 또는 경로> [도]}" deg="${2:-6}"
   [ -d "$rec" ] || rec="data/scan-videos/$rec"
   $PY reality/video_scan.py "$rec" --every-deg "$deg"
   local out="data/scans/$(basename "$rec")-video"
@@ -172,6 +185,6 @@ cmd_docs() { python3 tools/docs-index.py; }
 c="${1:-help}"; shift || true
 case "$c" in
   help|-h|--help) cmd_help ;;
-  status|scans|log|live|sim|sync|map|frame|video|pull|scan|test|docs) "cmd_$c" "$@" ;;
+  status|scans|log|live|sim|sync|map|frame|thin|video|pull|scan|test|docs) "cmd_$c" "$@" ;;
   *) echo "모르는 명령: $c"; cmd_help; exit 2 ;;
 esac

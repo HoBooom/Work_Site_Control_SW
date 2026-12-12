@@ -26,6 +26,7 @@ import {
   ARM_REACH_M,
   ARM_REST,
   approachPose,
+  armTool,
   solveArm,
 } from "./live-arm";
 import {
@@ -1064,6 +1065,11 @@ function AroundLayer({
 }) {
   const real = look !== "shape";
   const hybrid = look === "hybrid" && !!around.base && !!haze;
+  // 팔의 끝단: 실물은 막대, 가상 팔 시연은 레이저(live-arm.armTool)
+  const tool = useMemo(
+    () => armTool(around, new URLSearchParams(window.location.search).get("tool")),
+    [around],
+  );
   const layers = hybridLayers({ photo: !!skin, splat: !!splat });
   const hazed = useHazedSkin(hybrid ? skin : null, haze);
   const padColor = useMemo(
@@ -1162,6 +1168,7 @@ function AroundLayer({
             at={around.base}
             yawDeg={arm.yawDeg}
             joints={arm.joints}
+            tool={tool}
             fallback={<Base at={around.base} />}
           />
         ) : (
@@ -1172,6 +1179,7 @@ function AroundLayer({
           at={around.base}
           yawDeg={arm.yawDeg}
           joints={ghost}
+          tool={tool}
           fallback={null}
           ghost
         />
