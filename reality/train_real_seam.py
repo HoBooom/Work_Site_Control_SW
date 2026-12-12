@@ -158,6 +158,7 @@ def main():
     ap.add_argument("--epochs", type=int, default=60)
     ap.add_argument("--folds", type=int, default=4)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--final-only", action="store_true", help="교차 검증 없이 전부로 한 번 학습해 가중치만")
     a = ap.parse_args()
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -166,6 +167,11 @@ def main():
     n = len(X)
     folds = np.array_split(np.arange(n), a.folds)  # 사진 번호 순서로 이어진 묶음
     res = {}
+    if a.final_only:
+        m, _ = run(X, Y, V, meta, np.arange(n), np.arange(1), a.init, a.epochs, dev, print)
+        torch.save(m.state_dict(), out / "real_seam_unet.pt")
+        print("saved", out / "real_seam_unet.pt")
+        return
     for name, init in (("scratch", None), ("sim", a.init)):
         if name == "sim" and not init:
             continue
