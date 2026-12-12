@@ -141,9 +141,10 @@
       "enum": [
         "on",
         "off",
-        "always_on"
+        "always_on",
+        "none"
       ],
-      "description": "찍을 때 레이저 상태(arm/status의 laser와 같다). off가 기본이다: 둘러보기는 레이저를 끄고 찍는다"
+      "description": "찍을 때 레이저 상태(arm/status의 laser와 같다). off가 기본이다: 둘러보기는 레이저를 끄고 찍는다 none: 레이저가 달려 있지 않다(막대 끝단, ADR 0034)"
     },
     "motion": {
       "type": "string",

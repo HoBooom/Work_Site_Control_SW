@@ -494,7 +494,9 @@ class Scanner:
         if max(abs(v) for v in loads) > LOAD_LIMIT:
             self.bus.hold()
             raise Abort("부하가 커서 멈췄다(무언가에 닿았을 수 있다): %s" % [round(v) for v in loads])
-        if look and self.laser_state() != "off":
+        # 레이저가 꺼졌거나(off) 달려 있지 않으면(none: 막대 끝단) 레이저 근접 감시는 하지 않는다. 부하 감시는 늘 한다.
+        # 2026-12-13 실물: 레이저 없이 always_on으로 두었더니 화면 구석의 빨간 펜치 손잡이를 레이저 점으로 보고 두 번 멈췄다
+        if look and self.laser_state() not in ("off", "none"):
             frame = self.grab() if frame is None else frame
             if frame is None:  # 새 영상이 없으면 앞을 못 본다: 보지 않고 움직이지 않는다
                 self.bus.hold()
@@ -551,7 +553,7 @@ class Scanner:
     def _send_view(self, scan_id, seq, total, ring, last, frame, q, ticks, rate=None):
         import base64
 
-        spot = None if self.laser_state() == "off" else find_laser(frame, line=self.laser_line)
+        spot = None if self.laser_state() in ("off", "none") else find_laser(frame, line=self.laser_line)
         body = {
             "scan_id": scan_id, "seq": seq, "total": total, "last": last, "ring": ring,
             "joints_deg": joints_dict(q), "ticks": [int(t) for t in ticks],

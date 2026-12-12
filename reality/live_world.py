@@ -38,6 +38,7 @@ class Cfg:
     tile_min: int = 40         # 조각 배율을 믿을 '지도대로' 점 수(모자라면 화면 전체 배율)
     err_k: float = 2.5         # 솟음·꺼짐 기준 = max(rise_mm, err_k × 이 장면의 높이 오차 중앙값)
     judge_max_err: float = 15.0  # 이 장면의 높이 오차 중앙값이 이보다 크면 바뀜을 판단하지 않는다(색만)
+    frame_margin_mm: float = 60.0  # 프레임 각재 선에서 이 안의 칸과 앞판 너머는 판단하지 않는다(ADR 0037: 각재는 높이 격자에 없다)
     judge_r_mm: float = 480.0  # 밑동에서 이보다 먼 칸은 판단하지 않는다(지도 구역 밖: 책상 너머·의자)
     near_mm: float = 70.0      # 카메라에서 이보다 가까운 점은 버린다(화면 가장자리의 우리 끝단·렌즈 앞)
     cam_gap_mm: float = 40.0   # 카메라 높이에서 이만큼 안쪽보다 높은 점은 버린다(작업대 위 물체가 카메라 높이까지 솟을 리 없다)
@@ -211,6 +212,31 @@ def world_grid(world: dict, place, cell: float = 4.0, box=BOX_MM) -> Grid:
     return g
 
 
+def frame_zone(world: dict, place, xs: np.ndarray, ys: np.ndarray, margin: float) -> np.ndarray | None:
+    """world.frame의 각재 가운데 선(밑동 좌표 xy)에서 margin 안인 칸. 프레임이 없으면 None"""
+    bars = (world.get("frame") or {}).get("bars") or []
+    if not bars:
+        return None
+    X, Y = np.meshgrid(xs, ys)
+    P = np.stack([X.ravel(), Y.ravel()], 1)
+    near = np.zeros(len(P), bool)
+    for b in bars:
+        a2 = place.to_base(np.array(b["a_mm"], float))[0][:2]
+        b2 = place.to_base(np.array(b["b_mm"], float))[0][:2]
+        d = b2 - a2
+        L2 = float(d @ d)
+        t = np.zeros(len(P)) if L2 < 1e-9 else np.clip((P - a2) @ d / L2, 0.0, 1.0)
+        near |= np.hypot(*(P - (a2 + t[:, None] * d)).T) < margin
+        if b.get("kind") == "top" and L2 > 1e-9:
+            # 앞판 너머: 기둥 사이 창으로 보이는 것은 지도(책상 높이 격자)와 견줄 수 없다
+            n = np.array([-d[1], d[0]]) / math.sqrt(L2)
+            base = place.to_base(np.array(world.get("base_mm") or [0.0, 0.0, 0.0], float))[0][:2] if world.get("base_mm") else np.zeros(2)
+            if (base - a2) @ n > 0:  # n은 팔 밑동에서 멀어지는 쪽
+                n = -n
+            near |= (P - a2) @ n > -margin
+    return near.reshape(X.shape)
+
+
 # ── 빛줄기 ──
 def march(g: Grid, o: np.ndarray, D: np.ndarray, n_max: int = 256) -> np.ndarray:
     """밑동 좌표 빛줄기 o + z·D(z = 카메라 z축 깊이) → 지도 윗면에 처음 닿는 z. 못 닿으면 inf"""
@@ -363,6 +389,11 @@ class LiveWorld:
         self.Emin = ndimage.minimum_filter(self.grid.E, self.cfg.nb)
         xs, ys = self.grid.centers()
         self.judge_zone = np.hypot(*np.meshgrid(xs, ys)) <= self.cfg.judge_r_mm
+        # 프레임(ADR 0037)은 높이 격자에 없다(각재라 칸마다 높이 하나로 못 그린다). 각재 둘레는 바뀜을 판단하지 않는다:
+        # 그대로 두면 지금 본 각재가 지도보다 솟아 보여 '새로 생김'이 된다(2026-12-13 실물: 6개)
+        self.frame_zone = frame_zone(world, self.place, xs, ys, self.cfg.frame_margin_mm)
+        if self.frame_zone is not None:
+            self.judge_zone &= ~self.frame_zone
         self.prev = []
         return True
 

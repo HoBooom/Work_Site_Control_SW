@@ -1,6 +1,7 @@
 """레이저 스위치: 둘러보기 때는 끄고(인식 모델이 붉은 점·반사를 보지 않게), 용접 실행 때 켠다. MIC 시스템 python3(3.8).
 
-  make(spec)      "auto" | "mega[:/dev/ttyACM0]" | "none" | "fake"
+  make(spec)      "absent" | "auto" | "mega[:/dev/ttyACM0]" | "none" | "fake"
+absent: 레이저가 달려 있지 않다(막대 끝단, ADR 0034). 상태 none
   sw.set(on)      켠다/끈다 → 상태 "on" | "off" | "always_on"(스위치가 없다)
   sw.state        지금 상태(arm/status·arm/view의 laser)
 
@@ -25,6 +26,20 @@ class NoSwitch:
 
     def __init__(self, why="스위치 없음"):
         self.why, self.state = why, "always_on"
+
+    def set(self, on):
+        return self.state
+
+    def close(self):
+        pass
+
+
+class Absent:
+    """레이저가 달려 있지 않다(막대 끝단, ADR 0034). 상태는 늘 none: 둘러보기는 레이저 점을 찾지 않고 레이저 근접 감시도 하지 않는다"""
+    kind = "absent"
+
+    def __init__(self):
+        self.why, self.state = "레이저 없음(막대 끝단)", "none"
 
     def set(self, on):
         return self.state
@@ -104,6 +119,8 @@ def make(spec="auto", log=print):
         return FakeSwitch()
     if spec == "none":
         return NoSwitch()
+    if spec == "absent":
+        return Absent()
     kind, _, port = spec.partition(":")
     ports = [port] if port else sorted(glob.glob("/dev/serial/by-id/*Arduino*")) or sorted(glob.glob("/dev/ttyACM*"))
     if not port:

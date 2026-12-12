@@ -887,7 +887,8 @@ def main():
     ap.add_argument("--record-dir", default=os.path.join(HERE, "..", "..", "data", "robot", "scan-videos"),
                     help="arm/scan.record일 때 연속 녹화를 둘 곳(둘러보기 id마다 폴더)")
     ap.add_argument("--fake-follow5", action="store_true", help="follow5 대신 가짜(팔 없이 시험)")
-    ap.add_argument("--laser", default="auto", help="레이저 스위치: auto(Mega를 찾아 보고 없으면 상시 켜짐) | mega[:포트] | none | fake (laser.py)")
+    ap.add_argument("--laser", default="absent",
+                    help="레이저: absent(달려 있지 않다 = 막대 끝단, ADR 0034. 기본) | auto(Mega를 찾아 보고 없으면 상시 켜짐) | mega[:포트] | none(스위치 없이 상시 켜짐) | fake (laser.py)")
     ap.add_argument("--model-version", default=os.environ.get("WELD_MODEL_VERSION", "rule-line-1"), help="경로를 낸 모델(정책) 버전. arm/plan에 실어 서버가 작업 기록에 남긴다. 지금은 팀원 규칙 기반 선 인식")
     args = ap.parse_args()
 

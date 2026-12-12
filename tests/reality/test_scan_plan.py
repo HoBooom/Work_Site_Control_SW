@@ -433,3 +433,44 @@ def test_frame_top_adds_one_row_that_sees_just_over_the_frame_top():
     assert top[0][0] == 90.0 and top[-1][0] == -90.0, "far는 −90→+90, top은 +90→−90"
     assert steps[-1][1] == q0 and steps[0][1] == q0
     assert len(S.runs(steps)) == 4
+
+
+def test_no_laser_state_skips_the_laser_proximity_guard(monkeypatch):
+    """막대 끝단(레이저 없음, ADR 0034): 상태 none이면 빨간 물건이 화면 구석에 있어도 근접 감시로 멈추지 않는다. 부하 감시는 남는다"""
+    import numpy as np
+    import pytest
+
+    import laser as LZ
+
+    sw = LZ.make("absent")
+    assert sw.state == "none" and sw.set(True) == "none" and sw.set(False) == "none"
+
+    class Bus:
+        def __init__(self, load=0.0):
+            self.load, self.held = load, False
+
+        def loads(self):
+            return [self.load] * 5
+
+        def hold(self):
+            self.held = True
+
+    red = np.zeros((600, 960, 3), np.uint8)
+    red[500:530, 915:945] = (40, 40, 255)  # 화면 오른쪽 아래의 빨간 덩어리(BGR)
+    sc = S.Scanner.__new__(S.Scanner)
+    sc.bus, sc.grab, sc.laser_line, sc.near_limit, sc.near_hits = Bus(), (lambda: red), None, 290.0, 0
+    sc.save_trip = lambda *a, **k: None
+    watch = sc._guard
+    monkeypatch.setattr(S, "find_laser", lambda frame, line=None: (930.0, 515.0))  # 빨간 덩어리를 레이저 점으로 본다(가운데서 499px)
+    sc.laser_state = lambda: "always_on"
+    with pytest.raises(S.Abort):  # 예전처럼 켜져 있다고 두면 두 번 만에 멈춘다
+        for _ in range(4):
+            watch(look=True, frame=red)
+    sc.near_hits = 0
+    sc.laser_state = lambda: "none"
+    for _ in range(4):
+        watch(look=True, frame=red)
+    assert sc.near_hits == 0
+    sc.bus = Bus(load=90.0)
+    with pytest.raises(S.Abort):
+        watch(look=True, frame=red)

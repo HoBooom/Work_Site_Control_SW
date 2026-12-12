@@ -566,9 +566,9 @@ export interface ArmStatus {
   };
   message?: string;
   /**
-   * 레이저 상태: on 켬(용접 실행 중·그 밖), off 끔(둘러보기 중: 인식 모델이 붉은 점을 보지 않게), always_on 스위치가 없어 늘 켜져 있다(상시 전원: 둘러보기 영상에서 점을 지워 쓴다)
+   * 레이저 상태: on 켬(용접 실행 중·그 밖), off 끔(둘러보기 중: 인식 모델이 붉은 점을 보지 않게), always_on 스위치가 없어 늘 켜져 있다(상시 전원: 둘러보기 영상에서 점을 지워 쓴다) none: 레이저가 달려 있지 않다(막대 끝단, ADR 0034)
    */
-  laser?: 'on' | 'off' | 'always_on';
+  laser?: 'on' | 'off' | 'always_on' | 'none';
 }
 
 /**
@@ -668,9 +668,9 @@ export interface ArmView {
     fov_deg?: number;
   };
   /**
-   * 찍을 때 레이저 상태(arm/status의 laser와 같다). off가 기본이다: 둘러보기는 레이저를 끄고 찍는다
+   * 찍을 때 레이저 상태(arm/status의 laser와 같다). off가 기본이다: 둘러보기는 레이저를 끄고 찍는다 none: 레이저가 달려 있지 않다(막대 끝단, ADR 0034)
    */
-  laser?: 'on' | 'off' | 'always_on';
+  laser?: 'on' | 'off' | 'always_on' | 'none';
   /**
    * 이 시점을 서서 찍었나(stop, 없으면 stop), 움직이는 중에 찍었나(sweep, ADR 0032)
    */
