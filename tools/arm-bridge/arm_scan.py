@@ -436,7 +436,8 @@ class Scanner:
         self.trip_dir, self.scan_id = trip_dir, None
         self.near_limit, self.near_hits = NEAR_R_PX, 0
         self.laser_line = load_laser_line()
-        self.contact, self.contact_air, self._gl, self._qr_prev = False, 0.0, [], None  # 막대기 끝이 닿아 있나(아크광 시연, 2026-12-12)
+        self.contact, self.contact_air, self._gl, self._qr_prev = False, 0.0, [], None
+        self.glide_prog, self._g0k = 0, 0  # 막대기 끝이 닿아 있나(아크광 시연, 2026-12-12)
 
     def home_near_limit(self):
         """시작 자세의 레이저 점으로 근접 문턱을 정한다: max(NEAR_R_PX, 시작 자세 + NEAR_MARGIN_PX)"""
@@ -878,11 +879,13 @@ class Scanner:
                     if not getattr(self, "_gliding", False):
                         self.bus.set_speed(min(self.speed, TRACE_SPEED), accel=10)
                         self._gliding = True
+                        self._g0k = k
                     qc = list(path[k])
                     if glide_lead and self._qr_prev is not None:  # 늦게 따라오는 밑동·팔꿈치를 늦은 만큼 미리 더 보낸다(2026-12-12: 2→1에서 밑동 0.4~0.7°·팔꿈치 2° 늦어 옆으로 밀렸다)
                         for j in (0, 2):
                             qc[j] += max(-1.5, min(1.5, float(glide_lead) * (path[k - 1][j] - self._qr_prev[j])))
                     self.bus.goal(self.cal.to_ticks(qc))
+                    self.glide_prog = k - self._g0k + 1  # 이 획에서 보낸 걸음 수(실시간 보간의 설정점, 2026-12-13)
                     time.sleep(float(glide[k]))
                     if glide_lead:
                         self._qr_prev = self.cal.to_deg(self.bus.positions())

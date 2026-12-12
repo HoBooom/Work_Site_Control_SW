@@ -610,7 +610,12 @@ class Bridge:
             def pump_loop():
                 sys.path.insert(0, os.path.expanduser("~/Adventech-Aiot/laser_tracker"))
                 from arc_filter import ArcSim, PRESETS
-                sim, vw, vr = None, None, None
+                sim, vw, vr, vl = None, None, None, None
+                li = None
+                if tr.get("live_interp"):  # 아크 화면만 보고 실시간 보간(2026-12-13): 계획 경로·지금 설정점·토치 자취를 그린다
+                    from live_interp import LiveInterp
+                    lo = tr["live_interp"]
+                    li = LiveInterp(lo.get("photos"), lo.get("ratio"), int(lo.get("n_steps", 12)), float(lo.get("step_s", 0.25)))
                 try:
                     while live["run"]:
                         f = read()
@@ -632,15 +637,24 @@ class Bridge:
                         if vw is None:
                             vw = cv2.VideoWriter(os.path.join(rec_dir, "arc.mp4"), cv2.VideoWriter_fourcc(*"mp4v"), 15.0, (w, h))
                         vw.write(up)
+                        if li is not None:
+                            gl = bool(sc is not None and getattr(sc, "_gliding", False))
+                            up = li.update(up, on, gl, time.time(), progress=getattr(sc, "glide_prog", None) if gl else None)
+                            if vl is None:
+                                vl = cv2.VideoWriter(os.path.join(rec_dir, "arc_live.mp4"), cv2.VideoWriter_fourcc(*"mp4v"), 10.0, (w, h))
+                            vl.write(up)
                         ok, jpg = cv2.imencode(".jpg", cv2.rotate(up, cv2.ROTATE_180), [cv2.IMWRITE_JPEG_QUALITY, 75])
                         if ok:
                             self.m.frame(jpg.tobytes())
                 except Exception as e:  # noqa: BLE001
                     log("아크광 화면 멈춤:", e)
                 finally:
-                    for v in (vw, vr):
+                    for v in (vw, vr, vl):
                         if v is not None:
                             v.release()
+                    if li is not None:
+                        for line in li.summary():
+                            log("실시간 보간:", line)
 
             pump = threading.Thread(target=pump_loop, daemon=True)
             pump.start()
