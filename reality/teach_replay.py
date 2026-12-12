@@ -27,6 +27,7 @@ def main():
     ap.add_argument("--approach", type=float, default=40.0)
     ap.add_argument("--step-deg", type=float, default=0.5)
     ap.add_argument("--out", default="teach_traces.json")
+    ap.add_argument("--waypoint", action="store_true", help="사이를 잇지 않고 가르친 점만(브리지 waypoint 모드와 함께)")
     a = ap.parse_args()
     rig = recon.real_rig()
     drop = {int(x) for x in a.drop.split(",") if x}
@@ -50,12 +51,15 @@ def main():
     look, e = solve(rig, hov[0], tip_cam, tip_world(rig, hov[0], tip_cam) - a.approach * ax0, hov[0], w_ref=0.05)
     path = [hov[0]]
     for qa, qb in zip(hov, hov[1:]):
+        if a.waypoint:
+            path.append(qb)
+            continue
         n = max(1, int(np.ceil(np.abs(qb[:4] - qa[:4]).max() / a.step_deg)))
         path += [qa + (qb - qa) * (i / n) for i in range(1, n + 1)]
     path = [[round(float(v), 2) for v in q] for q in path]
     n = len(path)
     out = {a.corner: {"look_deg": [round(float(v), 2) for v in look], "path": {"joints_path": path, "kinds": ["weld"] * n, "seam": ["%s-teach" % a.corner] * n,
-           "order": ["%s-teach" % a.corner]}, "teach": {"points": P, "touch_mm": [t.round(2).tolist() for t in touch], "hover_mm": a.hover,
+           "order": ["%s-teach" % a.corner], "ok": True}, "teach": {"points": P, "touch_mm": [t.round(2).tolist() for t in touch], "hover_mm": a.hover,
            "tip_px": a.tip_px, "tip_depth_mm": a.tip_depth}}}
     json.dump(out, open(a.out, "w", encoding="utf-8"), ensure_ascii=False)
     print("경로 %d점, 접근 자세 %s, 첫 점까지 %.1f° → %s" % (n, out[a.corner]["look_deg"], np.abs(np.array(path[0][:4]) - look[:4]).max(), a.out))

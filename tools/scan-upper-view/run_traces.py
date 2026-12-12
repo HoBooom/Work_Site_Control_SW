@@ -21,6 +21,8 @@ ap.add_argument("--only", default="")
 ap.add_argument("--step-ms", type=int, default=400)
 ap.add_argument("--per-line", action="store_true", help="예전 방식: 선마다 따로(선 사이에 바라보기 자세로 물러난다)")
 ap.add_argument("--exposure", default="20", help="따라가는 동안 카메라 노출(100µs 단위). 20 = 2ms: 점 넓이 자동의 1/3, 번짐 없음(2026-12-11). 0이면 자동 그대로")
+ap.add_argument("--smooth", action="store_true", help="점마다 멈추지 않고 잇기(기록은 6점마다)")
+ap.add_argument("--waypoint", action="store_true", help="경로를 잘게 자르지 않은 점만 한 번에(관절 빠르기를 나눠 같이 닿게)")
 ap.add_argument("--no-align", action="store_true", help="따라가기 전 모서리 맞추기를 하지 않는다")
 ap.add_argument("--min-resp", type=float, default=0.10, help="맞추기 상관 세기가 이보다 작으면 고치지 않는다")
 ap.add_argument("--max-shift-mm", type=float, default=25.0, help="세상이 이보다 많이 움직였으면 그 모서리를 건너뛴다(다시 둘러보기)")
@@ -152,7 +154,7 @@ for corner in a.order.split(","):
         msg = {"v": 1, "ts": int(time.time() * 1000), "plan_id": pid, "task_id": "frame-trace", "approve": True,
                "trace": {"label": "%s 모서리" % corner, "joints_path": [[round(x, 2) for x in q] for q in path],
                          "return_deg": tr[corner]["look_deg"], "step_ms": a.step_ms, "dwell_ms": 1200,
-                         "laser_px": cp.get("laser_px"), "max_laser_miss": a.max_laser_miss, "beam_px": tr[corner].get("beam_px"),
+                         "laser_px": cp.get("laser_px"), "max_laser_miss": a.max_laser_miss, "smooth": a.smooth, "waypoint": a.waypoint, "beam_px": tr[corner].get("beam_px"),
                          **({"exposure": float(a.exposure)} if a.exposure and float(a.exposure) > 0 else {})}}
         log("  레이저 이어 가기", corner, " → ".join(cp["order"]), "점", len(cp["joints_path"]))
         c.publish(B + "arm/decision", json.dumps(msg), qos=1)

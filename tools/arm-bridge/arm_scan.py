@@ -733,7 +733,7 @@ class Scanner:
             goal = [g + max(-FINE_PUSH_TICKS, min(FINE_PUSH_TICKS, e)) for g, e in zip(goal, err)]
         return pos
 
-    def trace(self, path, q_return, step_s=0.33, dwell_s=1.2, label="weld", record=None):
+    def trace(self, path, q_return, step_s=0.33, dwell_s=1.2, label="weld", record=None, smooth=False, rec_every=6, waypoint=False):
         """지도로 낸 이음선 경로(ADR 0030)를 따라간다. 지금 자세 → 첫 점(10°씩) → 머묾 → 점마다 서고 → 끝에서 머묾 → q_return.
         감시는 부하·정지(레이저 점은 이음선 위라 근접 감시는 쉰다). 그만두면 그 자리에 섰다가 q_return으로 물러난다.
         record(k, n, q_target, q_read) → 점마다 부른다(영상·레이저 점 기록). (끝까지 했나, 까닭)"""
@@ -761,6 +761,31 @@ class Scanner:
             time.sleep(dwell_s)
             for k in range(1, n):
                 t0 = time.time()
+                if waypoint:  # 가르친 점만(2026-12-12): 잘게 자르지 않고 한 번에 보낸다. 관절마다 빠르기를 나눠 같이 닿게 → 서보가 한 번에 부드럽게
+                    goal = self.cal.to_ticks(path[k])
+                    cur = self.bus.positions()
+                    dist = [abs(g - c) for g, c in zip(goal, cur)]
+                    T = max(max(dist) / float(TRACE_SPEED), 0.3)
+                    if hasattr(self.bus, "set_speeds"):
+                        self.bus.set_speeds([max(8, int(round(dd / T))) for dd in dist])
+                    self.bus.goal(goal)
+                    pos = self._wait(goal, timeout=T * 2 + 1.5)
+                    self._guard(False)
+                    if record:
+                        record(k, n, path[k], self.cal.to_deg(pos))
+                    self.status("running", 0.02 + 0.93 * k / float(n - 1), "weld")
+                    continue
+                if smooth:  # 멈추지 않고 잇기(2026-12-12): 도착을 기다리지 않고 목표만 step_s마다 앞으로 민다. 기록은 rec_every점마다
+                    self.bus.goal(self.cal.to_ticks(path[k]))
+                    if k % rec_every == 0 or k == n - 1:
+                        self._guard(False)
+                        if record:
+                            record(k, n, path[k], self.cal.to_deg(self.bus.positions()))
+                    self.status("running", 0.02 + 0.93 * k / float(n - 1), "weld")
+                    rest = step_s - (time.time() - t0)
+                    if rest > 0:
+                        time.sleep(rest)
+                    continue
                 pos = self.settle(path[k], timeout=max(0.4, step_s * 2))
                 self._guard(False)
                 if record:
@@ -819,6 +844,9 @@ class FakeBus:
         self.torque = [True] * len(self.ids)
 
     def set_speed(self, speed=300, accel=20):
+        pass
+
+    def set_speeds(self, speeds):
         pass
 
     def goal(self, ticks):
