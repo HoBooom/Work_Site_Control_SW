@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>이음새 밑그림 검토</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:12px;background:#111;color:#eee}
+canvas{cursor:crosshair;border:1px solid #444;max-width:100%}
+button{margin:2px;padding:5px 10px;font-size:14px;background:#333;color:#eee;border:1px solid #555;border-radius:4px}
+button.on{background:#2a6;border-color:#2a6}button.bad{background:#a33;border-color:#a33}button.edit{background:#c80;border-color:#c80}
+#strip{display:flex;flex-wrap:wrap;gap:3px;margin-bottom:8px}
+#strip button{padding:3px 6px;font-size:12px}#strip .done{border-color:#2a6;color:#7f7}#strip .cur{background:#2a6;color:#fff}
+#side{display:inline-block;vertical-align:top;margin-left:12px;width:340px;font-size:14px}
+.row{margin:6px 0;padding:6px;border:1px solid #333;border-radius:4px}
+.help{color:#aaa;font-size:13px;line-height:1.5}
+#status{color:#7f7;margin-top:8px}
+</style></head><body>
+<div id="strip"></div>
+<div><canvas id="cv" width="960" height="600"></canvas><div id="side"></div></div>
+<script>
+const SET=new URLSearchParams(location.search).get("set")||"scan-demo-231336";
+const BASE=`../../data/seam-dataset/${SET}/`;
+const COL={S1:"#3bc8ff",S2:"#ff9a3b",S3:"#7bff7b",N1:"#ff7bff",N2:"#ffff5b",N3:"#ffffff"};
+let D=null,R={},cur=0,img=new Image(),edit=null,pend=null,mouse=null;
+const cv=document.getElementById("cv"),ctx=cv.getContext("2d");
+const key=(it,c)=>it.image+"/"+c.id;
+function rev(it,c){return R[key(it,c)]||(R[key(it,c)]={corner:"ok",seams:{}});}
+async function boot(){
+  D=await (await fetch(BASE+"drafts.json")).json();
+  try{const r=await fetch(BASE+"reviews.json",{cache:"no-store"});if(r.ok)R=(await r.json()).reviews||{};}catch(e){}
+  const ls=localStorage.getItem("seamrev_"+SET);if(ls&&!Object.keys(R).length)R=JSON.parse(ls);
+  show(0);
+}
+function done(it){return it.corners.every(c=>{const r=R[key(it,c)];return r&&(r.corner=="bad"||c.seams.every(s=>r.seams[s.id]));});}
+function strip(){document.getElementById("strip").innerHTML=D.items.map((it,i)=>`<button class="${i==cur?'cur':''} ${done(it)?'done':''}" onclick="show(${i})">${it.seq}</button>`).join("");}
+function show(i){cur=(i+D.items.length)%D.items.length;edit=null;pend=null;img=new Image();img.onload=draw;img.src=BASE+"images/"+D.items[cur].image;if(img.complete)draw();side();strip();}
+function line(c){return c.seams;}
+function side(){
+  const it=D.items[cur];let h=`<b>사진 ${it.seq}</b> (${it.ring}) · ${cur+1}/${D.items.length}<br>`;
+  it.corners.forEach((c,ci)=>{const r=rev(it,c);
+    h+=`<div class="row"><b>${c.id}</b> 코너 (${c.dist_mm}mm) <button class="${r.corner=='ok'?'on':''}" onclick="setC(${ci},'ok')">자리 맞음</button><button class="${r.corner=='bad'?'bad':''}" onclick="setC(${ci},'bad')">틀림/안 보임</button>`;
+    if(r.corner!="bad"){
+      c.seams.forEach(s=>{const v=r.seams[s.id];const st=v&&v.state;
+        h+=`<div><span style="color:${COL[s.id]}">■ ${s.id}${s.assumed?' (가정)':''}</span> <button class="${st=='ok'?'on':''}" onclick="setS(${ci},'${s.id}','ok')">맞음</button><button class="${st=='edit'?'edit':''}" onclick="startEdit(${ci},'${s.id}')">다시 긋기</button><button class="${st=='none'?'bad':''}" onclick="setS(${ci},'${s.id}','none')">없음</button></div>`;});
+      (r.extra||[]).forEach((e,k)=>h+=`<div><span style="color:${COL['N'+(k+1)]||'#fff'}">■ 추가 ${k+1}</span> <button onclick="delExtra(${ci},${k})">지우기</button></div>`);
+      h+=`<button onclick="startEdit(${ci},null)">+ 빠진 이음새 긋기</button>`;}
+    h+=`</div>`;});
+  h+=`<div><button onclick="allOk()">이 사진 모두 맞음 (A)</button> <button onclick="show(cur-1)">◀</button><button onclick="show(cur+1)">▶</button></div>`;
+  h+=`<div><button onclick="saveFile()">파일로 저장</button></div><div id="status"></div>`;
+  h+=`<p class="help">점선 = 자동 밑그림, 실선 = 확인한 선. <b>다시 긋기</b>: 이음새 시작점(코너 쪽) → 끝점을 차례로 클릭. 코너 빨간 점이 틀리면 '틀림'. 바뀐 내용은 브라우저에 바로 저장되고 '파일로 저장'을 누르면 reviews.json에 씁니다. 키: ←/→ 사진, A 모두 맞음, Esc 긋기 취소.</p>`;
+  document.getElementById("side").innerHTML=h;
+}
+function persist(){localStorage.setItem("seamrev_"+SET,JSON.stringify(R));side();strip();draw();}
+function setC(ci,v){rev(D.items[cur],D.items[cur].corners[ci]).corner=v;persist();}
+function setS(ci,sid,st){const it=D.items[cur],c=it.corners[ci],s=c.seams.find(x=>x.id==sid);rev(it,c).seams[sid]=st=="ok"?{state:"ok",px:[s.draft_px[0],s.draft_px[s.draft_px.length-1]]}:{state:st};persist();}
+function startEdit(ci,sid){edit={ci,sid};pend=null;document.getElementById("status").textContent=(sid||"추가 이음새")+": 시작점 클릭";}
+function delExtra(ci,k){rev(D.items[cur],D.items[cur].corners[ci]).extra.splice(k,1);persist();}
+function allOk(){const it=D.items[cur];it.corners.forEach((c,ci)=>{const r=rev(it,c);if(r.corner=="bad")return;r.corner="ok";c.seams.forEach(s=>{if(!r.seams[s.id])setS(ci,s.id,"ok");});});persist();}
+function pos(e){const b=cv.getBoundingClientRect();return[(e.clientX-b.left)*cv.width/b.width,(e.clientY-b.top)*cv.height/b.height].map(v=>Math.round(v*10)/10);}
+cv.addEventListener("click",e=>{if(!edit)return;const p=pos(e);if(!pend){pend=p;document.getElementById("status").textContent="끝점 클릭";draw();return;}
+  const it=D.items[cur],c=it.corners[edit.ci],r=rev(it,c);
+  if(edit.sid)r.seams[edit.sid]={state:"edit",px:[pend,p]};else(r.extra=r.extra||[]).push([pend,p]);
+  edit=null;pend=null;persist();});
+cv.addEventListener("mousemove",e=>{mouse=pos(e);if(pend)draw();});
+document.addEventListener("keydown",e=>{if(e.key=="ArrowRight")show(cur+1);if(e.key=="ArrowLeft")show(cur-1);if(e.key=="a"||e.key=="A")allOk();if(e.key=="Escape"){edit=null;pend=null;draw();}});
+function seg(a,b,c,w,dash){ctx.strokeStyle=c;ctx.lineWidth=w;ctx.setLineDash(dash||[]);ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.stroke();ctx.setLineDash([]);}
+function draw(){
+  ctx.drawImage(img,0,0,cv.width,cv.height);const it=D.items[cur];
+  it.corners.forEach(c=>{const r=rev(it,c);
+    ctx.fillStyle=r.corner=="bad"?"#888":"#ff2020";ctx.beginPath();ctx.arc(...c.node_px,6,0,7);ctx.fill();
+    ctx.font="bold 18px sans-serif";ctx.fillText(c.id,c.node_px[0]+10,c.node_px[1]+22);
+    if(r.corner=="bad")return;
+    c.seams.forEach(s=>{const v=r.seams[s.id];
+      if(v&&v.px)seg(v.px[0],v.px[1],COL[s.id],4);
+      else if(!v||v.state!="none")seg(s.draft_px[0],s.draft_px[s.draft_px.length-1],COL[s.id],2,[7,5]);});
+    (r.extra||[]).forEach((e,k)=>seg(e[0],e[1],COL["N"+(k+1)]||"#fff",4));});
+  if(pend){ctx.fillStyle="#fff";ctx.beginPath();ctx.arc(...pend,5,0,7);ctx.fill();if(mouse)seg(pend,mouse,"#fff",2,[6,4]);}
+}
+async function saveFile(){const n=D.items.filter(done).length;
+  const r=await fetch(`/save/${SET}`,{method:"POST",body:JSON.stringify({set:SET,saved:Date.now(),done_images:n,reviews:R})});
+  document.getElementById("status").textContent=r.ok?`저장함 (${n}/${D.items.length}장 끝)`:"저장 실패";}
+boot();
+</script></body></html>
