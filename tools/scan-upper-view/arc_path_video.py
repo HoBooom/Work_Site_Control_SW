@@ -82,17 +82,41 @@ def main(d):
             Hstep = step_h(cam[i - 1], cam[i], mask)  # i-1 → i
             to_ref.append(to_ref[-1] @ np.linalg.inv(Hstep))
         trail = np.array([warp(H, [TIP])[0] for H in to_ref])  # 기준 장면에서 끝이 지나간 자리
-        a, b = trail[0], trail[-1]
+        # 아크는 닿는 순간 켜지지만, 그 뒤 더 눌러 앉히기·머묾(약 1.3초) 동안 끝은 이음선이 아니라 누르는 쪽으로 움직인다.
+        # 미끄러지기 시작하는 장 = 앞쪽 절반에서 움직임이 가장 작은 곳(머묾)의 끝 → 보간선의 시작
+        # 머묾 = 앞쪽 절반에서 4장 넘게 거의 서 있는 마지막 구간. 그 뒤 끝 점 쪽으로 3px 넘게 나아간 장부터가 미끄러지기
+        sp = np.r_[0, np.linalg.norm(np.diff(trail, axis=0), axis=1)]
+        half = max(8, len(trail) // 2)
+        still_end, run = 0, 0
+        for j in range(1, half):
+            run = run + 1 if sp[j] < 0.6 else 0
+            if run >= 4:
+                still_end = j
+        u0 = trail[-1] - trail[still_end]
+        u0 = u0 / (np.linalg.norm(u0) + 1e-9)
+        prog = (trail - trail[still_end]) @ u0
+        ahead = [j for j in range(still_end, len(trail)) if prog[j] > 3.0]
+        g0 = max(still_end, (ahead[0] - 1) if ahead else still_end)
+        # 장면 움직임 재기의 지글거림을 걸러 그린다(가운데 5장 평균)
+        k5 = np.ones(5) / 5
+        smooth = trail.copy()
+        if len(trail) > 9:
+            for c in range(2):
+                smooth[2:-2, c] = np.convolve(trail[:, c], k5, mode="valid")
+        trail = smooth
+        a, b = trail[g0], trail[-1]
         plan = np.array([a + (b - a) * k / N_STEPS for k in range(N_STEPS + 1)])
         # 곧은 보간선에서 지나간 길이 얼마나 벗어났나(px, 기준 장면)
         u = (b - a) / (np.linalg.norm(b - a) + 1e-9)
-        off = np.abs((trail - a) @ np.array([-u[1], u[0]]))
+        off = np.abs((trail[g0:] - a) @ np.array([-u[1], u[0]]))
         report.append((names[r], float(np.linalg.norm(b - a)), float(np.median(off)), float(off.max())))
+        print("%s: 미끄러지기 시작 = 아크 켜진 뒤 %d장째" % (names[r], g0))
         hold = 25  # 획이 끝난 뒤에도 잠깐 보인다
         for j, i in enumerate(range(s, min(n, e + hold + 1))):
             H = to_ref[min(j, len(to_ref) - 1)]
             Hi = np.linalg.inv(H)
-            draw[i] = (warp(Hi, plan), warp(Hi, trail[:min(j, len(trail) - 1) + 1]), names[r], i > e)
+            jt = min(j, len(trail) - 1)
+            draw[i] = (warp(Hi, plan), warp(Hi, trail[g0:jt + 1]) if jt > g0 else np.zeros((0, 2)), names[r], i > e)
     vw = cv2.VideoWriter(os.path.join(d, "arc_path.mp4"), cv2.VideoWriter_fourcc(*"mp4v"), 15.0, (w, h))
     for i in range(n):
         f = arc[i].copy()
