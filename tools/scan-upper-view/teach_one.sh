@@ -12,6 +12,15 @@ import json, sys, time
 d, k, sid, f, q = sys.argv[1:]
 q = json.loads(q)["joints_deg"]
 row = {"k": int(k), "t": int(time.time() * 1000), "q": [round(v, 2) for v in q], "snap": sid, "file": f}
+dot = None
+if f:
+    import cv2, numpy as np
+    a = cv2.imread(f); h = cv2.cvtColor(a, cv2.COLOR_BGR2HSV)
+    m = (((h[..., 0] < 8) | (h[..., 0] > 170)) & (h[..., 1] > 120) & (h[..., 2] > 90)).astype(np.uint8)
+    n, _, st, c = cv2.connectedComponentsWithStats(m)
+    if n > 1:
+        i = 1 + int(np.argmax(st[1:, 4])); dot = [round(float(c[i][0]), 1), round(float(c[i][1]), 1)]
+row["red_px"] = dot
 open(d + "/points.jsonl", "a").write(json.dumps(row) + "\n")
-print("점 %s %s %s" % (k, row["q"], f.split("/")[-1] if f else "사진 없음"))
+print("점 %s %s %s 빨간 점 %s" % (k, row["q"], f.split("/")[-1] if f else "사진 없음", dot))
 PY
