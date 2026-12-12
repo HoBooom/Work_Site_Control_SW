@@ -38,6 +38,7 @@ cmd_help() {
                           지도 다시 계산 → 요약 + data/rebuild/<scan>.npz
                           --publish 화면에 낸다(world/look·weld는 안 냄)  --recal 장착 다시 맞춤  --fresh 저장해 둔 모델 결과 안 씀
     frame [npz…]          지도 점을 프레임 실측과 견준 표 + data/rebuild/frame-map.png (기본: 가장 최근 npz)
+    orbit [scan]          네 방법(깊이 모델 하나 · Cosmos3 · NeoVerse · Ours)을 같은 서라운드 길로 견주는 2×2 영상
     thin [scan] [몫,…]    시점을 덜어 내며(기본 100,75,60,50,40,30,25,20,15%) 지도·프레임이 버티는지와 시간
     video <녹화> [도]     둘러보기 녹화 → 다시 돌리기 형식(밑동 몇 도마다, 기본 6) → Spark로
     pull                  MIC의 둘러보기 녹화를 맥 data/scan-videos/로
@@ -138,6 +139,35 @@ cmd_thin() {  # 시점을 덜어 내며 지도가 버티는지(ADR 0038)
   say "표 원본 data/rebuild/thin-$scan.json"
 }
 
+cmd_orbit() {  # 네 방법을 같은 서라운드 길로 견주는 2×2 영상(ADR 0039)
+  need SPARK_SSH
+  local scan="${1:-latest}"
+  [ "$scan" = latest ] && scan="$(latest_scan)"
+  scan="${scan##*/}"
+  local O=data/wm/orbit E=reality/exp/orbit_compare.py
+  [ -f "data/rebuild/$scan.npz" ] || cmd_map "$scan"
+  mkdir -p data/scans
+  rsync -a --exclude cache --exclude matches.npz --exclude map_v2.npz "$SPARK_SSH:$SPARK_DIR/data/scans/$scan/" "data/scans/$scan/"
+  say "서라운드 길 내보내기"
+  $PY $E export "data/scans/$scan" "data/rebuild/$scan.npz" $O
+  cmd_sync >/dev/null
+  $SSH "$SPARK_SSH" "mkdir -p $SPARK_DIR/$O"
+  rsync -a --delete $O/cosmos_in $O/neo_in $O/path.json "$SPARK_SSH:$SPARK_DIR/$O/"
+  say "Spark: 깊이 모델 하나(1판) → Cosmos3 → NeoVerse (NeoVerse 동안 지도·실시간 서비스를 내렸다가 다시 띄운다, 약 6분)"
+  $SSH "$SPARK_SSH" "cd $SPARK_DIR && R=\$HOME/$SPARK_DIR/$O && rm -rf \$R/cosmos_out \$R/neo_out && \
+    HF_HUB_OFFLINE=1 PATH=$SPARK_ENV:\$PATH python -u reality/world.py --replay data/scans/$scan --site $SITE --cell $CELL --depth mapanything-mv --out data/rebuild/v1-$scan.json > data/rebuild/v1-$scan.log 2>&1; \
+    HF_HUB_OFFLINE=1 \$HOME/env_cosmos/bin/python reality/exp/wm_cosmos.py \$R/cosmos_in \$R/cosmos_out --rings orbit --variants true > \$R/cosmos.log 2>&1; \
+    export BROKER=$BROKER:1883 LIVE_ENV=\$HOME/env_dp2 DEPTH=depthpro2-b LIVE_FOV=50.8 RATE=10; \
+    bash reality/spark.sh stop live; bash reality/spark.sh stop world; \
+    (cd \$HOME/src/wm/NeoVerse && HF_HUB_OFFLINE=1 \$HOME/env_neo/bin/python \$HOME/$SPARK_DIR/reality/exp/wm_neoverse.py \$R/neo_in \$R/neo_out --chase \$R/neo_in --context 16 --prior > \$R/neo.log 2>&1); \
+    bash reality/spark.sh start world; bash reality/spark.sh start live" | tail -4
+  rsync -a "$SPARK_SSH:$SPARK_DIR/$O/cosmos_out" "$SPARK_SSH:$SPARK_DIR/$O/neo_out" $O/
+  rsync -a "$SPARK_SSH:$SPARK_DIR/data/rebuild/v1-$scan.json" data/rebuild/
+  $PY $E render $O --ours "data/rebuild/$scan.npz" --v1 "data/rebuild/v1-$scan.json"
+  $PY $E grid $O --out $O/orbit-compare.mp4
+  say "영상 $O/orbit-compare.mp4"
+}
+
 cmd_video() {
   need SPARK_SSH
   local rec="${1:?./x video <녹화 이름 또는 경로> [도]}" deg="${2:-6}"
@@ -185,6 +215,6 @@ cmd_docs() { python3 tools/docs-index.py; }
 c="${1:-help}"; shift || true
 case "$c" in
   help|-h|--help) cmd_help ;;
-  status|scans|log|live|sim|sync|map|frame|thin|video|pull|scan|test|docs) "cmd_$c" "$@" ;;
+  status|scans|log|live|sim|sync|map|frame|thin|orbit|video|pull|scan|test|docs) "cmd_$c" "$@" ;;
   *) echo "모르는 명령: $c"; cmd_help; exit 2 ;;
 esac
