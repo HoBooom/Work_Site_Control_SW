@@ -682,8 +682,12 @@ class Bridge:
         return got
 
     def servo_cmd(self, msg):
-        """{"id": 5, "torque": false|true}. 쉬는 중(searching·waiting)에만. 힘을 줄 때는 그 자리를 목표로 먼저 적어 움직이지 않게"""
+        """{"id": 5, "torque": false|true}. 쉬는 중(searching·waiting)에만. 힘을 줄 때는 그 자리를 목표로 먼저 적어 움직이지 않게.
+        {"jog": [관절 번호 0~4, deg]}: 힘을 준 채 한 관절을 조금(±5° 안) 움직인다(막대기 끝을 손 대신 버튼으로 대기, 2026-12-12)"""
         import sts as STS
+
+        if "jog" in msg:
+            return self.jog(msg)
 
         sid, on = int(msg.get("id", 0)), bool(msg.get("torque"))
         if self.phase not in ("searching", "waiting") or sid not in (1, 2, 3, 4, 5):
@@ -700,6 +704,41 @@ class Bridge:
         q = SC.Calib().to_deg(bus.positions())
         log("서보 %d 힘 %s, 지금 관절 각 %s" % (sid, "줌" if on else "뺌", [round(v, 1) for v in q]))
         self.m.send("servo_state", {"id": sid, "torque": on, "joints_deg": [round(v, 2) for v in q]}, qos=1)
+
+    def jog(self, msg):
+        """버튼 한 번 = 한 관절 조금. 목표는 앞 jog 목표에 더한다(읽은 각은 처짐만큼 덜 가 있어 더하면 조금씩 기어간다).
+        앞 목표가 지금 읽은 각과 3° 넘게 다르면(그새 다른 동작·손) 읽은 각에서 다시 시작"""
+        if self.phase not in ("searching", "waiting"):
+            log("jog 거절:", msg, self.phase)
+            return
+        try:
+            j, d = int(msg["jog"][0]), max(-5.0, min(5.0, float(msg["jog"][1])))
+        except (KeyError, ValueError, TypeError, IndexError):
+            return
+        if j not in range(5):
+            return
+        bus = self.servo_bus()
+        cal = SC.Calib()
+        q_read = cal.to_deg(bus.positions())
+        base = getattr(self, "jog_q", None)
+        if base is None or max(abs(a - b) for a, b in zip(base[:4], q_read[:4])) > 3.0:
+            base = list(q_read)
+        cal.allow(q_read)
+        goal = list(base)
+        goal[j] += d
+        goal = cal.clamp(goal)
+        import sts as STS
+
+        bus.set_speed(200, 20)
+        ticks = cal.to_ticks(goal)
+        # 손목 돌림(5번)은 건드리지 않는다: 돌림 눈금은 가끔 엉뚱하게 읽혀(2872°) 그 값을 목표로 쓰면 경계로 돈다
+        bus.sync_write(STS.GOAL_POSITION, {i: [int(t) & 0xFF, (int(t) >> 8) & 0xFF] for i, t in list(zip(bus.ids, ticks))[:4]})
+        self.jog_q = goal
+        time.sleep(0.5)
+        q = cal.to_deg(bus.positions())
+        self.model_q = SC.joints_dict(q)
+        log("jog 관절 %d %+.1f° → 목표 %s 읽음 %s" % (j, d, [round(v, 1) for v in goal[:4]], [round(v, 1) for v in q[:4]]))
+        self.m.send("servo_state", {"jog": [j, d], "goal_deg": [round(v, 2) for v in goal], "joints_deg": [round(v, 2) for v in q]}, qos=1)
 
     def camera_cmd(self, msg, read):
         import cv2

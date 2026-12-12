@@ -19,6 +19,7 @@ ap.add_argument("--timeout-s", type=float, default=90.0)
 ap.add_argument("--dry-run", action="store_true")
 ap.add_argument("--views", type=int, default=5, help="모서리마다 찍는 각도 수(가운데 + 밑동 ±, 손목 ±)")
 ap.add_argument("--step-deg", type=float, default=7.0, help="밑동·손목을 비트는 각")
+ap.add_argument("--poses", default="", help="자세 목록 JSON 파일(관절 dict들). 주면 가운데·밑동·손목 비틀기 대신 이 자세들(시선을 넓게 벌린 다시 찍기)")
 ap.add_argument("--wrist-range", default="25.5,50.7", help="둘러보기가 다닌 손목 범위(이 밖으로는 비틀지 않는다)")
 a = ap.parse_args()
 B = a.base
@@ -93,7 +94,7 @@ def look(scan_id, q, label):
 
 for cid in order:
     k = corners[cid]
-    if not k.get("look") or k["look"]["center_err_px"] > 60:
+    if not a.poses and (not k.get("look") or k["look"]["center_err_px"] > 60):
         print("  %s 바라보기 자세 없음, 건너뜀" % cid)
         continue
     q0 = k["look"]["joints_deg"]
@@ -101,8 +102,9 @@ for cid in order:
     wlo, whi = [float(v) for v in a.wrist_range.split(",")]
     offs = [(0, 0), (s, 0), (-s, 0), (0, s), (0, -s)][:max(1, a.views)]
     stopped = False
-    for n, (dp, dw) in enumerate(offs):
-        q = dict(q0, shoulder_pan=round(max(-90.0, min(90.0, q0["shoulder_pan"] + dp)), 2),
+    plist = json.load(open(a.poses)) if a.poses else None
+    for n, (dp, dw) in enumerate(offs if plist is None else [(0, 0)] * len(plist)):
+        q = plist[n] if plist is not None else dict(q0, shoulder_pan=round(max(-90.0, min(90.0, q0["shoulder_pan"] + dp)), 2),
                  wrist_flex=round(max(wlo, min(whi, q0["wrist_flex"] + dw)), 2))
         if not look("%s-%s%s" % (W["map_id"], cid, "" if n == 0 else "-%d" % n), q, "모서리 %s 각도 %d" % (cid, n)):
             stopped = True

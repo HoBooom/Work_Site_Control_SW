@@ -1,0 +1,1 @@
+{"v": 1, "ts": 1797077149303, "scan_id": "scan-spider-up-20261212-204721-rod2-C1-5", "seq": 0, "total": 1, "last": true, "ring": "look", "joints_deg": {"shoulder_pan": -42.45, "shoulder_lift": -29.79, "elbow_flex": 15.21, "wrist_flex": 69.26, "wrist_roll": -6.15}, "ticks": [1678, 2227, 2083, 1660, 32771], "laser_px": null, "laser": "always_on", "frame_size": [960, 600]}
