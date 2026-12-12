@@ -151,7 +151,7 @@ cmd_video() {
 cmd_pull() {
   need MIC_SSH
   mkdir -p data/scan-videos
-  rsync -a --info=progress2 "$MIC_SSH:$MIC_DIR/data/robot/scan-videos/" data/scan-videos/
+  rsync -a "$MIC_SSH:$MIC_DIR/data/robot/scan-videos/" data/scan-videos/
   ls -t data/scan-videos | head -5
 }
 
