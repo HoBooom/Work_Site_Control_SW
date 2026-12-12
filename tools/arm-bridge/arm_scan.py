@@ -769,7 +769,8 @@ class Scanner:
                     if hasattr(self.bus, "set_speeds"):
                         self.bus.set_speeds([max(8, int(round(dd / T))) for dd in dist])
                     self.bus.goal(goal)
-                    pos = self._wait(goal, timeout=T * 2 + 1.5)
+                    self._wait(goal, timeout=T * 2 + 1.5)  # 눈금 20(1.8°) 안이면 돌아온다: 점에서는 끝까지 맞춘다
+                    pos = self.settle(path[k], timeout=1.0)
                     self._guard(False)
                     if record:
                         record(k, n, path[k], self.cal.to_deg(pos))
