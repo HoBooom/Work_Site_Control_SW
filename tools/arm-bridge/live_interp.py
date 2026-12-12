@@ -19,7 +19,7 @@ def warp(H, pts):
 
 
 class LiveInterp:
-    def __init__(self, photos=None, ratio=None, n_steps=12, step_s=0.25, names=None, lag_s=0.3):
+    def __init__(self, photos=None, ratio=None, n_steps=12, step_s=0.25, names=None, lag_s=0.3, from_photo=None, vec=None):
         self.photos = {int(k): v for k, v in (photos or {}).items()}
         self.ratio = {int(k): float(v) for k, v in (ratio or {}).items()}
         self.n, self.step_s = int(n_steps), float(step_s)
@@ -29,6 +29,8 @@ class LiveInterp:
         self.mask = None
         self.lag_s = float(lag_s)   # 명령 → 화면 속 토치가 움직이기까지(카메라 + 서보, 녹화로 잼 약 0.3초)
         self.hist = []              # (시각, 로봇이 보낸 걸음 수)
+        self.vec = {int(k): np.asarray(v, float) for k, v in (vec or {}).items()}  # 미리 잰 이음새 벡터(아크 없는 가르친 사진끼리, px)
+        self.from_photo = from_photo  # 획의 출발 점(2번)을 가르친 사진: 있으면 방향 = 2번 사진 → 목표 사진(이음새와 평행)
 
     def _mask(self, h, w):
         m = np.zeros((h, w), np.uint8)
@@ -95,12 +97,17 @@ class LiveInterp:
             if st["plan"] is None and gliding:  # 로봇이 이음선 구간에 들어섰다 → 이 장에서 목표를 정하고 보간 시작
                 start = st["trail"][-1].copy()
                 goal = None
-                if self.k in self.photos:
+                if self.k in self.vec:  # 아크 화면에서 사진 맞대기는 틀릴 수 있다(2026-12-13): 미리 잰 벡터로
+                    goal = start + self.vec[self.k] * self.ratio.get(self.k, 1.0)
+                elif self.k in self.photos:
                     q = self._photo_tip(self.photos[self.k], f)
-                    if q is not None:
-                        goal = warp(st["H"], [q])[0]
+                    q0 = self._photo_tip(self.from_photo, f) if self.from_photo else None
+                    if q is not None and q0 is not None:  # 지금 토치에서, 가르친 2번 → 목표 방향으로 평행하게(2026-12-13: 토치가 2번에서 조금 어긋나면 선이 기울었다)
+                        goal = start + (warp(st["H"], [q])[0] - warp(st["H"], [q0])[0]) * self.ratio.get(self.k, 1.0)
+                    elif q is not None:
+                        g = warp(st["H"], [q])[0]
+                        goal = start + (g - start) * self.ratio.get(self.k, 1.0)
                 if goal is not None:
-                    goal = start + (goal - start) * self.ratio.get(self.k, 1.0)
                     st["plan"] = np.array([start + (goal - start) * s / self.n for s in range(self.n + 1)])
                     st["t0"], st["i0"] = now, len(st["trail"]) - 1
                     self.hist = []

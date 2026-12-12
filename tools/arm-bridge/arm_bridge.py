@@ -615,7 +615,7 @@ class Bridge:
                 if tr.get("live_interp"):  # 아크 화면만 보고 실시간 보간(2026-12-13): 계획 경로·지금 설정점·토치 자취를 그린다
                     from live_interp import LiveInterp
                     lo = tr["live_interp"]
-                    li = LiveInterp(lo.get("photos"), lo.get("ratio"), int(lo.get("n_steps", 12)), float(lo.get("step_s", 0.25)))
+                    li = LiveInterp(lo.get("photos"), lo.get("ratio"), int(lo.get("n_steps", 12)), float(lo.get("step_s", 0.25)), from_photo=lo.get("from_photo"), vec=lo.get("vec"))
                 try:
                     while live["run"]:
                         f = read()
