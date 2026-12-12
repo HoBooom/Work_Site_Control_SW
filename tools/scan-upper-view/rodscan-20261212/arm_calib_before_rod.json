@@ -1,0 +1,76 @@
+{
+ "params": {
+  "lift_deg": 0.0,
+  "elbow_deg": 0.0,
+  "rx_deg": 0.54464,
+  "ry_deg": -1.74468,
+  "rz_deg": -9.29222,
+  "tx_mm": -5.29781,
+  "ty_mm": 11.69105,
+  "tz_mm": -15.12922,
+  "log_f": -0.01238,
+  "k1": 0.13536
+ },
+ "f_px": 632.12,
+ "f0_px": 640.0,
+ "roll_deg": 180.0,
+ "frame_size": [
+  960,
+  600
+ ],
+ "report": {
+  "pairs": 212,
+  "matches": 84800,
+  "sampson_px_before": [
+   25.13,
+   34.55
+  ],
+  "sampson_px_epipolar_only": [
+   0.65,
+   2.12
+  ],
+  "sampson_px_after": [
+   1.11,
+   2.77
+  ],
+  "table_before_fix": {
+   "tilt_deg": 4.97,
+   "z_mm": 83.6,
+   "rms_mm": 2.26,
+   "inlier": 0.329
+  },
+  "table_matches": 9435,
+  "params": {
+   "lift_deg": 0.0,
+   "elbow_deg": 0.0,
+   "rx_deg": 0.5446,
+   "ry_deg": -1.7447,
+   "rz_deg": -9.2922,
+   "tx_mm": -5.2978,
+   "ty_mm": 11.6911,
+   "tz_mm": -15.1292,
+   "log_f": -0.0124,
+   "k1": 0.1354
+  },
+  "f_px": 632.1,
+  "singular": [
+   1320.9,
+   357.9,
+   297.2,
+   229.8,
+   172.1,
+   100.9,
+   57.8,
+   13.5
+  ],
+  "cost": 106792.6,
+  "table": {
+   "tilt_deg": 0.51,
+   "z_mm": 0.6,
+   "rms_mm": 1.62,
+   "inlier": 0.237
+  },
+  "points": 1200160
+ },
+ "scan": "scan-spider-1-20261208-165745-1"
+}

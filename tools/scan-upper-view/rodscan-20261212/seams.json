@@ -1,0 +1,48 @@
+{
+ "C1": {
+  "node_mm": [
+   249.2,
+   263.9,
+   20.1
+  ],
+  "node_ray_err_mm": 0.57,
+  "seams": [
+   {
+    "id": "C1-S1",
+    "p0_mm": [
+     249.2,
+     263.9,
+     20.1
+    ],
+    "p1_mm": [
+     240.0,
+     278.3,
+     6.2
+    ],
+    "length_mm": 22.1,
+    "views": 4,
+    "reproj_px_mean": 1.2,
+    "reproj_px_max": 1.8,
+    "start": "end"
+   },
+   {
+    "id": "C1-S2",
+    "p0_mm": [
+     249.2,
+     263.9,
+     20.1
+    ],
+    "p1_mm": [
+     252.0,
+     240.0,
+     22.7
+    ],
+    "length_mm": 24.2,
+    "views": 4,
+    "reproj_px_mean": 1.6,
+    "reproj_px_max": 4.3,
+    "start": "node"
+   }
+  ]
+ }
+}
