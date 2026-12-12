@@ -62,7 +62,28 @@ def warp(H, pts):
     return cv2.perspectiveTransform(p, H).reshape(-1, 2)
 
 
-def main(d):
+def photo_tip(photo, frame, mask):
+    """가르칠 때 찍은 사진(원본, 거꾸로)에서 막대기 끝이 짚은 자리 → 지금 장(frame) 좌표. 끝 둘레 SIFT 짝 + 호모그래피"""
+    ref = cv2.rotate(cv2.imread(photo), cv2.ROTATE_180)
+    ref = cv2.resize(ref, (frame.shape[1], frame.shape[0]))
+    sift = cv2.SIFT_create(1500)
+    ka, da = sift.detectAndCompute(cv2.cvtColor(ref, cv2.COLOR_BGR2GRAY), mask)
+    kb, db = sift.detectAndCompute(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), mask)
+    if da is None or db is None:
+        return None
+    m = [x for x, y in cv2.BFMatcher().knnMatch(da, db, k=2) if x.distance < 0.75 * y.distance]
+    if len(m) < 15:
+        return None
+    A = np.float32([ka[x.queryIdx].pt for x in m])
+    B = np.float32([kb[x.trainIdx].pt for x in m])
+    H, inl = cv2.findHomography(A, B, cv2.RANSAC, 3.0)
+    if H is None:
+        return None
+    print("  가르친 사진 짝 %d개 중 맞음 %d개" % (len(m), int(inl.sum())))
+    return warp(H, [TIP])[0]
+
+
+def main(d, end_photos=None):
     cam, arc = frames(os.path.join(d, "camera.mp4")), frames(os.path.join(d, "arc.mp4"))
     n = min(len(cam), len(arc))
     cam, arc = cam[:n], arc[:n]
@@ -104,7 +125,17 @@ def main(d):
             for c in range(2):
                 smooth[2:-2, c] = np.convolve(trail[:, c], k5, mode="valid")
         trail = smooth
+        # 끝: 시작에서 가장 멀리 간 장(그 뒤 들어 올릴 때 끝이 되돌아오는 꼬리는 뺀다)
+        g1 = g0 + int(np.argmax(np.linalg.norm(trail[g0:] - trail[g0], axis=1)))
+        trail = trail[:g1 + 1]
         a, b = trail[g0], trail[-1]
+        goal = None
+        if end_photos and r in end_photos:  # 목표 = 가르친 사진에서 끝이 짚은 이음새 끝(로봇이 덜 간 만큼 자취가 못 미친다)
+            q = photo_tip(end_photos[r], cam[e], mask)
+            if q is not None:
+                goal = warp(to_ref[-1], [q])[0]
+                print("  %s 목표(이음새 끝)까지 자취가 못 미친 거리 %.1fpx" % (names[r], float(np.linalg.norm(goal - b))))
+                b = goal
         plan = np.array([a + (b - a) * k / N_STEPS for k in range(N_STEPS + 1)])
         # 곧은 보간선에서 지나간 길이 얼마나 벗어났나(px, 기준 장면)
         u = (b - a) / (np.linalg.norm(b - a) + 1e-9)
@@ -158,4 +189,6 @@ def main(d):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    # 뒤에 "획번호:사진" 을 주면 그 획의 목표를 가르친 사진의 이음새 끝으로(예: 0:.../jogtip-2.jpg)
+    ends = {int(x.split(":", 1)[0]): x.split(":", 1)[1] for x in sys.argv[2:]}
+    main(sys.argv[1], ends)
