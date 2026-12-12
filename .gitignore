@@ -34,3 +34,6 @@ docs/poster/panel/*.pdf
 
 # 배포 때 남는 백업
 *.bak-*
+
+# ./x 가 읽는 기계 주소
+infra/machines.env

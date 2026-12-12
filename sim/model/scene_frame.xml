@@ -1,0 +1,88 @@
+<mujoco model="scene_frame">
+  <include file="weld_arm.xml" />
+  <statistic center="0.18 0 0.1" extent="0.5" />
+  <visual>
+    <headlight diffuse="0.5 0.5 0.5" ambient="0.35 0.35 0.35" specular="0 0 0" />
+    <rgba haze="0.15 0.2 0.3 1" />
+  </visual>
+  <asset>
+    <texture type="skybox" builtin="gradient" rgb1="0.75 0.8 0.85" rgb2="0.25 0.28 0.32" width="256" height="1536" />
+    <texture type="2d" name="bench" builtin="checker" rgb1="0.72 0.72 0.70" rgb2="0.66 0.66 0.64" width="256" height="256" />
+    <material name="bench" texture="bench" texrepeat="8 8" reflectance="0.05" />
+    <material name="zinc" rgba="0.78 0.72 0.42 1" specular="0.8" shininess="0.7" reflectance="0.15" />
+    <material name="steel" rgba="0.42 0.44 0.47 1" specular="0.6" shininess="0.5" />
+    <material name="laser_spot" rgba="1 0.05 0.05 1" emission="1" />
+    <material name="alu" rgba="0.74 0.76 0.79 1" specular="0.7" shininess="0.6" reflectance="0.08" />
+    <material name="alu_slot" rgba="0.36 0.38 0.40 1" />
+    <material name="bracket" rgba="0.83 0.84 0.86 1" specular="0.9" shininess="0.9" />
+    <mesh name="bracket_1" vertex="0.30000 0.21000 0.00100 0.30000 0.19000 0.00100 0.27500 0.21000 0.00100 0.30000 0.21000 0.01900 0.30000 0.19000 0.01900 0.27500 0.21000 0.01900" />
+    <mesh name="bracket_2" vertex="0.31900 0.21000 0.02000 0.31900 0.19000 0.02000 0.31900 0.21000 0.04500 0.30100 0.21000 0.02000 0.30100 0.19000 0.02000 0.30100 0.21000 0.04500" />
+    <mesh name="bracket_3" vertex="0.31900 0.21000 0.28200 0.31900 0.19000 0.28200 0.31900 0.21000 0.25700 0.30100 0.21000 0.28200 0.30100 0.19000 0.28200 0.30100 0.21000 0.25700" />
+    <mesh name="bracket_4" vertex="0.31900 0.11000 0.28200 0.31900 0.13000 0.28200 0.31900 0.11000 0.25700 0.30100 0.11000 0.28200 0.30100 0.13000 0.28200 0.30100 0.11000 0.25700" />
+    <mesh name="bracket_5" vertex="0.30000 0.09000 0.00100 0.30000 0.07000 0.00100 0.27500 0.09000 0.00100 0.30000 0.09000 0.01900 0.30000 0.07000 0.01900 0.27500 0.09000 0.01900" />
+    <mesh name="bracket_6" vertex="0.31900 0.09000 0.02000 0.31900 0.07000 0.02000 0.31900 0.09000 0.04500 0.30100 0.09000 0.02000 0.30100 0.07000 0.02000 0.30100 0.09000 0.04500" />
+    <mesh name="bracket_7" vertex="0.30000 -0.28000 0.00100 0.30000 -0.26000 0.00100 0.27500 -0.28000 0.00100 0.30000 -0.28000 0.01900 0.30000 -0.26000 0.01900 0.27500 -0.28000 0.01900" />
+    <mesh name="bracket_8" vertex="0.31900 -0.28000 0.02000 0.31900 -0.26000 0.02000 0.31900 -0.28000 0.04500 0.30100 -0.28000 0.02000 0.30100 -0.26000 0.02000 0.30100 -0.28000 0.04500" />
+    <mesh name="bracket_9" vertex="0.31900 -0.28000 0.28200 0.31900 -0.26000 0.28200 0.31900 -0.28000 0.25700 0.30100 -0.28000 0.28200 0.30100 -0.26000 0.28200 0.30100 -0.28000 0.25700" />
+  </asset>
+  <worldbody>
+    <light pos="0.2 -0.4 0.9" dir="0 0.4 -0.9" diffuse="0.8 0.8 0.8" castshadow="true" />
+    <geom name="bench" type="plane" size="0 0 0.05" material="bench" />
+    <camera name="overview" pos="0.62 -0.62 0.42" xyaxes="0.72 0.69 0 -0.25 0.26 0.93" />
+    <camera name="side" pos="0.16 -0.85 0.14" xyaxes="1 0 0 0 0.1 1" />
+    <body name="laser_spot" mocap="true" pos="0 0 -1">
+      <geom type="sphere" size="0.0012" material="laser_spot" contype="0" conaffinity="0" group="1" />
+    </body>
+    <body name="frame" pos="0 0 0" quat="1 0 0 0">
+      <geom name="frame_base" type="box" material="alu" quat="1.000000 0 0 0.000000" pos="0.31000 -0.03500 0.01000" size="0.01000 0.26500 0.01000" />
+      <geom type="box" material="alu_slot" quat="1.000000 0 0 0.000000" contype="0" conaffinity="0" group="1" mass="0" pos="0.32005 -0.03500 0.01000" size="0.00005 0.26400 0.00300" />
+      <geom type="box" material="alu_slot" quat="1.000000 0 0 0.000000" contype="0" conaffinity="0" group="1" mass="0" pos="0.29995 -0.03500 0.01000" size="0.00005 0.26400 0.00300" />
+      <geom type="box" material="alu_slot" quat="1.000000 0 0 0.000000" contype="0" conaffinity="0" group="1" mass="0" pos="0.31000 -0.03500 -0.00005" size="0.00300 0.26400 0.00005" />
+      <geom type="box" material="alu_slot" quat="1.000000 0 0 0.000000" contype="0" conaffinity="0" group="1" mass="0" pos="0.31000 -0.03500 0.02005" size="0.00300 0.26400 0.00005" />
+      <geom name="frame_top" type="box" material="alu" quat="1.000000 0 0 0.000000" pos="0.31000 -0.03500 0.29200" size="0.01000 0.26500 0.01000" />
+      <geom type="box" material="alu_slot" quat="1.000000 0 0 0.000000" contype="0" conaffinity="0" group="1" mass="0" pos="0.32005 -0.03500 0.29200" size="0.00005 0.26400 0.00300" />
+      <geom type="box" material="alu_slot" quat="1.000000 0 0 0.000000" contype="0" conaffinity="0" group="1" mass="0" pos="0.29995 -0.03500 0.29200" size="0.00005 0.26400 0.00300" />
+      <geom type="box" material="alu_slot" quat="1.000000 0 0 0.000000" contype="0" conaffinity="0" group="1" mass="0" pos="0.31000 -0.03500 0.28195" size="0.00300 0.26400 0.00005" />
+      <geom type="box" material="alu_slot" quat="1.000000 0 0 0.000000" contype="0" conaffinity="0" group="1" mass="0" pos="0.31000 -0.03500 0.30205" size="0.00300 0.26400 0.00005" />
+      <geom name="frame_post_A" type="box" material="alu" quat="1.000000 0 0 0.000000" pos="0.31000 0.22000 0.15100" size="0.01000 0.01000 0.13100" />
+      <geom type="box" material="alu_slot" quat="1.000000 0 0 0.000000" contype="0" conaffinity="0" group="1" mass="0" pos="0.31000 0.23005 0.15100" size="0.00300 0.00005 0.13000" />
+      <geom type="box" material="alu_slot" quat="1.000000 0 0 0.000000" contype="0" conaffinity="0" group="1" mass="0" pos="0.31000 0.20995 0.15100" size="0.00300 0.00005 0.13000" />
+      <geom type="box" material="alu_slot" quat="1.000000 0 0 0.000000" contype="0" conaffinity="0" group="1" mass="0" pos="0.32005 0.22000 0.15100" size="0.00005 0.00300 0.13000" />
+      <geom type="box" material="alu_slot" quat="1.000000 0 0 0.000000" contype="0" conaffinity="0" group="1" mass="0" pos="0.29995 0.22000 0.15100" size="0.00005 0.00300 0.13000" />
+      <geom name="frame_leg_A" type="box" material="alu" quat="1.000000 0 0 0.000000" pos="0.16000 0.22000 0.01000" size="0.14000 0.01000 0.01000" />
+      <geom type="box" material="alu_slot" quat="1.000000 0 0 0.000000" contype="0" conaffinity="0" group="1" mass="0" pos="0.16000 0.23005 0.01000" size="0.13900 0.00005 0.00300" />
+      <geom type="box" material="alu_slot" quat="1.000000 0 0 0.000000" contype="0" conaffinity="0" group="1" mass="0" pos="0.16000 0.20995 0.01000" size="0.13900 0.00005 0.00300" />
+      <geom type="box" material="alu_slot" quat="1.000000 0 0 0.000000" contype="0" conaffinity="0" group="1" mass="0" pos="0.16000 0.22000 -0.00005" size="0.13900 0.00300 0.00005" />
+      <geom type="box" material="alu_slot" quat="1.000000 0 0 0.000000" contype="0" conaffinity="0" group="1" mass="0" pos="0.16000 0.22000 0.02005" size="0.13900 0.00300 0.00005" />
+      <geom name="frame_post_B" type="box" material="alu" quat="1.000000 0 0 0.000000" pos="0.31000 0.10000 0.15100" size="0.01000 0.01000 0.13100" />
+      <geom type="box" material="alu_slot" quat="1.000000 0 0 0.000000" contype="0" conaffinity="0" group="1" mass="0" pos="0.31000 0.11005 0.15100" size="0.00300 0.00005 0.13000" />
+      <geom type="box" material="alu_slot" quat="1.000000 0 0 0.000000" contype="0" conaffinity="0" group="1" mass="0" pos="0.31000 0.08995 0.15100" size="0.00300 0.00005 0.13000" />
+      <geom type="box" material="alu_slot" quat="1.000000 0 0 0.000000" contype="0" conaffinity="0" group="1" mass="0" pos="0.32005 0.10000 0.15100" size="0.00005 0.00300 0.13000" />
+      <geom type="box" material="alu_slot" quat="1.000000 0 0 0.000000" contype="0" conaffinity="0" group="1" mass="0" pos="0.29995 0.10000 0.15100" size="0.00005 0.00300 0.13000" />
+      <geom name="frame_leg_B" type="box" material="alu" quat="1.000000 0 0 0.000000" pos="0.16000 0.10000 0.01000" size="0.14000 0.01000 0.01000" />
+      <geom type="box" material="alu_slot" quat="1.000000 0 0 0.000000" contype="0" conaffinity="0" group="1" mass="0" pos="0.16000 0.11005 0.01000" size="0.13900 0.00005 0.00300" />
+      <geom type="box" material="alu_slot" quat="1.000000 0 0 0.000000" contype="0" conaffinity="0" group="1" mass="0" pos="0.16000 0.08995 0.01000" size="0.13900 0.00005 0.00300" />
+      <geom type="box" material="alu_slot" quat="1.000000 0 0 0.000000" contype="0" conaffinity="0" group="1" mass="0" pos="0.16000 0.10000 -0.00005" size="0.13900 0.00300 0.00005" />
+      <geom type="box" material="alu_slot" quat="1.000000 0 0 0.000000" contype="0" conaffinity="0" group="1" mass="0" pos="0.16000 0.10000 0.02005" size="0.13900 0.00300 0.00005" />
+      <geom name="frame_post_C" type="box" material="alu" quat="1.000000 0 0 0.000000" pos="0.31000 -0.29000 0.15100" size="0.01000 0.01000 0.13100" />
+      <geom type="box" material="alu_slot" quat="1.000000 0 0 0.000000" contype="0" conaffinity="0" group="1" mass="0" pos="0.31000 -0.27995 0.15100" size="0.00300 0.00005 0.13000" />
+      <geom type="box" material="alu_slot" quat="1.000000 0 0 0.000000" contype="0" conaffinity="0" group="1" mass="0" pos="0.31000 -0.30005 0.15100" size="0.00300 0.00005 0.13000" />
+      <geom type="box" material="alu_slot" quat="1.000000 0 0 0.000000" contype="0" conaffinity="0" group="1" mass="0" pos="0.32005 -0.29000 0.15100" size="0.00005 0.00300 0.13000" />
+      <geom type="box" material="alu_slot" quat="1.000000 0 0 0.000000" contype="0" conaffinity="0" group="1" mass="0" pos="0.29995 -0.29000 0.15100" size="0.00005 0.00300 0.13000" />
+      <geom name="frame_leg_C" type="box" material="alu" quat="1.000000 0 0 0.000000" pos="0.16000 -0.29000 0.01000" size="0.14000 0.01000 0.01000" />
+      <geom type="box" material="alu_slot" quat="1.000000 0 0 0.000000" contype="0" conaffinity="0" group="1" mass="0" pos="0.16000 -0.27995 0.01000" size="0.13900 0.00005 0.00300" />
+      <geom type="box" material="alu_slot" quat="1.000000 0 0 0.000000" contype="0" conaffinity="0" group="1" mass="0" pos="0.16000 -0.30005 0.01000" size="0.13900 0.00005 0.00300" />
+      <geom type="box" material="alu_slot" quat="1.000000 0 0 0.000000" contype="0" conaffinity="0" group="1" mass="0" pos="0.16000 -0.29000 -0.00005" size="0.13900 0.00300 0.00005" />
+      <geom type="box" material="alu_slot" quat="1.000000 0 0 0.000000" contype="0" conaffinity="0" group="1" mass="0" pos="0.16000 -0.29000 0.02005" size="0.13900 0.00300 0.00005" />
+      <geom name="bracket_1" type="mesh" mesh="bracket_1" material="bracket" />
+      <geom name="bracket_2" type="mesh" mesh="bracket_2" material="bracket" />
+      <geom name="bracket_3" type="mesh" mesh="bracket_3" material="bracket" />
+      <geom name="bracket_4" type="mesh" mesh="bracket_4" material="bracket" />
+      <geom name="bracket_5" type="mesh" mesh="bracket_5" material="bracket" />
+      <geom name="bracket_6" type="mesh" mesh="bracket_6" material="bracket" />
+      <geom name="bracket_7" type="mesh" mesh="bracket_7" material="bracket" />
+      <geom name="bracket_8" type="mesh" mesh="bracket_8" material="bracket" />
+      <geom name="bracket_9" type="mesh" mesh="bracket_9" material="bracket" />
+    </body>
+  </worldbody>
+</mujoco>

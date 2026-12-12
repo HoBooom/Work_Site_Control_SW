@@ -202,6 +202,10 @@ class Bus:
             self.write(i, ACCELERATION, [accel])
             self.write(i, GOAL_SPEED, [speed & 0xFF, (speed >> 8) & 0xFF])
 
+    def set_speeds(self, speeds):
+        """관절마다 다른 빠르기(ids 순서, 눈금/초). 한꺼번에(동기 쓰기): 모든 관절이 같이 닿게 할 때"""
+        self.sync_write(GOAL_SPEED, {i: [int(s) & 0xFF, (int(s) >> 8) & 0xFF] for i, s in zip(self.ids, speeds)})
+
     def goal(self, ticks):
         """ticks: ids 순서 목표 눈금. 한꺼번에(동기 쓰기)"""
         self.sync_write(GOAL_POSITION, {i: [int(t) & 0xFF, (int(t) >> 8) & 0xFF] for i, t in zip(self.ids, ticks)})

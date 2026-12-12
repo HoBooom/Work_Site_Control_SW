@@ -156,7 +156,7 @@ python reality/world.py --replay data/scans/<id> --depth recon-sim --site weld-l
 
 ```bash
 python reality/world.py --replay data/scans/<id> --depth recon --cache --report data/reports/x.html   # 두 번째부터 14초
-python reality/devfig.py data/scans/<id> reality/docs/img/v3 --mid 5 --edge 15 --near 4            # 개발 기록의 그림·표(data.json)
+python reality/exp/devfig.py data/scans/<id> reality/docs/img/v3 --mid 5 --edge 15 --near 4            # 개발 기록의 그림·표(data.json)
 ```
 
 - 개발 기록의 형식: 처리된 영상 → 구조 → 그림 + 데이터 시트 → 해석([devlog.md](devlog.md)의 '지도 다듬기').
@@ -176,7 +176,7 @@ python reality/devfig.py data/scans/<id> reality/docs/img/v3 --mid 5 --edge 15 -
 | 모양 | `ReconWorld._shape` | 윤곽 안 삼각측량 점(칸마다 중앙값). 점 300개·칸 50% 못 미치면 채운 점으로 |
 
 ```bash
-python reality/devfig_pose.py reality/docs/img/v4 data/scans/<id> [data/scans/<id> …]   # 앞(다듬기 끔)·뒤 그림과 표(data.json). 첫 둘러보기가 그림의 주인공
+python reality/exp/devfig_pose.py reality/docs/img/v4 data/scans/<id> [data/scans/<id> …]   # 앞(다듬기 끔)·뒤 그림과 표(data.json). 첫 둘러보기가 그림의 주인공
 ```
 
 - 끄고 견주기: `ReconWorld(..., refine_views=False)`. 검증 쌍을 남기고 풀기: `refine_views(hold={(i, j), …})`.
@@ -204,7 +204,7 @@ python reality/devfig_pose.py reality/docs/img/v4 data/scans/<id> [data/scans/<i
 
 ```bash
 python reality/world.py --replay data/scans/<id> --depth recon --cache --looks photo,splat --broker <MIC>:1883 --publish   # 지도 + 두 모습
-python reality/devfig_look.py reality/docs/img/v5 data/scans/<id> [data/scans/<id> …]                                  # 그림과 표(data.json)
+python reality/exp/devfig_look.py reality/docs/img/v5 data/scans/<id> [data/scans/<id> …]                                  # 그림과 표(data.json)
 ```
 
 - 스플랫은 GPU와 gsplat이 필요하다(Spark `~/env_depth`, `PATH`에 `/usr/local/cuda/bin`). 맥 Mock은 `--looks photo`만.
@@ -230,8 +230,8 @@ python reality/devfig_look.py reality/docs/img/v5 data/scans/<id> [data/scans/<i
 | 그림 | `devfig_wm.py`(맥) | 출처별 PSNR, 모델별 PSNR, 걸음마다 화면 이동, 고치는 모델 둘 → `docs/img/v8/` |
 
 ```bash
-python reality/wm_bench.py reality/docs/img/v7 data/scans/<id> … [--export data/wm/s1] [--pred 이름=폴더]
-HF_HUB_OFFLINE=1 ~/env_cosmos/bin/python reality/wm_cosmos.py data/wm/s1 data/wm/cosmos --rings far,high --variants true,zero
+python reality/exp/wm_bench.py reality/docs/img/v7 data/scans/<id> … [--export data/wm/s1] [--pred 이름=폴더]
+HF_HUB_OFFLINE=1 ~/env_cosmos/bin/python reality/exp/wm_cosmos.py data/wm/s1 data/wm/cosmos --rings far,high --variants true,zero
 ```
 
 - 실물: 지도 그림은 셋 넘게 본 곳 23.2~25.7dB, 못 본 곳 18.8~21.9dB(다섯 에피소드 모두 3.8~4.9dB 차이).
@@ -254,7 +254,7 @@ SIM_ARGS="--change-after-scan 25" ./init.sh sim
 uv run --project sim --with scipy python reality/world.py --broker localhost --site weld-lab --cell arm-1 --depth recon-sim
 uv run --project sim --with scipy python reality/live.py --broker localhost --site weld-lab --cell arm-1 --depth sim --rate 3
 # Spark 실물 평가(깊이를 한 번 재면 다음부터 --depth cache)
-~/env_depth/bin/python reality/eval_rewatch.py --depth mapanything --cross
+~/env_depth/bin/python reality/exp/eval_rewatch.py --depth mapanything --cross
 ```
 
 - `live.py`는 기본으로 화각 칸을 다시 본다(`--no-rewatch`로 끔, 시작 자세 기준 `--pose-min 0.25`, 둘러보기 폴더 `--scans data/scans`). 가상 팔 깊이는 `--depth sim`(렌더러 깊이를 `arm/depth`에서 받는다).
@@ -317,7 +317,7 @@ uv run --project sim --with scipy python reality/live.py --broker localhost --si
 | 그림 | `devfig_weldfx.py`(맥) | 띠 그림, 세기별 화질·이음선, 맞바꿈 → `docs/img/v9/` |
 
 ```bash
-python reality/weld_fx.py data/wm/weldfx data/scans/<id> … --views 8 --export data/wm/weldfx-export   # Spark ~/env_depth
+python reality/exp/weld_fx.py data/wm/weldfx data/scans/<id> … --views 8 --export data/wm/weldfx-export   # Spark ~/env_depth
 ```
 
 - 실물 셋(시점 20), 보통 세기: 외란 그대로 13.8dB · 이음선 36%, 영상만 보정 11.6 · 34%, 지도로 복원 24.0 · 45%, 노출 둘 + 지도 24.2 · 50%, 지도 그림만 24.4 · 27%. 세게는 모두 24~28%. 숫자·그림은 [devlog/2026-12-10-용접-외란과-지도-복원.md](devlog/2026-12-10-용접-외란과-지도-복원.md).
@@ -335,8 +335,8 @@ python reality/weld_fx.py data/wm/weldfx data/scans/<id> … --views 8 --export 
 | 다른 시작과 견주기 | `chase_ff.py`, `chase_export.py` | 밖에서 만든 가우시안(`--init-npz`)·깊이·지도 점에서 시작해 걸음마다 잰다. 바깥 모델에 넘길 자료 내보내기 |
 
 ```bash
-python reality/devfig_chase.py reality/docs/img/v6 data/scans/<id> [data/scans/<id> …]            # 조건 셋 × 안 여섯(data.json, 그림 01~04)
-python reality/devfig_chase.py reality/docs/img/v6 data/scans/<id> … --screen [--conds=high,ring]   # 화면 점수(screen.json, 그림 05·06)
+python reality/exp/devfig_chase.py reality/docs/img/v6 data/scans/<id> [data/scans/<id> …]            # 조건 셋 × 안 여섯(data.json, 그림 01~04)
+python reality/exp/devfig_chase.py reality/docs/img/v6 data/scans/<id> … --screen [--conds=high,ring]   # 화면 점수(screen.json, 그림 05·06)
 ```
 
 - 실물 셋: 전 스플랫 보간 24.6 → 먼 고리 21.7 · 부채꼴 20.5dB. 손질 뒤 24.0 · 22.1 · 21.0dB, 뒤 위 형태 3.5 → 1.7mm, 보내는 크기 3.2MB(11만 개), 46초.

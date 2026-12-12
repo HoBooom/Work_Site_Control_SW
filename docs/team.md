@@ -104,13 +104,13 @@ ssh 스파크 'cd ~/welding-hitl && BROKER=MIC주소:1883 bash reality/spark.sh 
 | 화각 다시 보기·바뀜·대상 사라짐 | `reality/live.py`, `live_world.py` | ADR 0028·0031 |
 | 바라보기 자세·이음선 레이저 따라가기 | `reality/look_pose.py`, `weld_path.py`, `tools/arm-bridge/arm_scan.py` | ADR 0029·0030 |
 | 지나며 찍는 둘러보기 | `tools/arm-bridge/arm_scan.py`, `reality/recon.py`(`time_offset`) | ADR 0032 |
-| 용접 외란(아크·연기) 복원 | `reality/weld_fx.py` | ADR 0027 |
-| 월드 모델 비교(버림) | `reality/wm_*.py`, `tools/spark/scratch/` | ADR 0025 |
+| 용접 외란(아크·연기) 복원 | `reality/exp/weld_fx.py` | ADR 0027 |
+| 월드 모델 비교(버림) | `reality/exp/wm_*.py`, `tools/spark/scratch/` | ADR 0025 |
 | 이음선 인식 모델(가상 영상 학습, TensorRT) | `sim/make_seam_data.py`, `sim/train_seam.py`, `sim/edge/bench_trt.py` | ADR 0015 |
 | 눈(PerceptNet) 학습·MIC 실행 | 브랜치 `spark/weldsim-eye`의 `sim/isaac/`, `tools/seam-eye/` | 그 브랜치의 `sim/docs/spark.md` |
 | 현장 기록·분석 | `server/storage/`, `lab/` | ADR 0013·0014·0016 |
 
-개발 기록은 `reality/docs/devlog/날짜-제목.md`(목록 `reality/docs/devlog/README.md`)에 한 작업 한 파일로 쓴다. 그림 만드는 스크립트는 `reality/devfig_*.py`.
+개발 기록은 `reality/docs/devlog/날짜-제목.md`(목록 `reality/docs/devlog/README.md`)에 한 작업 한 파일로 쓴다. 그림 만드는 스크립트는 `reality/exp/devfig_*.py`.
 
 ## 7. 고칠 때 지킬 것
 

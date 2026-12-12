@@ -12,6 +12,11 @@
   far           손목 60°: 20° 아래(멀리). 밑동 −90° → +90°
   up            손목 25°: 수평보다 조금 위(sparse만). 밑동 −90°, 0°, +90° 3곳
   high          높은 자세(위팔 −50°, 아래팔 −15°, 손목 92°): 작업판 위 296mm에서 27° 아래를 본다(chase만). 밑동 +90° → −90°, 20°마다
+  top           프레임 상단(frame_top만): 위팔 −75°·아래팔 −7°·손목 98°. 카메라 작업대 위 290mm에서 16° 아래를 본다.
+                화면 위 끝이 밑동에서 300mm 앞 높이 320mm·500mm 앞 353mm(프레임 윗면 302mm 바로 위까지), 아래 끝은 350mm 앞 86mm(far 줄과 겹친다).
+                막대 끝은 밑동에서 246mm·높이 257mm: 첫 녹화(2026-12-12)에서 far 줄 막대 끝이 325mm·175mm를 ±90° 지나도 닿지 않아
+                프레임 기둥은 330mm 너머이고, 윗 가로대(282~302mm) 아래 25mm에 머문다. 카메라가 290mm 위로 서면서 프레임 위를 보려면
+                막대 끝이 카메라보다 117mm 앞이라 이보다 낮게·가깝게 둘 수 없다(sim에서 자세를 다 훑어 고름)
   home          시작 자세 q0(처음과 끝. 같은 자세라 이어 붙이기 검사가 된다)
 
 preset:
@@ -21,6 +26,9 @@ preset:
   quick   가까운 줄 3곳(시험)
   chase   around + high 줄 10곳 = 69. 뒤 위에서 내려다보는 화면(ADR 0024)을 받쳐 줄 높은 시점을 더한다(far보다 71mm 높다).
           팔이 낼 수 있는 가장 높은 카메라 자리다(27° 아래를 볼 때). 시뮬에서 지나는 길 모두 부딪힘 없음
+  frame_top  around + 프레임 상단 줄(top) 밑동 10°마다 19곳 = 78곳(2026-12-12, ADR 0035). upper의 위를 보는 줄은 카메라(390~430mm)가
+          프레임 윗면(302mm)보다 높아 천장만 보였고 far 줄(350mm 앞 231mm까지)과 그 줄(357mm부터) 사이가 비어 프레임 윗부분을 건너뛰었다.
+          top 줄은 far 줄과 겹치며 프레임 윗면 바로 위까지만 본다. far는 −90→+90, top은 +90→−90(줄마다 방향이 반대라 시각 차이가 풀린다)
   refind  대상이 사라졌을 때 스스로 다시 둘러보기(ADR 0031): near·mid 두 줄을 밑동 20°마다 → 20곳 + 시작·끝 = 22.
           지나는 길은 around의 앞 두 줄 그대로다(서는 곳만 줄었다). 실물 59장에서 그 20장만 남겨 다시 계산하면
           대상 자리 0.5mm·이음선 0.6mm 차이로 같다. mid 줄을 빼면 레이저 줄기를 못 맞추고(near만: 대상 자리 10mm 차이), far 줄은 없어도 된다
@@ -43,7 +51,20 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 JOINTS = ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll")
 STANCE = (-79.0, 41.0)  # 위팔, 아래팔
 STANCE_HIGH = (-50.0, -15.0)  # 높은 줄: 팔을 더 세운다
-WRIST = {"near": 92.0, "mid": 76.0, "far": 60.0, "up": 25.0, "high": 92.0}
+STANCE_TOP = (-75.0, -7.0)  # 프레임 상단 줄(frame_top): 위팔을 세우고 아래팔을 거의 수평으로(막대 끝이 밑동 가까이·윗 가로대 아래에 머문다)
+WRIST = {"near": 92.0, "mid": 76.0, "far": 60.0, "up": 25.0, "high": 92.0, "up2": 0.0, "up3": -25.0, "top": 98.0}
+# upper(2026-12-11): 작업판 위에 알루미늄 프레임을 세웠다. 용접할 선이 팔보다 위(프레임 윗부분)에 있어서
+# 같은 자세(STANCE)에서 손목만 들어 위를 올려다보는 줄 셋을 더한다. 카메라 기울기 = 위팔+아래팔+손목(모델 각)의 반대:
+#   up  손목 25°: 13° 위, 카메라 높이 약 305mm   up2 손목 0°: 38° 위, 약 350mm   up3 손목 −25°: 63° 위, 약 380mm
+# (reality/kinematics.Arm으로 계산. 실물 프레임 치수는 모른다: outer_pan_deg로 밑동 범위를 줄여 프레임 기둥을 피한다)
+UP_RINGS = ("up", "up2", "up3")
+PANS_UP = tuple(float(v) for v in range(-90, 91, 15))
+# 2026-12-11 실물 시험 두 번: 위 STANCE(어깨 −79°)에서는 윗 프레임이 화면에 안 들어왔다(천장·기둥 하나만). 사용자 제안대로 어깨(2번)를 들어
+# chase의 높은 자세(STANCE_HIGH, 실물에서 돈 자세)에 서서 손목으로 위를 본다: 15° 위 약 392mm · 40° 위 437mm · 65° 위 464mm
+UP_WRIST = {"up": 50.0, "up2": 25.0, "up3": 0.0}
+# frame(2026-12-11 실물 영상): 65° 위는 천장만 보이고 카메라 머리가 윗 프레임 뒤 가로대 몇 cm 아래까지 갔다. 이음부(위 코너 브래킷)는
+# 40° 위에서 잘 보였다 → 15·30·40° 위(손목 50·35·25°)만, 밑동 −90~+90° 15°마다 = 39곳
+FRAME_WRIST = {"up": 50.0, "up2": 35.0, "up3": 25.0}
 PANS = (-90.0, -60.0, -30.0, 0.0, 30.0, 60.0, 90.0)
 PANS_HIGH = tuple(float(v) for v in range(90, -91, -20))
 PANS_DENSE = tuple(float(v) for v in range(-90, 91, 10))
@@ -55,6 +76,7 @@ NEAR_HITS = 2  # 연달아 이만큼 넘어야 멈춘다(놋쇠 반사가 한 �
 FINE_TOL_TICKS = 3     # 이음선 따라가기: 눈금 3(0.26°) 안에 들게
 FINE_PUSH_TICKS = 25   # 덜 간 만큼 목표를 더 미는 한도(2.2°)
 TRACE_SPEED = 120      # 따라가기 서보 속도(눈금/초 단위, 둘러보기 300)
+TRACE_MAX_APPROACH_DEG = 25.0  # 이음선 첫 점까지 바로 가도 되는 관절 차이(2026-12-11: 쉬는 자세에서 위 모서리 첫 점으로 바로 간 일이 있었다)
 SWEEP_DEG_S = 15.0     # 지나며 찍을 때 밑동 빠르기(deg/s). 26°/s(둘러보기 속도)면 영상이 초당 290px쯤 흘러 번진다
 SWEEP_ACC_DEG_S2 = 45.0  # 가상 팔·시간 어림에 쓰는 가속(실물은 서보가 정한다)
 SWEEP_EARLY_DEG = 0.3  # 찍을 각보다 이만큼 앞에서부터 '지났다'고 본다(가장 가까운 영상을 고르게)
@@ -97,6 +119,37 @@ def plan(q0, preset="around", outer_pan=None):
         if preset == "chase" and outer(PANS_HIGH):   # far 줄이 끝난 자리에서 팔을 세워 높은 줄을 되짚어 온다
             steps += [("high", [p, STANCE_HIGH[0], STANCE_HIGH[1], WRIST["high"], roll], True) for p in outer(PANS_HIGH)]
             steps.append(("transit", at(outer(PANS_HIGH)[-1], WRIST["far"]), False))
+        steps.append(("transit", at(q0[0], WRIST["near"]), False))
+    elif preset == "frame_top":
+        steps.append(("transit", at(PANS_DENSE[0], WRIST["near"]), False))
+        steps += [("near", at(p, WRIST["near"]), True) for p in PANS_DENSE]
+        steps += [("mid", at(p, WRIST["mid"]), True) for p in reversed(PANS_DENSE)]
+        pans = outer(PANS_DENSE)
+        steps += [("far", at(p, WRIST["far"]), True) for p in pans]
+        top = list(reversed(pans))
+        steps += [("top", [p, STANCE_TOP[0], STANCE_TOP[1], WRIST["top"], roll], True) for p in top]
+        steps.append(("transit", at(top[-1], WRIST["far"]), False))  # 서기 자세로 내려와(그 밑동 각에서) 돌아온다
+        steps.append(("transit", at(q0[0], WRIST["near"]), False))
+    elif preset in ("upper", "upper_quick", "frame"):
+        # upper: around(아래 세 줄, 작업판·배율 기준) 다음에 위를 보는 세 줄(밑동 15°마다, 줄마다 방향을 바꾼다)
+        # upper_quick: 위를 보는 세 줄만 밑동 −30°·0°·+30°(실물 프레임 근처에서 먼저 시험)
+        if preset == "upper":
+            steps.append(("transit", at(PANS_DENSE[0], WRIST["near"]), False))
+            steps += [("near", at(p, WRIST["near"]), True) for p in PANS_DENSE]
+            steps += [("mid", at(p, WRIST["mid"]), True) for p in reversed(PANS_DENSE)]
+            steps += [("far", at(p, WRIST["far"]), True) for p in outer(PANS_DENSE)]
+            pans = outer(PANS_UP)
+        elif preset == "frame":
+            pans = outer(PANS_UP)
+        else:
+            pans = outer((-30.0, 0.0, 30.0))
+        wr = FRAME_WRIST if preset == "frame" else UP_WRIST
+        for k, ring in enumerate(UP_RINGS):
+            seq = list(reversed(pans)) if (k % 2 == 0) == (preset == "upper") else list(pans)
+            steps += [(ring, [p, STANCE_HIGH[0], STANCE_HIGH[1], wr[ring], roll], True) for p in seq]
+        last_pan = steps[-1][1][0]
+        steps.append(("transit", [last_pan, STANCE_HIGH[0], STANCE_HIGH[1], WRIST["high"], roll], False))  # 선 채로 손목을 내려 아래를 본 뒤
+        steps.append(("transit", at(q0[0], WRIST["far"]), False))   # 서기 자세로 내려와 돌아온다
         steps.append(("transit", at(q0[0], WRIST["near"]), False))
     else:  # sparse
         steps.append(("transit", at(PANS[0], WRIST["near"]), False))
@@ -191,6 +244,9 @@ def look_route(q_now, q_goal):
     q_now, q_goal = [float(v) for v in q_now], [float(v) for v in q_goal]
     if max(abs(a - b) for a, b in zip(q_now, q_goal)) <= 1.0:
         return []  # 이미 그 자세
+    if (abs(q_now[1] - q_goal[1]) <= 2.0 and abs(q_now[2] - q_goal[2]) <= 2.0 and abs(q_now[0] - q_goal[0]) <= 20.0
+            and abs(q_now[3] - q_goal[3]) <= 20.0):
+        return [q_goal]  # 같은 서기 자세에서 밑동·손목만 조금: 둘러보기 줄처럼 바로 간다(모서리를 여러 각도로 볼 때)
     lift, elbow = STANCE
     stand = [q_now[0], lift, elbow, WRIST["near"], q_now[4]]
     turn = [q_goal[0], lift, elbow, WRIST["near"], q_now[4]]
@@ -221,15 +277,33 @@ class Calib:
     def to_deg(self, ticks):
         return [s * (t - z) * 360.0 / self.tpr for t, z, s in zip(ticks, self.zero, self.sign)]
 
-    def allow(self, q):
-        """시작 자세가 모델 범위 밖이어도(쉬는 자세는 받침에 기대 범위를 조금 넘는다) 그 자리로는 돌아갈 수 있게 범위를 넓힌다"""
+    def allow(self, q, now=True):
+        """시작 자세가 모델 범위 밖이어도(쉬는 자세는 받침에 기대 범위를 조금 넘는다) 그 자리로는 돌아갈 수 있게 범위를 넓힌다.
+        그 자세를 '지금 각'으로 기억한다: to_ticks가 목표를 360° 차이 나는 같은 각 가운데 지금에 가까운 쪽으로 옮긴다"""
         self.range = [[min(lo, v), max(hi, v)] for v, (lo, hi) in zip(q, self.range)]
+        if now:  # 쉬는 자세처럼 '갈 수 있게만' 넓히는 것은 지금 각이 아니다
+            self.ref = [float(v) for v in q]
 
     def clamp(self, q):
         return [min(hi, max(lo, v)) for v, (lo, hi) in zip(q, self.range)]
 
     def to_ticks(self, q):
-        return [int(round(z + s * v * self.tpr / 360.0)) for v, z, s in zip(self.clamp(q), self.zero, self.sign)]
+        """관절 각 → 서보 눈금. 손목 돌림은 0점(83눈금)이 눈금 0/4095 경계 바로 옆이라, 3° 남짓 돌아가 있으면 351°로 읽힌다.
+        그대로 −5°를 시키면 서보가 경계를 못 넘어 반대로 거의 한 바퀴 돈다(2026-12-11 실물: 카메라 줄이 꼬였다).
+        그래서 ① 목표를 지금 각(allow)에 가까운 같은 각(±360°)으로 옮기고 ② 눈금을 0~tpr−1 안에 묶는다(경계 너머 목표는 경계에 선다)"""
+        q = list(q)
+        ref = getattr(self, "ref", None)
+        if ref is not None:
+            q = [v + 360.0 * round((r - v) / 360.0) for v, r in zip(q, ref)]
+            if HOLD_ROLL:  # 손목 돌림은 지금 자리를 그대로 쥔다: 우리 일(둘러보기·바라보기·따라가기)은 돌림을 바꾸지 않는다(−5.5° 그대로)
+                q[4] = ref[4]
+        t = [int(round(z + s * v * self.tpr / 360.0)) for v, z, s in zip(self.clamp(q), self.zero, self.sign)]
+        if ref is not None:
+            t0 = [int(round(z + s * v * self.tpr / 360.0)) for v, z, s in zip(ref, self.zero, self.sign)]
+            for i, (a, b) in enumerate(zip(t, t0)):
+                if abs(a - b) > self.tpr // 2:  # 반 바퀴 넘게 돌라는 목표는 어떤 관절도 내지 않는다
+                    raise Abort("관절 %d이 반 바퀴 넘게 돌아야 한다(%d → %d 눈금): 줄이 꼬일 수 있어 멈춘다" % (i + 1, b, a))
+        return t
 
 
 def joints_dict(q):
@@ -246,6 +320,8 @@ def load_laser_line(path=os.path.join(HERE, "laser_line.json")):
     import numpy as np
     p0, p1 = np.array(d["p0"], float), np.array(d["p1"], float)
     u = (p1 - p0) / np.linalg.norm(p1 - p0)
+    if "far_px" in d:  # 넷째 값: p0에서 p1 반대쪽(먼 쪽)으로 이보다 더 간 점은 레이저일 수 없다
+        return p0, np.array([-u[1], u[0]]), float(d.get("tol_px", 40.0)), float(d["far_px"])
     return p0, np.array([-u[1], u[0]]), float(d.get("tol_px", 40.0))
 
 
@@ -275,13 +351,73 @@ def find_laser(bgr, min_halo=4, line=None):
             continue
         cy, cx = ys[near].mean(), xs[near].mean()
         if line is not None:  # 레이저 선에서 먼 하얀 점(놋쇠 반사)은 버린다
-            p0, nrm, tol = line
-            if abs((cx * 2 + 0.5 - p0[0]) * nrm[0] + (cy * 2 + 0.5 - p0[1]) * nrm[1]) > tol:
+            p0, nrm, tol = line[0], line[1], line[2]
+            dx, dy = cx * 2 + 0.5 - p0[0], cy * 2 + 0.5 - p0[1]
+            if abs(dx * nrm[0] + dy * nrm[1]) > tol:
+                continue
+            # 선 위라도 '무한히 먼 자리'를 지나 더 간 점은 레이저일 수 없다(거리가 멀수록 점은 p0 쪽 끝의 한 점으로 모인다).
+            # 2026-12-11 위를 보는 둘러보기: 천장 조명의 분홍 테두리를 p0에서 먼 쪽으로 440~530px 간 자리에서 잡아 멈췄다
+            # (실물 레이저 점은 가장 먼 가운데 줄에서도 p0에서 32px)
+            if len(line) > 3 and dx * nrm[1] - dy * nrm[0] < -line[3]:
                 continue
         halo = int(red[max(0, int(cy) - 7):min(h, int(cy) + 8), max(0, int(cx) - 7):min(w, int(cx) + 8)].sum())
         if halo > best_halo:
             best, best_halo = (float(cx * 2 + 0.5), float(cy * 2 + 0.5)), halo
     return best
+
+
+def line_dist(line, c):
+    """레이저 선까지 px. line = (p0, 법선) 또는 영상 위 꺾은선 [[x, y], …](깊이마다 비친 레이저 줄기, 렌즈 휨 포함)"""
+    import numpy as np
+
+    c = np.asarray(c, float)
+    if isinstance(line, list) and len(line) > 2 and all(np.ndim(p) == 1 and len(p) == 2 for p in line):
+        P = np.asarray(line, float)
+        a, d = P[:-1], P[1:] - P[:-1]
+        t = np.clip(((c - a) * d).sum(1) / np.maximum((d * d).sum(1), 1e-9), 0, 1)
+        return float(np.linalg.norm(a + t[:, None] * d - c, axis=1).min())
+    return abs(float((c - np.asarray(line[0], float)) @ np.asarray(line[1], float)))
+
+
+def find_laser_red(bgr, line, expect=None, tol_px=25.0, radius_px=90.0, min_area=4, merge_px=22.0):
+    """빨간 레이저 점 (x, y) 또는 None. 위를 보는 프레임 따라가기용(2026-12-11):
+    거리가 멀거나 어두운 면에서는 점 가운데가 하얗게 포화되지 않아 find_laser가 놓치고 천장 조명을 잡는다.
+    빨간 덩어리(r − max(g, b) > 60, r > 140) 가운데 ① 레이저 선(laser_line.json, 점은 거리만 바뀌면 이 선 위로만 움직인다)에서
+    tol_px 안이고 ② expect(그 점을 겨눈 자리, 원본 영상 px)에서 radius_px 안인 것. 여럿이면 expect에 가장 가까운 것을 잡고,
+    ③ 그 둘레 merge_px 안의 선 위 덩어리를 넓이로 무게 평균해 한 점으로 낸다: 이음새 꺾인 곳에 걸친 점(지름 2~3mm)은 두 면으로 갈라져
+    둘로 보이는데, 진짜 겨눈 자리는 그 사이(꺾인 곳)다(2026-12-11 실물 217장, 깨끗한 한 점은 0장)"""
+    import numpy as np
+
+    x = bgr.astype(np.int16)
+    b, g, r = x[..., 0], x[..., 1], x[..., 2]
+    red = ((r - np.maximum(g, b)) > 60) & (r > 140)
+    if not red.any():
+        return None
+    try:
+        import cv2
+
+        # 가운데는 노출을 낮춰도 하얗게 탄다(2026-12-11 노출 0.8ms까지): 빨간 테두리에 닿은 흰 화소는 점의 몸통
+        white = x.min(axis=2) > 200
+        red = red | (white & (cv2.dilate(red.astype(np.uint8), np.ones((9, 9), np.uint8)) > 0))
+        n, _lab, st, cen = cv2.connectedComponentsWithStats(red.astype(np.uint8), 8)
+        blobs = [(cen[i], int(st[i, 4])) for i in range(1, n) if st[i, 4] >= min_area]
+    except ImportError:  # 검사 환경: 4이웃 칠하기 없이 화소를 덩어리 하나로
+        ys, xs = np.nonzero(red)
+        blobs = [(np.array([xs.mean(), ys.mean()]), len(xs))]
+    on = [(np.asarray(c, float), a) for c, a in blobs if line_dist(line, c) <= tol_px]
+    best, best_d = None, None
+    for c, area in on:
+        d = float(np.linalg.norm(c - np.asarray(expect, float))) if expect is not None else -area
+        if expect is not None and d > radius_px:
+            continue
+        if best_d is None or d < best_d:
+            best, best_d = c, d
+    if best is None:
+        return None
+    near = [(c, a) for c, a in on if np.linalg.norm(c - best) <= merge_px]
+    w = np.array([a for _, a in near], float)
+    m = (np.array([c for c, _ in near]) * w[:, None]).sum(0) / w.sum()
+    return (float(m[0]), float(m[1]))
 
 
 def encode_jpeg(bgr, quality=88):
@@ -298,6 +434,9 @@ def encode_jpeg(bgr, quality=88):
         b = io.BytesIO()
         Image.fromarray(bgr[..., ::-1]).save(b, "JPEG", quality=quality)
         return b.getvalue()
+
+
+HOLD_ROLL = True  # 2026-12-11: 손목 돌림 0점이 서보 눈금 이음매 옆이라 돌림을 시키면 한 바퀴 돌 수 있다
 
 
 class Abort(Exception):
@@ -561,14 +700,20 @@ class Scanner:
         return False, why
 
 
-    def goto(self, q_goal, label="look"):
-        """대상 바라보기 자세로(ADR 0029). 둘러보기와 같은 길·같은 감시(10°씩, 부하, 레이저 근접). (닿았나, 까닭). 그만두면 지나온 길로 되돌아온다"""
+    def goto(self, q_goal, label="look", rest=None):
+        """대상 바라보기 자세로(ADR 0029). 둘러보기와 같은 길·같은 감시(10°씩, 부하, 레이저 근접). (닿았나, 까닭). 그만두면 지나온 길로 되돌아온다.
+        rest = 둘러보기를 시작한 쉬는 자세(받침에 기대 모델 범위를 조금 넘는다). 목표가 그 자세와 2° 안이면 그 자리까지 범위를 넓힌다
+        (2026-12-11 실물: 넓히지 않아 위팔이 범위 끝 −100°에 잘려 쉬는 자세 −113.6°보다 13° 떠 섰다)"""
         self.bus.set_speed(self.speed, accel=20)
         self.bus.torque_on()
         q0 = self.q_now()
         self.cal.allow(q0)
+        if rest is not None and max(abs(float(a) - float(b)) for a, b in zip(q_goal[:4], rest[:4])) <= 2.0:  # 돌림은 351°로 읽힐 수 있어 보지 않는다
+            self.cal.allow(rest, now=False)
         self.near_hits = 0
         self.near_limit, r0 = self.home_near_limit()
+        if HOLD_ROLL:
+            q_goal = list(q_goal[:4]) + [q0[4]]  # 돌림은 쥔다: 길을 351° 차이로 잘게 나누지 않게
         route = look_route(q0, q_goal)
         self.log("바라보기 자세로(%s): %s → %s, 거쳐 가는 자세 %d, 레이저 근접 문턱 %.0fpx" % (label, [round(v, 1) for v in q0],
                  [round(v, 1) for v in q_goal], len(route), self.near_limit))
@@ -607,7 +752,45 @@ class Scanner:
             goal = [g + max(-FINE_PUSH_TICKS, min(FINE_PUSH_TICKS, e)) for g, e in zip(goal, err)]
         return pos
 
-    def trace(self, path, q_return, step_s=0.33, dwell_s=1.2, label="weld", record=None):
+    def _fresh(self):
+        frame = None
+        for _ in range(4):  # 카메라 버퍼의 옛 영상을 버린다
+            frame = self.grab()
+        return frame
+
+    def _vis_fix(self, k, q, vis, tries=6, tol_px=6.0, min_score=0.62, gain=0.4, max_shift_px=120.0, max_total_deg=3.0):
+        """가르친 사진(vis.ref[k])과 지금 화면을 견줘 장면이 밀린 만큼 관절을 고친다(2026-12-12). 돌려주는 값: 읽은 눈금"""
+        import cv2
+        import view_match as VM
+
+        ref = cv2.imread(vis["ref"][k])
+        q = list(q)
+        q0 = list(q)
+        pos = self.bus.positions()
+        if ref is None:
+            self.log("보정: 가르친 사진 없음", vis["ref"][k])
+            return pos
+        for it in range(tries):
+            time.sleep(0.25)
+            cur = self._fresh()
+            if cur is None:
+                break
+            dx, dy, sc = VM.scene_shift(ref, cur, vis["tip_px"], vis["rod_dir"], center=vis.get("center", (520, 260)))
+            fix = {"k": k, "it": it, "shift_px": [round(dx, 1), round(dy, 1)], "score": round(sc, 2)}
+            if (dx * dx + dy * dy) ** 0.5 > max_shift_px:  # 19:03 점 4: 점수 0.55로 엉뚱한 곳(-196px)을 잡아 밑동을 반대로 돌렸다
+                self.log("보정 점 %d: 밀림 %.1f,%.1fpx 너무 큼(점수 %.2f) → 그만" % (k, dx, dy, sc))
+                break
+            if sc < min_score or (dx * dx + dy * dy) ** 0.5 <= tol_px:
+                self.log("보정 점 %d: 밀림 %.1f,%.1fpx 점수 %.2f → %s" % (k, dx, dy, sc, "그만(점수 낮음)" if sc < min_score else "맞음"))
+                break
+            dq = gain * VM.joint_fix(vis["J"][k], (dx, dy))  # 15:49 실물: 로그 10쌍에서 실제 움직임 = 모델의 1.1~4.8배(가운데 1.65) → 0.4씩
+            q = [a + b for a, b in zip(q[:4], dq)] + list(q[4:])
+            q = [q0[j] + max(-max_total_deg, min(max_total_deg, q[j] - q0[j])) if j < 4 else q[j] for j in range(len(q))]
+            self.log("보정 점 %d: 밀림 %.1f,%.1fpx 점수 %.2f → 관절 %s" % (k, dx, dy, sc, [round(v, 2) for v in dq]))
+            pos = self.settle(q, timeout=1.0)
+        return pos
+
+    def trace(self, path, q_return, step_s=0.33, dwell_s=1.2, label="weld", record=None, smooth=False, rec_every=6, waypoint=False, vis=None, dwell=None):
         """지도로 낸 이음선 경로(ADR 0030)를 따라간다. 지금 자세 → 첫 점(10°씩) → 머묾 → 점마다 서고 → 끝에서 머묾 → q_return.
         감시는 부하·정지(레이저 점은 이음선 위라 근접 감시는 쉰다). 그만두면 그 자리에 섰다가 q_return으로 물러난다.
         record(k, n, q_target, q_read) → 점마다 부른다(영상·레이저 점 기록). (끝까지 했나, 까닭)"""
@@ -615,19 +798,58 @@ class Scanner:
         self.bus.torque_on()
         q0 = self.q_now()
         self.cal.allow(q0)
+        if HOLD_ROLL:
+            path = [list(q[:4]) + [q0[4]] for q in path]
+            q_return = list(q_return[:4]) + [q0[4]]
         n = len(path)
+        far = max(abs(a - b) for a, b in zip(q0[:4] if HOLD_ROLL else q0, path[0]))  # 돌림은 쥐고 있다(351°로 읽혀도)
+        if far > TRACE_MAX_APPROACH_DEG:  # 첫 점까지는 바로(10°씩) 간다: 바라보기 자세(둘러보기 길)로 먼저 와 있어야 한다
+            self.log("이음선 따라가기 거절(%s): 첫 점이 지금 자세에서 %.0f° 떨어져 있다(%.0f° 안이어야)" % (label, far, TRACE_MAX_APPROACH_DEG))
+            return False, "첫 점이 지금 자세에서 %.0f° 떨어져 있다: 먼저 바라보기 자세로" % far
         self.log("이음선 따라가기(%s): %s → 첫 점 %s, 점 %d, 점마다 %.2f초" % (label, [round(v, 1) for v in q0], [round(v, 1) for v in path[0]], n, step_s))
         why = None
         try:
             self.status("running", 0.0, "approach")
             self.move(q0, path[0], look=False)
             pos = self.settle(path[0])
+            if waypoint and vis and vis.get("ref") and vis["ref"][0]:
+                pos = self._vis_fix(0, path[0], vis)
             if record:
                 record(0, n, path[0], self.cal.to_deg(pos))
             self.status("running", 0.02, "weld")
             time.sleep(dwell_s)
             for k in range(1, n):
                 t0 = time.time()
+                if waypoint:  # 가르친 점만(2026-12-12): 잘게 자르지 않고 한 번에 보낸다. 관절마다 빠르기를 나눠 같이 닿게 → 서보가 한 번에 부드럽게
+                    goal = self.cal.to_ticks(path[k])
+                    cur = self.bus.positions()
+                    dist = [abs(g - c) for g, c in zip(goal, cur)]
+                    T = max(max(dist) / float(TRACE_SPEED), 0.3)
+                    if hasattr(self.bus, "set_speeds"):
+                        self.bus.set_speeds([max(8, int(round(dd / T))) for dd in dist])
+                    self.bus.goal(goal)
+                    self._wait(goal, timeout=T * 2 + 1.5)  # 눈금 20(1.8°) 안이면 돌아온다: 점에서는 끝까지 맞춘다
+                    pos = self.settle(path[k], timeout=1.0)
+                    if vis and vis.get("ref") and k < len(vis["ref"]) and vis["ref"][k]:
+                        pos = self._vis_fix(k, path[k], vis)
+                    self._guard(False)
+                    if dwell and k < len(dwell) and dwell[k]:
+                        time.sleep(float(dwell[k]))  # 찍고 들기: 닿은 채 멈춤
+                    if record:
+                        record(k, n, path[k], self.cal.to_deg(pos))
+                    self.status("running", 0.02 + 0.93 * k / float(n - 1), "weld")
+                    continue
+                if smooth:  # 멈추지 않고 잇기(2026-12-12): 도착을 기다리지 않고 목표만 step_s마다 앞으로 민다. 기록은 rec_every점마다
+                    self.bus.goal(self.cal.to_ticks(path[k]))
+                    if k % rec_every == 0 or k == n - 1:
+                        self._guard(False)
+                        if record:
+                            record(k, n, path[k], self.cal.to_deg(self.bus.positions()))
+                    self.status("running", 0.02 + 0.93 * k / float(n - 1), "weld")
+                    rest = step_s - (time.time() - t0)
+                    if rest > 0:
+                        time.sleep(rest)
+                    continue
                 pos = self.settle(path[k], timeout=max(0.4, step_s * 2))
                 self._guard(False)
                 if record:
@@ -686,6 +908,9 @@ class FakeBus:
         self.torque = [True] * len(self.ids)
 
     def set_speed(self, speed=300, accel=20):
+        pass
+
+    def set_speeds(self, speeds):
         pass
 
     def goal(self, ticks):

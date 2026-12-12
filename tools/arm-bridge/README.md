@@ -112,6 +112,13 @@ scanning   레이저 끄기 → 서보 보드 리셋 → 연결(한 번 열어 �
 - 가짜 버스(`--video`)는 바로 닿으므로 서서 찍는다.
 - 걸릴 시간 어림 `arm_scan.estimate_s(plan, motion)`: 세 줄 57곳 134 → 64초, 두 줄 20곳 66 → 48초(15°/s). **실물로는 아직 돌려 보지 않았다.**
 
+### 연속 녹화(`record: true`, ADR 0035)
+
+`arm/scan`에 `record: true`를 주면 둘러보기 내내 카메라 영상 모두와 서보에서 읽은 관절 각 모두를 `data/robot/scan-videos/<scan_id>/`에 남긴다(`scan_record.py`: `frames/*.jpg`, `frames.jsonl`, `joints.jsonl`, `meta.json`, 둘 곳은 `--record-dir`). 관절은 스캐너가 읽는 값만 적는다(버스를 같이 쓰지 않는다). 서버 없이 보낼 때:
+`mosquitto_pub -t innoworks/ship-block/spider-1/arm/scan -m '{"v":1,"ts":<ms>,"scan_id":"scan-…-rec","preset":"around","motion":"sweep","record":true}'`.
+막대 끝단·프레임 과제(ADR 0034)의 월드 모델용은 `"preset":"frame_top"`(around + 프레임 상단 줄 19곳, 70초). `upper`·`frame`(위를 올려다보는 줄)은 카메라가 프레임보다 높아 천장을 본다.
+맥으로 가져오기: `rsync -a <MIC>:welding-hitl/data/robot/scan-videos/<scan_id> data/scan-videos/`.
+
 ## 대상 바라보기 자세(ADR 0029)
 
 둘러보기 지도가 연결핀을 찾으면, 서버가 `arm/look`(모델 관절 각)을 보낸다. `searching`·`waiting`일 때만 받는다.
@@ -141,7 +148,7 @@ running(retract)       return_deg(바라보기 자세)로
 
 - 점마다 `data/robot/weld-traces/<시각>-<plan_id>/`에 `trace.jsonl`(k, n, t, target, read, laser_px)과 `NNN.jpg`. 영상에 `WELD k/n`을 써 `arm/frame`으로도 낸다.
 - 레이저 근접 감시는 쉰다(레이저 점은 이음선 위라 가깝다). 부하 감시는 그대로.
-- 재기: 맥으로 가져와 `reality/eval_weld.py <기록> <둘러보기>`(Spark의 `world/weld`를 `world-weld.json`으로 기록 폴더에 넣는다).
+- 재기: 맥으로 가져와 `reality/exp/eval_weld.py <기록> <둘러보기>`(Spark의 `world/weld`를 `world-weld.json`으로 기록 폴더에 넣는다).
 
 ## 직접 붙일 때(follow5.py에 MQTT를 넣는 등)
 

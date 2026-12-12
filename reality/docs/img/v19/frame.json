@@ -1,0 +1,237 @@
+{
+ "truth": {
+  "top_mm": 302.0,
+  "profile_mm": 20.0,
+  "bar_len_mm": 530.0,
+  "leg_top_mm": 20.0
+ },
+ "runs": {
+  "A_78": {
+   "points": 154728,
+   "views": 76,
+   "bar": {
+    "center_mm": [
+     310.7,
+     30.0
+    ],
+    "dir": [
+     -0.227,
+     0.974
+    ],
+    "yaw_deg": 103.1,
+    "len_mm": 532.8,
+    "width_mm": 25.6,
+    "top_half_peak_mm": 290.0,
+    "z_p50_mm": 276.9,
+    "z_p99_mm": 292.1,
+    "dist_from_base_mm": 309.4
+   },
+   "posts_s_mm": [
+    -235.1,
+    165.5,
+    263.0
+   ],
+   "post_gaps_mm": [
+    400.6,
+    97.5
+   ],
+   "legs": [
+    {
+     "post_s_mm": -235.1,
+     "top_p90_mm": 43.7,
+     "points": 2328
+    },
+    {
+     "post_s_mm": 165.5,
+     "top_p90_mm": 20.7,
+     "points": 1106
+    },
+    {
+     "post_s_mm": 263.0,
+     "top_p90_mm": 21.7,
+     "points": 1489
+    }
+   ],
+   "calib": {
+    "sampson_px": [
+     3.61,
+     10.98
+    ],
+    "params": {
+     "lift_deg": 0.0,
+     "elbow_deg": 0.0,
+     "rx_deg": 1.0657,
+     "ry_deg": 11.3593,
+     "rz_deg": -7.4832,
+     "tx_mm": 23.1001,
+     "ty_mm": 9.7721,
+     "tz_mm": 7.1241,
+     "log_f": 0.0104,
+     "k1": 0.144
+    },
+    "f_px": 646.7,
+    "view_refine_px": 0.9,
+    "table": {
+     "tilt_deg": 0.66,
+     "z_mm": 1.9,
+     "rms_mm": 1.3,
+     "inlier": 0.514
+    },
+    "time_offset_ms": 0.0,
+    "pairs": 305,
+    "seconds": {
+     "calib": 8.8,
+     "wait_models": 91.9,
+     "view_refine": 4.4,
+     "triangulate": 1.1,
+     "fill": 12.1,
+     "assemble": 1.6,
+     "objects": 2.0,
+     "total": 121.9
+    }
+   }
+  },
+  "A_782": {
+   "points": 159331,
+   "views": 76,
+   "bar": {
+    "center_mm": [
+     314.0,
+     41.2
+    ],
+    "dir": [
+     -0.229,
+     0.973
+    ],
+    "yaw_deg": 103.3,
+    "len_mm": 556.9,
+    "width_mm": 25.2,
+    "top_half_peak_mm": 296.0,
+    "z_p50_mm": 280.1,
+    "z_p99_mm": 295.7,
+    "dist_from_base_mm": 315.1
+   },
+   "posts_s_mm": [
+    -255.6,
+    155.3,
+    258.6
+   ],
+   "post_gaps_mm": [
+    410.9,
+    103.3
+   ],
+   "legs": [
+    {
+     "post_s_mm": -255.6,
+     "top_p90_mm": 51.2,
+     "points": 1968
+    },
+    {
+     "post_s_mm": 155.3,
+     "top_p90_mm": 20.1,
+     "points": 1186
+    },
+    {
+     "post_s_mm": 258.6,
+     "top_p90_mm": 24.1,
+     "points": 1644
+    }
+   ],
+   "calib": {
+    "sampson_px": null,
+    "params": null,
+    "f_px": null,
+    "view_refine_px": 0.75,
+    "table": {
+     "tilt_deg": 0.98,
+     "z_mm": 1.2,
+     "rms_mm": 1.24,
+     "inlier": 0.538
+    },
+    "time_offset_ms": -29.0,
+    "pairs": 305,
+    "seconds": {
+     "calib": 0.0,
+     "wait_models": 1.4,
+     "view_refine": 2.6,
+     "triangulate": 1.2,
+     "fill": 12.2,
+     "assemble": 1.7,
+     "objects": 1.9,
+     "total": 20.9
+    }
+   }
+  },
+  "B_video2": {
+   "points": 325974,
+   "views": 215,
+   "bar": {
+    "center_mm": [
+     316.4,
+     42.5
+    ],
+    "dir": [
+     -0.244,
+     0.97
+    ],
+    "yaw_deg": 104.1,
+    "len_mm": 563.4,
+    "width_mm": 26.6,
+    "top_half_peak_mm": 292.0,
+    "z_p50_mm": 279.0,
+    "z_p99_mm": 293.3,
+    "dist_from_base_mm": 317.2
+   },
+   "posts_s_mm": [
+    -257.3,
+    155.3,
+    254.9
+   ],
+   "post_gaps_mm": [
+    412.6,
+    99.6
+   ],
+   "legs": [
+    {
+     "post_s_mm": -257.3,
+     "top_p90_mm": 65.6,
+     "points": 2962
+    },
+    {
+     "post_s_mm": 155.3,
+     "top_p90_mm": 23.1,
+     "points": 1866
+    },
+    {
+     "post_s_mm": 254.9,
+     "top_p90_mm": 64.3,
+     "points": 2610
+    }
+   ],
+   "calib": {
+    "sampson_px": null,
+    "params": null,
+    "f_px": null,
+    "view_refine_px": 0.75,
+    "table": {
+     "tilt_deg": 0.53,
+     "z_mm": 0.2,
+     "rms_mm": 1.31,
+     "inlier": 0.542
+    },
+    "time_offset_ms": -31.0,
+    "pairs": 2612,
+    "seconds": {
+     "calib": 0.2,
+     "wait_models": 1.1,
+     "view_refine": 39.8,
+     "triangulate": 16.7,
+     "fill": 58.4,
+     "assemble": 10.2,
+     "objects": 11.1,
+     "total": 137.6
+    }
+   }
+  }
+ }
+}

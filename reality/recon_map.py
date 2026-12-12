@@ -1030,6 +1030,8 @@ class ReconWorld:
         self.keep_look = False  # 끝난 뒤 사진 지도·스플랫을 만들 재료를 남긴다(world.py --looks)
         self.look: dict | None = None
         self.last_summary: dict = {}
+        # 끝단(막대)이 찍히는 자리(ADR 0035): 대응점·한 장 깊이·물체에서 뺀다. 끝 픽셀은 장착 값을 다시 맞출 때 쓴다. 실물 영상에만(가상 팔 제외)
+        self.tool = RC.load_tool_view() if os.environ.get("WORLD_TOOL_VIEW", "1") != "0" else None
         self.reset(None, 0)
 
     def reset(self, scan_id: str | None, total: int) -> None:
@@ -1059,6 +1061,8 @@ class ReconWorld:
         rgb = _decode(view["jpeg"])
         f = {"seq": int(view.get("seq") or 0), "ring": view.get("ring"), "joints_deg": view["joints_deg"], "laser_px": view.get("laser_px"),
              "laser": view.get("laser", "always_on"), "rgb": rgb}
+        if self.tool is not None and not view.get("depth_png") and self.tool["mask"].shape == rgb.shape[:2]:
+            f["tool_mask"] = self.tool["mask"]
         if view.get("joint_rate_deg_s"):  # 움직이는 중에 찍은 시점(ADR 0032): 시각 차이를 풀 때 쓴다(_time_fix)
             f["rate"] = {k: float(v) for k, v in view["joint_rate_deg_s"].items()}
         if view.get("depth_png") and view.get("camera"):  # 가상 팔: Mock 대응점·깊이의 재료
@@ -1139,9 +1143,25 @@ class ReconWorld:
             np.savez_compressed(path, tag=tag, D=c["D"].astype(np.float16) if "D" in c else np.zeros(0, np.float16), N=n8, **extra)
         return c
 
+    @staticmethod
+    def _strip_tool(c: dict, f: dict) -> dict:
+        """끝단(막대) 픽셀을 한 장 깊이·물체 윤곽에서 뺀다. 막대가 대부분인 물체는 버린다(우리 막대를 '금속 막대'로 찾았다, 2026-12-12)"""
+        tm = f.get("tool_mask")
+        if tm is None:
+            return c
+        if c.get("D") is not None and c["D"].shape == tm.shape:
+            c["D"] = c["D"].copy()
+            c["D"][tm] = np.nan
+        if c.get("masks") is not None and len(c.get("dets") or []):
+            m = c["masks"]
+            keep = [k for k in range(len(m)) if m[k].sum() == 0 or (m[k] & tm).sum() < 0.3 * m[k].sum()]
+            m = m[keep] & ~tm[None]
+            c["masks"], c["dets"] = m, [c["dets"][k] for k in keep]
+        return c
+
     def _submit(self, i: int, f: dict) -> None:
         if not self.background:
-            self.pre[i] = self._perceive(f)
+            self.pre[i] = self._strip_tool(self._perceive(f), f)
             return
         if self._th is None:
             self._th = threading.Thread(target=self._work, daemon=True)
@@ -1153,7 +1173,7 @@ class ReconWorld:
             gen, i, f = self._q.get()
             try:
                 if gen == self._gen:
-                    c = self._perceive(f)
+                    c = self._strip_tool(self._perceive(f), f)
                     if gen == self._gen:
                         self.pre[i] = c
             except Exception as e:  # noqa: BLE001  한 시점이 안 되면 그 시점만 채우기·물체에서 빠진다
@@ -1242,7 +1262,10 @@ class ReconWorld:
         if before > self.refine_above_px and len(S) >= 20 and not (moving and os.environ.get("WORLD_SWEEP_RECAL", "0") != "1"):
             try:
                 r2 = copy.deepcopy(rig)
-                cr = RC.calibrate(r2, frames, self.M, log=lambda *a: None)
+                tip = None
+                if self.tool is not None and self.tool.get("tip_px") and self.tool.get("tip_tool_mm") is not None and frames[0].get("tool_mask") is not None:
+                    tip = {"px": self.tool["tip_px"], "P": RC.tip_in_chain_camera(self.tool["tip_tool_mm"])}
+                cr = RC.calibrate(r2, frames, self.M, log=lambda *a: None, tip=tip)
                 if cr["sampson_px_after"][0] < 0.8 * before:
                     self.rig = rig = r2
                     rep["recalibrated"] = {"sampson_px": cr["sampson_px_after"], "f_px": cr["f_px"], "params": cr["params"]}

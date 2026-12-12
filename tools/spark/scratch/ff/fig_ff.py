@@ -3,7 +3,7 @@
   cd ~/welding-hitl && PATH=$HOME/env_depth/bin:/usr/local/cuda/bin:$PATH python ~/src/ff/fig_ff.py data/scans/<scan> \
       --init-npz data/chase/s6/ff/resplat-ring.npz --out reality/docs/img/v6/41-ff-held.jpg [--model ReSplat --infer-s 1.2]
 
-Same training calls as reality/chase_ff.py (ff: near 0.005, scene_by depth, densify off, init_g; dense: devfig_chase.DENSE).
+Same training calls as reality/exp/chase_ff.py (ff: near 0.005, scene_by depth, densify off, init_g; dense: devfig_chase.DENSE).
 """
 import argparse
 import json

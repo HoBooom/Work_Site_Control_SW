@@ -28,7 +28,53 @@ from kinematics import Arm
 
 HERE = Path(__file__).resolve().parent
 ARM_CALIB = HERE / "arm_calib.json"  # 실물에서 맞춘 값(있으면 world·live가 쓴다)
-RINGS = ("near", "mid", "far", "high")  # high: chase 둘러보기의 높은 줄(ADR 0024). 20°마다라 같은 줄 이웃은 20°, far 줄과는 10° 안에서 짝짓는다
+RINGS = ("near", "mid", "far", "high", "top")  # high: chase 둘러보기의 높은 줄(ADR 0024). top: frame_top의 프레임 상단 줄(ADR 0035)
+RING_NEXT = {("near", "mid"), ("mid", "far"), ("far", "high"), ("far", "top"), ("high", "top")}  # 이웃 줄(밑동 10° 안에서 짝짓는다)
+TOOL_VIEW = HERE / "tool_view.json"  # 끝단(막대)이 영상에 찍히는 자리: 가림판·끝 픽셀(ADR 0035). 장착을 바꾸면 다시 뽑는다
+
+
+def ring_gap(a: str, b: str) -> int:
+    """같은 줄 0, 이웃 줄 1, 그 밖 2"""
+    return 0 if a == b else (1 if (a, b) in RING_NEXT or (b, a) in RING_NEXT else 2)
+
+
+def load_tool_view(path: Path = TOOL_VIEW) -> dict | None:
+    """{"mask": (H, W) bool, "tip_px": (x, y), "tip_tool_mm": (3,)} 또는 None. 가림판은 영상 원본 그대로(돌리지 않은) 픽셀이다"""
+    if not Path(path).exists():
+        return None
+    d = json.loads(Path(path).read_text())
+    from PIL import Image  # noqa: PLC0415
+    m = np.array(Image.open(Path(path).parent / d["mask_png"])) > 127
+    return {"mask": m, "tip_px": tuple(d["tip_px"]) if d.get("tip_px") else None,
+            "tip_tool_mm": np.array(d["tip_tool_mm"], float) if d.get("tip_tool_mm") else None, "source": d.get("source")}
+
+
+def tool_keep(px: np.ndarray, mask: np.ndarray | None) -> np.ndarray:
+    """끝단(막대) 가림판 밖의 픽셀. 막대는 카메라와 함께 움직여 모든 영상의 같은 자리에 찍힌다(가짜 대응점, 레이저 점과 같다)"""
+    if mask is None:
+        return np.ones(len(px), bool)
+    u = np.clip(np.round(px).astype(int), 0, [mask.shape[1] - 1, mask.shape[0] - 1])
+    return ~mask[u[:, 1], u[:, 0]]
+
+
+def tip_in_chain_camera(tip_tool_mm, chain: Path | None = None) -> np.ndarray:
+    """끝단 좌표(mm)의 점 → 사슬(arm_chain.json)의 카메라 좌표(OpenCV 축, mm). 카메라와 끝단은 같은 몸에 붙어 있어 상수다"""
+    c = json.loads(Path(chain or (HERE / "arm_chain.json")).read_text())["camera"]
+    w, x, y, z = c["quat_wxyz"]
+    R = np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)],
+                  [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)],
+                  [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)]])
+    gl = R.T @ (np.asarray(tip_tool_mm, float) - np.array(c["pos"], float) * 1000.0)
+    return np.array([gl[0], -gl[1], -gl[2]])
+
+
+def tip_residual(rig: "Rig", p: np.ndarray, tip: dict) -> np.ndarray:
+    """끝단 끝이 영상의 그 픽셀에 찍혀야 한다(장착 값 6개 + 초점거리·휨이 정한다). tip = {"px", "P"(사슬 카메라 좌표)}"""
+    Rd = rig.roll() @ rodrigues(p[2:5])
+    Pc = Rd.T @ (tip["P"] - p[5:8])
+    if Pc[2] <= 1.0:
+        return np.array([1e3, 1e3])
+    return rig.project(Pc[None], p)[0] - np.asarray(tip["px"], float)
 PARAMS = ("lift_deg", "elbow_deg", "rx_deg", "ry_deg", "rz_deg", "tx_mm", "ty_mm", "tz_mm", "log_f", "k1")
 SIGMA = np.array([6.0, 6.0, 10.0, 10.0, 10.0, 25.0, 25.0, 25.0, 0.35, 0.15])  # 약한 사전값(관측이 못 정하는 방향만 잡는다)
 TABLE_SIGMA_MM = 1.5  # 작업대 점의 높이 오차 1.5mm를 대응점 1px 오차와 같은 무게로 본다
@@ -129,7 +175,7 @@ def pair_list(frames: list[dict], max_pan: float = 20.0) -> list[tuple[int, int]
         for j in range(i + 1, len(frames)):
             b = frames[j]
             dp = abs(a["joints_deg"]["shoulder_pan"] - b["joints_deg"]["shoulder_pan"])
-            dr = abs(RINGS.index(a["ring"]) - RINGS.index(b["ring"]))
+            dr = ring_gap(a["ring"], b["ring"])
             # 여유 4°: 지나며 찍은 시점(ADR 0032)은 밑동 각이 10° 눈금에서 벗어난다(고른 영상 0.5° + 시각 차이를 풀기 전 1~2°,
             # 줄마다 도는 방향이 반대라 줄 사이는 그 두 배). 서서 찍은 시점은 눈금 그대로라 달라지지 않는다
             if (dr == 0 and 1.0 < dp <= max_pan + 4.0) or (dr == 1 and dp <= 14.0):
@@ -174,6 +220,7 @@ def match_pair(fa: dict, fb: dict, matcher, min_conf: float = 0.3) -> tuple[np.n
     keep = (c > min_conf) & (xb[:, 0] > 2) & (xb[:, 0] < w - 2) & (xb[:, 1] > 2) & (xb[:, 1] < h - 2)
     keep &= laser_keep(xa, fa.get("laser_px") if fa.get("laser") != "off" else None)
     keep &= laser_keep(xb, fb.get("laser_px") if fb.get("laser") != "off" else None)
+    keep &= tool_keep(xa, fa.get("tool_mask")) & tool_keep(xb, fb.get("tool_mask"))
     return xa[keep].astype(np.float32), xb[keep].astype(np.float32), c[keep].astype(np.float32)
 
 
@@ -282,7 +329,7 @@ def subsample(M: dict, per_pair: int = 400, min_conf: float = 0.6, seed: int = 0
 
 
 def residuals(p: np.ndarray, rig: Rig, frames: list[dict], S: dict, prior_w: float, table: dict | None = None,
-              table_w: float = 1.0) -> np.ndarray:
+              table_w: float = 1.0, tip: dict | None = None) -> np.ndarray:
     T = [rig.pose(f["joints_deg"], p) for f in frames]
     res = [sampson_px(rig, p, T[i], T[j], xa, xb) * np.sqrt(c) for (i, j), (xa, xb, c) in S.items()]
     if table:  # 작업대 위의 대응점: 삼각측량한 높이가 0이어야 한다(팔 밑동이 작업대에 서 있다 → 길이·기울기가 정해진다)
@@ -293,6 +340,8 @@ def residuals(p: np.ndarray, rig: Rig, frames: list[dict], S: dict, prior_w: flo
                 res.append(np.where(ok, np.clip(P[:, 2], -400, 400), 0.0) * (table_w / TABLE_SIGMA_MM))
         finally:
             rig.p = old
+    if tip:
+        res.append(tip_residual(rig, p, tip) * float(tip.get("w", 10.0)))
     return np.concatenate(res + [prior_w * p / SIGMA])
 
 
@@ -326,7 +375,7 @@ MOUNT = ("rx_deg", "ry_deg", "rz_deg", "tx_mm", "ty_mm", "tz_mm", "log_f", "k1")
 
 
 def calibrate(rig: Rig, frames: list[dict], M: dict, free: tuple[str, ...] = MOUNT, per_pair: int = 400, f_scale: float = 1.5,
-              table: bool = True, rounds: int = 3, log=print) -> dict:
+              table: bool = True, rounds: int = 3, log=print, tip: dict | None = None) -> dict:
     """에피폴라 오차가 가장 작은 보정 값. rig.p를 고쳐 쓰고 보고를 돌려준다.
     1단계: 에피폴라만. 카메라끼리의 방향·자리 비는 정해지지만 전체 길이(배율)와 밑동 기준 기울기는 정해지지 않는다
            (2026-12-08 실물: 이 단계만으로는 작업대가 밑동 아래 127mm, 연결핀 지름이 71mm로 나왔다 = 약 1.5배 부풀었다).
@@ -344,10 +393,13 @@ def calibrate(rig: Rig, frames: list[dict], M: dict, free: tuple[str, ...] = MOU
     mask = np.array([k in free for k in PARAMS])
     p0 = rig.p.copy()
 
+    # tip: 끝단 끝(막대 끝)의 영상 픽셀(ADR 0035). 대응점은 카메라끼리의 상대 자세만 정하지만, 끝 픽셀은 카메라가 끝단에 대해 어디를 보는지를 정한다
+    tip_n = {**tip, "w": float(tip.get("w", 0.1 * math.sqrt(n)))} if tip else None
+
     def fun(x):
         p = p0.copy()
         p[mask] = x
-        return residuals(p, rig, frames, S, prior_w)
+        return residuals(p, rig, frames, S, prior_w, tip=tip_n)
 
     def med(p):
         r = residuals(p, rig, frames, S, 0.0)[:n]
@@ -374,7 +426,7 @@ def calibrate(rig: Rig, frames: list[dict], M: dict, free: tuple[str, ...] = MOU
             def fun2(x, p1=p1, Tm=Tm, tw=tw, w_epi=w_epi):
                 p = p1.copy()
                 p[mask] = x
-                r = residuals(p, rig, frames, S, prior_w, Tm, tw)
+                r = residuals(p, rig, frames, S, prior_w, Tm, tw, tip=tip_n)
                 r[:n] *= w_epi
                 return r
 
@@ -388,6 +440,8 @@ def calibrate(rig: Rig, frames: list[dict], M: dict, free: tuple[str, ...] = MOU
            "sampson_px_after": [round(v, 2) for v in after], "table_before_fix": plane0, "table_matches": n_table,
            "params": dict(zip(PARAMS, (round(float(v), 4) for v in rig.p))), "f_px": round(rig.f(), 1),
            "singular": [round(float(v), 1) for v in sv], "cost": round(float(sol.cost), 1)}
+    if tip:
+        rep["tip_px_err"] = [round(float(v), 1) for v in tip_residual(rig, rig.p, tip)]
     log("보정:", json.dumps(rep, ensure_ascii=False))
     return rep
 

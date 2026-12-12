@@ -1,0 +1,177 @@
+#!/usr/bin/env bash
+# 실험 실행기: 자주 쓰는 실험·확인을 명령 하나로 돌린다. 설명은 ./x help, 원래 명령은 docs/commands.md.
+# 기계 주소는 infra/machines.env(git 제외)에서 읽는다. 본보기: infra/machines.env.example
+set -euo pipefail
+cd "$(dirname "$0")"
+ROOT="$PWD"
+[ -f infra/machines.env ] && . infra/machines.env
+MIC_SSH="${MIC_SSH:-}"; SPARK_SSH="${SPARK_SSH:-}"; BROKER="${BROKER:-}"
+SITE="${SITE:-ship-block}"; CELL="${CELL:-spider-1}"
+MIC_DIR="${MIC_DIR:-welding-hitl}"; SPARK_DIR="${SPARK_DIR:-welding-hitl}"
+SPARK_ENV="${SPARK_ENV:-\$HOME/env_depth/bin:/usr/local/cuda/bin}"
+TOPIC="innoworks/$SITE/$CELL"
+SSH="ssh -o BatchMode=yes -o ConnectTimeout=8"
+PY="uv run --project sim --with scipy --with pillow --with matplotlib --with opencv-python-headless python"
+
+need() { for v in "$@"; do [ -n "${!v}" ] || { echo "infra/machines.env에 $v 가 없다(본보기 infra/machines.env.example)"; exit 2; }; done; }
+say() { printf '\033[1m▸ %s\033[0m\n' "$*"; }
+
+latest_scan() {  # Spark의 가장 최근 둘러보기 폴더 이름
+  need SPARK_SSH
+  $SSH "$SPARK_SSH" "cd $SPARK_DIR/data/scans && ls -td scan-* | head -1"
+}
+
+cmd_help() {
+  cat <<'EOF'
+./x <명령>            실험 실행기 (원래 명령: docs/commands.md)
+
+  보기
+    status                MIC 팔 서비스 · Spark 인식 서비스 · 최근 둘러보기
+    scans [n]             Spark의 둘러보기 목록(최근 n, 기본 10)
+    log [mic|world|live]  기록 끝 40줄(-f를 붙이면 따라 본다)
+    live                  실물 화면(맥 프론트 5174 ↔ MIC 브로커) → /live, /field
+    sim                   가상 팔 시연(./init.sh sim)
+
+  지도 (Spark에서 계산, 맥은 시키기만)
+    sync                  맥의 reality/ · tools/arm-bridge/ · sim/arm 코드를 Spark로
+    map [scan|latest] [--publish] [--recal] [--fresh]
+                          지도 다시 계산 → 요약 + data/rebuild/<scan>.npz
+                          --publish 화면에 낸다(world/look·weld는 안 냄)  --recal 장착 다시 맞춤  --fresh 저장해 둔 모델 결과 안 씀
+    frame [npz…]          지도 점을 프레임 실측과 견준 표 + data/rebuild/frame-map.png (기본: 가장 최근 npz)
+    video <녹화> [도]     둘러보기 녹화 → 다시 돌리기 형식(밑동 몇 도마다, 기본 3) → Spark로
+    pull                  MIC의 둘러보기 녹화를 맥 data/scan-videos/로
+
+  팔 (MIC가 움직인다. 맥은 신호만)
+    scan [preset] [--record] [--stop] [--yes]
+                          둘러보기 신호 arm/scan. preset 기본 frame_top, 기본은 지나며 찍기(--stop이면 서서)
+                          팔이 움직이므로 물어본 뒤 보낸다(--yes면 묻지 않음)
+
+  검사 · 문서
+    test [reality|sim|server|lab|all]   단위 검사(기본 reality)
+    docs                  문서 지도(docs/INDEX.md)의 목차를 다시 만든다
+EOF
+}
+
+cmd_status() {
+  need MIC_SSH SPARK_SSH
+  say "MIC 팔 서비스"
+  $SSH "$MIC_SSH" 'export XDG_RUNTIME_DIR=/run/user/$(id -u); echo "서비스 weld-arm-bridge: $(systemctl --user is-active weld-arm-bridge)"; echo 도는 브리지:; pgrep -af "^[^ ]*python3 .*arm_bridge\.py" | sed -E "s/.*--cell ([a-z0-9-]+).*/  cell \\1/" ; tail -3 ~/'"$MIC_DIR"'/data/robot/arm-bridge.log | cut -c1-160' 2>&1 | grep -v -e WARNING -e "store now" -e upgraded || true
+  say "Spark 인식 서비스"
+  $SSH "$SPARK_SSH" "cd $SPARK_DIR && bash reality/spark.sh status 2>&1 | head -6; echo; echo 최근 둘러보기:; ls -td data/scans/scan-* | head -3" || true
+}
+
+cmd_scans() {
+  need SPARK_SSH
+  $SSH "$SPARK_SSH" "cd $SPARK_DIR/data/scans && for d in \$(ls -td scan-* | head -${1:-10}); do n=\$(wc -l < \$d/views.jsonl 2>/dev/null || echo 0); c=; [ -d \$d/cache ] && c=' · 모델 결과 있음'; echo \"\$d  시점 \$n\$c\"; done"
+}
+
+cmd_log() {
+  local which="${1:-mic}"; shift || true
+  local tail="tail -40"; [ "${1:-}" = "-f" ] && tail="tail -f"
+  case "$which" in
+    mic) need MIC_SSH; $SSH "$MIC_SSH" "$tail ~/$MIC_DIR/data/robot/arm-bridge.log" ;;
+    world|live) need SPARK_SSH; $SSH "$SPARK_SSH" "$tail ~/$SPARK_DIR/data/reality/$which.log" | cut -c1-300 ;;
+    *) echo "log [mic|world|live] [-f]"; exit 2 ;;
+  esac
+}
+
+cmd_live() { need BROKER; say "http://localhost:5174/live  ·  /field"; VITE_BROKER_URL="ws://$BROKER:9001" npm run dev -w frontend -- --port 5174 --strictPort; }
+cmd_sim() { ./init.sh sim "$@"; }
+
+cmd_sync() {
+  need SPARK_SSH
+  rsync -a --exclude __pycache__ --exclude docs reality/ "$SPARK_SSH:$SPARK_DIR/reality/"
+  rsync -a --exclude __pycache__ tools/arm-bridge/ "$SPARK_SSH:$SPARK_DIR/tools/arm-bridge/"
+  rsync -a sim/arm/ "$SPARK_SSH:$SPARK_DIR/sim/arm/"
+  rsync -a --exclude __pycache__ --exclude data tests/reality/ "$SPARK_SSH:$SPARK_DIR/tests/reality/"
+  say "Spark로 보냈다(reality · tools/arm-bridge · sim/arm · tests/reality). 서비스는 다시 띄우지 않았다"
+}
+
+cmd_map() {
+  need SPARK_SSH
+  local scan="latest" publish="" env="HF_HUB_OFFLINE=1" cache="--cache"
+  while [ $# -gt 0 ]; do case "$1" in
+    --publish) publish=1 ;; --recal) env="$env WORLD_SWEEP_RECAL=1" ;; --fresh) cache="" ;;
+    -*) echo "모르는 옵션: $1"; exit 2 ;; *) scan="$1" ;; esac; shift; done
+  [ "$scan" = latest ] && scan="$(latest_scan)"
+  scan="${scan##*/}"
+  local extra=""
+  if [ -n "$publish" ]; then need BROKER; extra="--looks photo,splat --broker $BROKER:1883 --publish --no-look"; fi
+  say "Spark에서 지도 다시 계산: $scan ${publish:+(화면에 낸다)}"
+  local t0=$SECONDS
+  $SSH "$SPARK_SSH" "cd $SPARK_DIR && mkdir -p data/rebuild && export PATH=$SPARK_ENV:\$PATH $env && python -u reality/world.py --replay data/scans/$scan --site $SITE --cell $CELL --depth recon $cache --save-dir data/scans --dump data/rebuild/$scan.npz $extra > data/rebuild/$scan.log 2>&1; tail -c 400 data/rebuild/$scan.log | grep -a '냈다\|Traceback\|Error' || true"
+  mkdir -p data/rebuild
+  rsync -a "$SPARK_SSH:$SPARK_DIR/data/rebuild/$scan.npz" data/rebuild/ || { echo "지도가 나오지 않았다. 기록: ./x log world 또는 Spark data/rebuild/$scan.log"; exit 1; }
+  $PY - "data/rebuild/$scan.npz" <<'EOF'
+import json, sys, numpy as np
+z = np.load(sys.argv[1]); r = json.loads(str(z["report"]))
+vr, tb, to = r.get("view_refine") or {}, r.get("table") or {}, r.get("time_offset") or {}
+print(f"  시점 {r.get('views')} · 쌍 {r.get('pairs')} · 점 {len(z['P']):,}")
+print(f"  에피폴라 {r.get('sampson_px')}px → 다듬은 뒤 {vr.get('sampson_px_after')}px" + (f" · 시각 차이 {to.get('dt_ms')}ms" if to.get("moving_views") else ""))
+if r.get("recalibrated"): print(f"  장착 다시 맞춤: {r['recalibrated']['sampson_px']}px")
+if r.get("recalibrate_skipped"): print(f"  장착 다시 맞추기 건너뜀({r['recalibrate_skipped']}). 맞추려면 --recal")
+print(f"  작업대 기울기 {tb.get('tilt_deg')}° · 높이 {tb.get('z_mm')}mm · rms {tb.get('rms_mm')}mm")
+print("  물체: " + ", ".join(f"{o.get('label') or '이름 없음'} {o.get('height_mm'):.0f}mm" for o in (r.get("objects") or [])[:8]))
+print(f"  계산 {(r.get('seconds') or {}).get('total')}초")
+EOF
+  say "끝 $((SECONDS - t0))초 → data/rebuild/$scan.npz   (프레임 치수: ./x frame)"
+}
+
+cmd_frame() {
+  local files=("$@")
+  if [ ${#files[@]} -eq 0 ]; then files=("$(ls -t data/rebuild/*.npz | head -1)"); fi
+  for i in "${!files[@]}"; do [ -f "${files[$i]}" ] || files[$i]="data/rebuild/${files[$i]%.npz}.npz"; done
+  $PY reality/exp/eval_frame.py "${files[@]}" --out data/rebuild
+  say "그림 data/rebuild/frame-map.png"
+}
+
+cmd_video() {
+  need SPARK_SSH
+  local rec="${1:?./x video <녹화 이름 또는 경로> [도]}" deg="${2:-3}"
+  [ -d "$rec" ] || rec="data/scan-videos/$rec"
+  $PY reality/video_scan.py "$rec" --every-deg "$deg"
+  local out="data/scans/$(basename "$rec")-video"
+  rsync -a "$out" "$SPARK_SSH:$SPARK_DIR/data/scans/"
+  say "Spark로 보냈다. 지도: ./x map $(basename "$out") --recal"
+}
+
+cmd_pull() {
+  need MIC_SSH
+  mkdir -p data/scan-videos
+  rsync -a --info=progress2 "$MIC_SSH:$MIC_DIR/data/robot/scan-videos/" data/scan-videos/
+  ls -t data/scan-videos | head -5
+}
+
+cmd_scan() {
+  need MIC_SSH
+  local preset="frame_top" motion="sweep" record="false" yes=""
+  while [ $# -gt 0 ]; do case "$1" in
+    --record) record="true" ;; --stop) motion="stop" ;; --yes) yes=1 ;;
+    -*) echo "모르는 옵션: $1"; exit 2 ;; *) preset="$1" ;; esac; shift; done
+  say "실물 팔 둘러보기: preset $preset · $( [ $motion = sweep ] && echo 지나며 찍기 || echo 서서 찍기 ) · 녹화 $record"
+  echo "  팔이 움직인다. 팔 둘레를 비우고, 멈추려면 관제 화면의 긴급정지를 쓴다."
+  if [ -z "$yes" ]; then read -r -p "  보낼까? [y/N] " a; [ "$a" = y ] || [ "$a" = Y ] || { echo "  보내지 않았다"; exit 0; }; fi
+  if ! $SSH "$MIC_SSH" "pgrep -f '^[^ ]*python3 .*arm_bridge\\.py.*--cell $CELL( |\$)' >/dev/null" 2>/dev/null; then
+    echo "  MIC에 cell $CELL 브리지가 돌지 않는다(./x status). 보내지 않았다"; exit 1
+  fi
+  local tag=""; [ "$record" = true ] && tag="-rec"
+  $SSH "$MIC_SSH" 'ID=scan-'"$CELL"'-$(TZ=Asia/Seoul date +%Y%m%d-%H%M%S)'"$tag"'; TS=$(($(date +%s%N)/1000000)); mosquitto_pub -h localhost -q 1 -t "'"$TOPIC"'/arm/scan" -m "{\"v\":1,\"ts\":$TS,\"scan_id\":\"$ID\",\"preset\":\"'"$preset"'\",\"motion\":\"'"$motion"'\",\"sweep_deg_s\":15,\"record\":'"$record"',\"message\":\"./x scan\"}"; echo "  보냈다: $ID"' 2>&1 | grep -v -e WARNING -e "store now" -e upgraded
+  say "진행: ./x log mic -f   ·   끝난 뒤 지도: ./x map latest$( [ $record = true ] && echo '   ·   녹화 가져오기: ./x pull' )"
+}
+
+cmd_test() {
+  case "${1:-reality}" in
+    reality) npm run -s test:reality ;; sim) npm run -s test:sim ;; server) npm run -s test:server ;; lab) npm run -s test:lab ;;
+    all) npm run -s test:reality && npm run -s test:sim && npm run -s test:server && npm run -s test:lab ;;
+    *) echo "test [reality|sim|server|lab|all]"; exit 2 ;;
+  esac
+}
+
+cmd_docs() { python3 tools/docs-index.py; }
+
+c="${1:-help}"; shift || true
+case "$c" in
+  help|-h|--help) cmd_help ;;
+  status|scans|log|live|sim|sync|map|frame|video|pull|scan|test|docs) "cmd_$c" "$@" ;;
+  *) echo "모르는 명령: $c"; cmd_help; exit 2 ;;
+esac

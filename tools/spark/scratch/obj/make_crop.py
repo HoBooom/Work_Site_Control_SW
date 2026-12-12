@@ -1,4 +1,4 @@
-"""Crops for an object the export skipped (it only crops the six tallest): same rule as reality/chase_export.py, from the exported files.
+"""Crops for an object the export skipped (it only crops the six tallest): same rule as reality/exp/chase_export.py, from the exported files.
 
   ~/env_obj/bin/python ~/src/obj/make_crop.py --data ~/welding-hitl/data/chase/s6 --object 6
 

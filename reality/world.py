@@ -738,6 +738,8 @@ def main() -> None:
                     help="--replay(recon)에서 시점마다의 모델 결과·대응점을 --save-dir/<scan>/cache에 두고 다시 쓴다(두 번째부터 몇 초)")
     ap.add_argument("--publish", action="store_true", help="--replay 결과를 --broker의 world(retained)로 낸다")
     ap.add_argument("--report", help="--replay 결과를 실패 화면 모음(HTML, 시점마다 원본·깊이·높이·지도 되투영)으로 남긴다")
+    ap.add_argument("--no-look", action="store_true", help="--publish에서 world/look·world/weld는 내지 않는다(지도만 다시 낼 때. 팔을 움직일 신호의 재료를 다시 내지 않는다)")
+    ap.add_argument("--dump", help="--replay(recon) 끝 지도 점 전부(작업대 좌표, 솎기 전)·색·카메라 자리·보고를 npz로 남긴다(평가용)")
     ap.add_argument("--as-real", action="store_true",
                     help="--replay에서 가상 팔의 렌더러 깊이·진짜 자세를 버리고 실물처럼(관절 각 + --depth 모델) 계산한다")
     a = ap.parse_args()
@@ -770,6 +772,14 @@ def main() -> None:
             weld = wb.weld_message(lv)
             print(json.dumps({"weld": {k: v for k, v in weld.items() if k not in ("joints_path", "seam_mm", "path_px")},
                               "points": len(weld.get("joints_path") or []), "seconds": round(time.time() - t0, 1)}, ensure_ascii=False))
+        if a.dump and getattr(wb, "final", None) is not None:
+            import numpy as np  # noqa: PLC0415
+            cams = np.array([(wb.A @ wb.rig.pose(f["joints_deg"]))[:3, 3] for f in wb.frames]) if wb.rig is not None else np.zeros((0, 3))
+            np.savez_compressed(a.dump, P=wb.final["P"].astype(np.float32), C=np.asarray(wb.final["C"], np.uint8), cams=cams,
+                                rings=np.array([str(f.get("ring")) for f in wb.frames]), A=wb.A,
+                                rig=json.dumps(wb.rig.to_json() if wb.rig is not None else {}),
+                                report=json.dumps(wb.report, ensure_ascii=False, default=str))
+            print("남김:", a.dump)
         if a.out:
             Path(a.out).write_text(json.dumps(dict(v=1, ts=int(time.time() * 1000), **body)))
         if a.report:
@@ -786,6 +796,8 @@ def main() -> None:
             topic = TOPIC.format(site=a.site, cell=a.cell) + "world"
             c.publish(topic, json.dumps(dict(v=1, ts=int(time.time() * 1000), **body)), qos=1, retain=True).wait_for_publish(10)
             print("냈다:", topic)
+            if a.no_look:
+                look = weld = None
             if look:  # 서버는 자기가 방금 시킨 둘러보기의 것만 팔에 보낸다(지난 둘러보기를 다시 내도 팔은 움직이지 않는다)
                 c.publish(topic + "/look", json.dumps(dict(v=1, ts=int(time.time() * 1000), **look)), qos=1, retain=True).wait_for_publish(10)
             if weld:  # 서버는 자기가 시킨 둘러보기이고 팔이 바라보기 자세에 쉴 때만 제안으로 낸다

@@ -11,9 +11,9 @@ export PATH=$HOME/env_depth/bin:/usr/local/cuda/bin:$PATH
 cd ~/welding-hitl
 S=data/scans/scan-spider-1-20261208-223144-6
 who chase_ff
-python -u reality/chase_ff.py $S --cond ring --init-npz data/chase/s6/ff/resplat-ring.npz --out data/chase/s6/ff/resplat-ring.json >> $L 2>&1
+python -u reality/exp/chase_ff.py $S --cond ring --init-npz data/chase/s6/ff/resplat-ring.npz --out data/chase/s6/ff/resplat-ring.json >> $L 2>&1
 who chase_ff-cap150k
-python -u reality/chase_ff.py $S --cond ring --init-npz data/chase/s6/ff/resplat-ring.npz --cap 150000 --out data/chase/s6/ff/resplat-ring-cap150k.json >> $L 2>&1
+python -u reality/exp/chase_ff.py $S --cond ring --init-npz data/chase/s6/ff/resplat-ring.npz --cap 150000 --out data/chase/s6/ff/resplat-ring-cap150k.json >> $L 2>&1
 who fig
 python -u ~/src/ff/fig_ff.py $S --init-npz data/chase/s6/ff/resplat-ring.npz --model ReSplat --out reality/docs/img/v6/41-ff-held.jpg --stats data/chase/s6/ff/fig-ff.json >> $L 2>&1
 who end

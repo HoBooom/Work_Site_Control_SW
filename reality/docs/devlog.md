@@ -2,7 +2,7 @@
 
 > 형식: 날짜마다 **무엇이 문제였나 → 증거 → 고친 것 → 숫자 → 남은 것**. 숫자는 코드가 잰 값만 적는다.
 > 관련 결정: ADR 0017(카메라 하나로 지도), ADR 0018(실물 인식 화면 `/live`), ADR 0019(작업 전 둘러보기 지도), ADR 0020(지도 2판), ADR 0021(다듬기).
-> '지도 다듬기'부터는 **처리된 영상 → 모델·시스템 구조 → 그림 + 데이터 시트 → 해석 → 배운 것** 순서로 쓴다(그림 `img/v3/`, 만드는 법 `reality/devfig.py`).
+> '지도 다듬기'부터는 **처리된 영상 → 모델·시스템 구조 → 그림 + 데이터 시트 → 해석 → 배운 것** 순서로 쓴다(그림 `img/v3/`, 만드는 법 `reality/exp/devfig.py`).
 
 ---
 
@@ -299,7 +299,7 @@
 | 🔴 밑동 350mm 너머 작업대 | ±3mm 안 24~43% | 그대로 | 12·13절 |
 
 - 읽는 순서: **1~2절**(어디서 무엇이 도는지) → **3절**(영상 한 장이 거치는 여덟 단계) → **4~9절**(문제 하나씩: 그림 → 숫자 → 해석 → 배운 것) → **10~12절**(속도·화면·데이터 시트)
-- 그림과 표는 다시 만들 수 있다: Spark에서 `~/env_depth/bin/python reality/devfig.py data/scans/<scan_id> reality/docs/img/v3` (숫자 원본 `img/v3/data.json`)
+- 그림과 표는 다시 만들 수 있다: Spark에서 `~/env_depth/bin/python reality/exp/devfig.py data/scans/<scan_id> reality/docs/img/v3` (숫자 원본 `img/v3/data.json`)
 
 ### 1. 시스템 구조 (어디서 무엇이 도나)
 
@@ -587,7 +587,7 @@ flowchart TD
 ### 14. 다시 만들기
 
 - 지도 다시 계산해 화면에 내기: `~/env_depth/bin/python reality/world.py --replay data/scans/<id> --depth recon --cache --broker <MIC>:1883 --publish --report data/reports/<이름>.html`
-- 이 기록의 그림·표: `~/env_depth/bin/python reality/devfig.py data/scans/<id> reality/docs/img/v3 --mid 5 --edge 15 --near 4`
+- 이 기록의 그림·표: `~/env_depth/bin/python reality/exp/devfig.py data/scans/<id> reality/docs/img/v3 --mid 5 --edge 15 --near 4`
 - 서비스: `BROKER=<MIC>:1883 bash reality/spark.sh start world`
 
 ---
@@ -612,7 +612,7 @@ flowchart TD
 | ⚪ 팔 동작 | 59자세 | **그대로**(높은 고리를 더하지 않았다) | 1절 |
 
 - 읽는 순서: **1절**(원인을 다시 잰 것) → **2절**(구조) → **3절**(처리된 영상) → **4~7절**(문제마다 그림 → 숫자 → 해석 → 배운 것) → **8~10절**(지도·데이터 시트·속도)
-- 그림과 표 다시 만들기: Spark에서 `~/env_depth/bin/python reality/devfig_pose.py reality/docs/img/v4 data/scans/<scan_id> …` (숫자 원본 `img/v4/data.json`)
+- 그림과 표 다시 만들기: Spark에서 `~/env_depth/bin/python reality/exp/devfig_pose.py reality/docs/img/v4 data/scans/<scan_id> …` (숫자 원본 `img/v4/data.json`)
 
 ### 1. 원인을 다시 쟀다 (고치기 전에)
 
@@ -850,7 +850,7 @@ flowchart TD
 ### 12. 다시 만들기
 
 - 지도 다시 계산해 화면에 내기: `~/env_depth/bin/python reality/world.py --replay data/scans/<id> --depth recon --cache --broker <MIC>:1883 --publish`
-- 이 기록의 그림·표(앞뒤 비교, 첫 둘러보기가 그림의 주인공): `~/env_depth/bin/python reality/devfig_pose.py reality/docs/img/v4 data/scans/<id2> data/scans/<id1> data/scans/<id3> data/scans/<id4>`
+- 이 기록의 그림·표(앞뒤 비교, 첫 둘러보기가 그림의 주인공): `~/env_depth/bin/python reality/exp/devfig_pose.py reality/docs/img/v4 data/scans/<id2> data/scans/<id1> data/scans/<id3> data/scans/<id4>`
 - 다듬기 끄고 견주기: `ReconWorld(..., refine_views=False)`
 
 ---

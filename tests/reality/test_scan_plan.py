@@ -420,3 +420,16 @@ def test_sweep_never_commands_far_ahead_and_falls_back_to_late_frames():
     assert missed == 0 and len(sent) == 10 and sc.late == 8
     for b, q in zip(sent[1:-1], qs[1:-1]):
         assert 0.9 <= b["joints_deg"]["shoulder_pan"] - q[0] < 2.5   # 찍을 각을 1°쯤 지나서 쓴다
+
+
+def test_frame_top_adds_one_row_that_sees_just_over_the_frame_top():
+    """frame_top(2026-12-12): around 세 줄 + 프레임 상단 줄 19곳. top 줄은 far 줄과 반대 방향이라 지나며 찍기 줄로 잡힌다"""
+    q0 = [-12.3, -111.36, 21.53, 110.74, -7.03]
+    steps = S.plan(q0, "frame_top")
+    shots = [r for r, _, s in steps if s]
+    assert len(shots) == 78 and shots.count("top") == 19 and shots.count("far") == 19
+    top = [q for r, q, s in steps if r == "top"]
+    assert all(q[1:4] == [S.STANCE_TOP[0], S.STANCE_TOP[1], S.WRIST["top"]] for q in top)
+    assert top[0][0] == 90.0 and top[-1][0] == -90.0, "far는 −90→+90, top은 +90→−90"
+    assert steps[-1][1] == q0 and steps[0][1] == q0
+    assert len(S.runs(steps)) == 4

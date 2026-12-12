@@ -491,9 +491,18 @@ export interface ArmScan {
    */
   scan_id: string;
   /**
-   * around 기본(밑동 ±90°, 세 줄 57곳), chase = around + 높은 줄 10곳(뒤 위에서 보는 화면용, ADR 0024), refind = 가까운·가운데 줄을 20°마다 20곳(대상이 사라져 스스로 다시 둘러볼 때, ADR 0031), quick 시험용(가운데 줄 3곳)
+   * frame_top = around + 프레임 상단 줄 19곳(막대 끝단·프레임 과제, ADR 0035), upper·upper_quick·frame = 위를 올려다보는 줄(2026-12-11 실험, 카메라가 프레임보다 높아 천장을 본다), sparse = 예전 19곳. around 기본(밑동 ±90°, 세 줄 57곳), chase = around + 높은 줄 10곳(뒤 위에서 보는 화면용, ADR 0024), refind = 가까운·가운데 줄을 20°마다 20곳(대상이 사라져 스스로 다시 둘러볼 때, ADR 0031), quick 시험용(가운데 줄 3곳)
    */
-  preset?: 'around' | 'chase' | 'refind' | 'quick';
+  preset?:
+    | 'around'
+    | 'chase'
+    | 'refind'
+    | 'quick'
+    | 'frame_top'
+    | 'upper'
+    | 'upper_quick'
+    | 'frame'
+    | 'sparse';
   message?: string;
   /**
    * 바깥 줄(far)과 높은 줄(high)에서 밑동을 돌릴 범위 [작은 각, 큰 각](deg). 한쪽에 가까운 물체(의자 등)가 있어 레이저 근접 감시가 멈출 때 그쪽을 뺀다. 없으면 전부(−90~+90). near·mid 줄은 그대로 돈다
@@ -514,6 +523,10 @@ export interface ArmScan {
    * sweep일 때 밑동이 도는 빠르기(deg/s). 없으면 팔이 정한 값(15)
    */
   sweep_deg_s?: number;
+  /**
+   * true면 브리지가 둘러보기 내내 카메라 영상 모두와 서보에서 읽은 관절 각 모두를 받은 시각과 함께 MIC data/robot/scan-videos/<scan_id>/에 남긴다(ADR 0035). 월드 모델을 같은 둘러보기로 되풀이해 다시 만드는 데 쓴다. 없으면 false
+   */
+  record?: boolean;
 }
 
 /**

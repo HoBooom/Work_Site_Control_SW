@@ -59,6 +59,9 @@
     <material name="tool_head_material" rgba="0.10 0.22 0.78 1" />
     <material name="laser_body" rgba="0.75 0.62 0.2 1" />
     <material name="camera_body" rgba="0.05 0.05 0.05 1" />
+    <material name="cap_black" rgba="0.06 0.06 0.06 1" />
+    <material name="rod_steel" rgba="0.78 0.79 0.81 1" specular="0.8" shininess="0.8" />
+    <material name="tip_red" rgba="0.85 0.05 0.08 1" specular="0.4" />
   </asset>
   <worldbody>
     <body name="base" pos="0 0 0" quat="1 0 0 0" childclass="so101">
@@ -100,13 +103,17 @@
               <geom type="box" class="collision" pos="0 -0.02 0.0191" quat="1 -1 -1 -1" size="0.027 0.01 0.03" />
               <body name="tool_head" pos="5.55112e-17 -0.0611 0.0181" quat="0.0172091 -0.0172091 0.706897 0.706897">
                 <joint axis="0 0 1" name="wrist_roll" type="hinge" range="-2.7438473 2.8412063" class="sts3215" />
-                <inertial pos="0.02107 -0.00000 -0.03400" mass="0.045" diaginertia="2.700e-05 3.375e-05 1.800e-05" />
+                <inertial pos="0.02107 -0.00000 -0.03400" mass="0.055" diaginertia="3.300e-05 4.125e-05 2.200e-05" />
                 <geom type="mesh" mesh="tool_head" material="tool_head_material" class="visual" />
                 <geom name="head_tower" type="box" pos="0.02500 0.00000 -0.05055" size="0.01000 0.01000 0.02750" class="collision" />
                 <geom name="head_plate" type="box" pos="0.04600 0.00000 -0.03710" size="0.00300 0.01600 0.01800" class="collision" />
                 <geom name="head_boss" type="cylinder" pos="0 0 -0.00530" size="0.0120 0.0063" class="collision" />
-                <geom name="laser_module" type="cylinder" material="laser_body" pos="0.02500 -0.00000 -0.06005" size="0.005 0.020" contype="0" conaffinity="0" group="2" mass="0" />
                 <site name="laser" pos="0.02500 -0.00000 -0.07805" quat="0 1 0 0" size="0.002" rgba="1 0 0 1" group="3" />
+                <geom name="cap_head" type="box" material="cap_black" group="2" pos="0.02500 0.00000 -0.07065" size="0.01270 0.01270 0.01040" mass="0.004" />
+                <geom name="cap_neck" type="box" material="cap_black" group="2" pos="0.02500 0.00000 -0.09205" size="0.00800 0.00800 0.01100" mass="0.004" />
+                <geom name="rod" type="capsule" material="rod_steel" group="2" mass="0.006" fromto="0.02500 0.00000 -0.10305 0.02500 0.00000 -0.20045" size="0.00160" />
+                <geom name="rod_tip" type="sphere" material="tip_red" contype="0" conaffinity="0" group="2" mass="0" pos="0.02500 0.00000 -0.20455" size="0.00250" />
+                <site name="tip" pos="0.02500 0.00000 -0.20705" quat="0 1 0 0" size="0.0015" rgba="1 0.1 0.1 1" group="3" />
                 <camera name="wrist_cam" mode="fixed" pos="0.02500 -0.02800 -0.07000" quat="0.707107 0.000000 0.000000 -0.707107" fovy="60.0" resolution="640 480" />
                 <geom name="camera_board" type="box" material="camera_body" pos="0.02500 -0.02800 -0.06400" quat="0.707107 0.000000 0.000000 -0.707107" size="0.019 0.019 0.004" contype="0" conaffinity="0" group="2" mass="0" />
               </body>

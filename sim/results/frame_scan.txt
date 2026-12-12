@@ -1,0 +1,16 @@
+작업대만/가상 쉬는 자세/around           길  422곳 · 부딪힘 2건 ['home', 'transit'] [('bench', 'rod')] · 막대 끝 가장 낮은 높이  -26.1mm home
+작업대만/가상 쉬는 자세/refind           길  324곳 · 부딪힘 2건 ['home', 'transit'] [('bench', 'rod')] · 막대 끝 가장 낮은 높이  -26.1mm home
+작업대만/가상 쉬는 자세/chase            길  568곳 · 부딪힘 2건 ['home', 'transit'] [('bench', 'rod')] · 막대 끝 가장 낮은 높이  -26.1mm home
+작업대만/가상 쉬는 자세/sparse           길  440곳 · 부딪힘 2건 ['home', 'transit'] [('bench', 'rod')] · 막대 끝 가장 낮은 높이  -26.1mm home
+작업대만/실물 시작 자세/around           길  385곳 · 부딪힘 없음 · 막대 끝 가장 낮은 높이   21.6mm home
+작업대만/실물 시작 자세/refind           길  260곳 · 부딪힘 없음 · 막대 끝 가장 낮은 높이   21.6mm home
+작업대만/실물 시작 자세/chase            길  504곳 · 부딪힘 없음 · 막대 끝 가장 낮은 높이   21.6mm home
+작업대만/실물 시작 자세/sparse           길  403곳 · 부딪힘 없음 · 막대 끝 가장 낮은 높이   21.6mm home
+프레임/가상 쉬는 자세/around            길  422곳 · 부딪힘 3건 ['far', 'home', 'transit'] [('bench', 'rod'), ('frame_post_B', 'rod')] · 막대 끝 가장 낮은 높이  -26.1mm home
+프레임/가상 쉬는 자세/refind            길  324곳 · 부딪힘 2건 ['home', 'transit'] [('bench', 'rod')] · 막대 끝 가장 낮은 높이  -26.1mm home
+프레임/가상 쉬는 자세/chase             길  568곳 · 부딪힘 3건 ['far', 'home', 'transit'] [('bench', 'rod'), ('frame_post_B', 'rod')] · 막대 끝 가장 낮은 높이  -26.1mm home
+프레임/가상 쉬는 자세/sparse            길  440곳 · 부딪힘 3건 ['far', 'home', 'transit'] [('bench', 'rod'), ('frame_post_B', 'rod')] · 막대 끝 가장 낮은 높이  -26.1mm home
+프레임/실물 시작 자세/around            길  385곳 · 부딪힘 1건 ['far'] [('frame_post_B', 'rod')] · 막대 끝 가장 낮은 높이   21.6mm home
+프레임/실물 시작 자세/refind            길  260곳 · 부딪힘 없음 · 막대 끝 가장 낮은 높이   21.6mm home
+프레임/실물 시작 자세/chase             길  504곳 · 부딪힘 1건 ['far'] [('frame_post_B', 'rod')] · 막대 끝 가장 낮은 높이   21.6mm home
+프레임/실물 시작 자세/sparse            길  403곳 · 부딪힘 1건 ['far'] [('frame_post_B', 'rod')] · 막대 끝 가장 낮은 높이   21.6mm home
