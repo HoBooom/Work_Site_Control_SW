@@ -726,12 +726,61 @@ class Scanner:
         pos = None
         for _ in range(tries):
             self.bus.goal(goal)
-            pos = self._wait(goal, timeout)
+            self._wait(goal, timeout)
+            time.sleep(0.15)  # _wait는 눈금 20 안이면 돌아온다: 멈출 때까지 조금 더 기다린 뒤 읽는다
+            pos = self.bus.positions()
             err = [t - p for t, p in zip(target, pos)]
             if max(abs(e) for e in err) <= tol:
                 break
             goal = [g + max(-FINE_PUSH_TICKS, min(FINE_PUSH_TICKS, e)) for g, e in zip(goal, err)]
         return pos
+
+    def _descend(self, q_up, q_touch, opt):
+        """q_up → q_touch 직선(관절 공간)을 from(0.6)부터 step_deg씩 내려가며 위팔·팔꿈치·손목 부하를 본다.
+        시작 때 부하에서 jump(%)보다 바뀌면 닿음 → 그 자리에 선다. extra만큼 q_touch 너머까지 가도 안 닿으면 거기 선다. 돌려주는 값: 읽은 눈금"""
+        f0, extra = float(opt.get("from", 0.6)), float(opt.get("extra", 0.15))
+        step, jump = float(opt.get("step_deg", 0.25)), float(opt.get("jump", 6.0))
+        d = [t - u for u, t in zip(q_up, q_touch)]
+        span = max(abs(v) for v in d[:4]) or 1.0
+        dt = step / span
+        self.bus.set_speed(120, 10)
+        time.sleep(0.3)
+        # 부하(%)는 닿아도 거의 안 바뀐다(첫 실물: 5~15% 그대로, 위팔은 2.7° 막혀 있었다) → 막힘으로 본다:
+        # 시킨 각과 읽은 각의 차이(가장 많이 움직이는 관절)가 공중에서 내려올 때보다 lag_deg 넘게 벌어지면 닿음
+        jm = max(range(4), key=lambda j: abs(d[j]))
+        sgn = 1.0 if d[jm] > 0 else -1.0
+        lag_lim = float(opt.get("lag_deg", 0.8))
+        base = [0.0] * 5
+        for _ in range(3):
+            base = [b + v / 3.0 for b, v in zip(base, self.bus.loads())]
+        t, hit, rows, lag0 = f0, None, [], None
+        while t < 1.0 + extra:
+            t = min(1.0 + extra, t + dt)
+            q = [u + t * v for u, v in zip(q_up, d)]
+            self.bus.goal(self.cal.to_ticks(q))
+            time.sleep(0.2)
+            ld = self.bus.loads()
+            qr = self.cal.to_deg(self.bus.positions())
+            lag = sgn * (q[jm] - qr[jm])  # 덜 간 만큼(+)
+            lag0 = lag if lag0 is None else min(lag0, lag) if len(rows) < 3 else lag0
+            rows.append((round(t, 3), round(lag, 2), [round(v) for v in ld[1:4]]))
+            if len(rows) >= 3 and lag - lag0 > lag_lim:
+                hit = (t, ld, lag)
+                break
+            if max(abs(v) for v in ld) > LOAD_LIMIT or max(abs(a - b) for a, b in zip(ld[1:4], base[1:4])) > jump:
+                hit = (t, ld, lag)
+                break
+        if hit:  # 막힌 만큼 시킨 각을 읽은 각 쪽으로 되돌려 세게 누르지 않게(가볍게 닿은 채)
+            q = [u + t * v for u, v in zip(q_up, d)]
+            back = (hit[2] - lag0) / max(abs(d[jm]), 1e-6)
+            tb = max(f0, t - back)
+            self.bus.goal(self.cal.to_ticks([u + tb * v for u, v in zip(q_up, d)]))
+            time.sleep(0.3)
+        self.log("내려가기(관절 %d): 공중 차이 %.2f°, 단계 %d, %s" % (jm, lag0 or 0.0, len(rows),
+                 "닿음 t=%.2f 차이 %.2f° 부하 %s" % (hit[0], hit[2], [round(v) for v in hit[1][1:4]]) if hit else "안 닿음(t=%.2f까지)" % t))
+        self.log("내려가기(t, 덜 간 각, 위팔·팔꿈치·손목 부하): %s" % rows[-10:])
+        self.bus.set_speed(min(self.speed, TRACE_SPEED), accel=10)
+        return self.bus.positions()
 
     def _fresh(self):
         frame = None
@@ -771,7 +820,7 @@ class Scanner:
             pos = self.settle(q, timeout=1.0)
         return pos
 
-    def trace(self, path, q_return, step_s=0.33, dwell_s=1.2, label="weld", record=None, smooth=False, rec_every=6, waypoint=False, vis=None, dwell=None):
+    def trace(self, path, q_return, step_s=0.33, dwell_s=1.2, label="weld", record=None, smooth=False, rec_every=6, waypoint=False, vis=None, dwell=None, descend=None, glide=None):
         """지도로 낸 이음선 경로(ADR 0030)를 따라간다. 지금 자세 → 첫 점(10°씩) → 머묾 → 점마다 서고 → 끝에서 머묾 → q_return.
         감시는 부하·정지(레이저 점은 이음선 위라 근접 감시는 쉰다). 그만두면 그 자리에 섰다가 q_return으로 물러난다.
         record(k, n, q_target, q_read) → 점마다 부른다(영상·레이저 점 기록). (끝까지 했나, 까닭)"""
@@ -801,8 +850,24 @@ class Scanner:
             time.sleep(dwell_s)
             for k in range(1, n):
                 t0 = time.time()
+                if waypoint and glide and k < len(glide) and glide[k]:  # 이음선 구간: 서지 않고 목표만 앞으로 민다(지팡이처럼 딱딱 끊기지 않게, 2026-12-12)
+                    if not getattr(self, "_gliding", False):
+                        self.bus.set_speed(min(self.speed, TRACE_SPEED), accel=10)
+                        self._gliding = True
+                    self.bus.goal(self.cal.to_ticks(path[k]))
+                    time.sleep(float(glide[k]))
+                    if dwell and k < len(dwell) and dwell[k]:
+                        self._wait(self.cal.to_ticks(path[k]), timeout=1.5)
+                        time.sleep(float(dwell[k]))
+                    self._guard(False)
+                    if record and (k % 3 == 0 or (dwell and k < len(dwell) and dwell[k])):
+                        record(k, n, path[k], self.cal.to_deg(self.bus.positions()))
+                    self.status("running", 0.02 + 0.93 * k / float(n - 1), "weld")
+                    continue
+                self._gliding = False
                 if waypoint:  # 가르친 점만(2026-12-12): 잘게 자르지 않고 한 번에 보낸다. 관절마다 빠르기를 나눠 같이 닿게 → 서보가 한 번에 부드럽게
-                    goal = self.cal.to_ticks(path[k])
+                    goal = self.cal.to_ticks(path[k] if not (descend and k < len(descend) and descend[k])
+                                             else [h + float(descend[k].get("from", 0.6)) * (t - h) for h, t in zip(path[k - 1], path[k])])
                     cur = self.bus.positions()
                     dist = [abs(g - c) for g, c in zip(goal, cur)]
                     T = max(max(dist) / float(TRACE_SPEED), 0.3)
@@ -810,8 +875,11 @@ class Scanner:
                         self.bus.set_speeds([max(8, int(round(dd / T))) for dd in dist])
                     self.bus.goal(goal)
                     self._wait(goal, timeout=T * 2 + 1.5)  # 눈금 20(1.8°) 안이면 돌아온다: 점에서는 끝까지 맞춘다
-                    pos = self.settle(path[k], timeout=1.0)
-                    if vis and vis.get("ref") and k < len(vis["ref"]) and vis["ref"][k]:
+                    if descend and k < len(descend) and descend[k]:  # 닿을 때까지 천천히 내려가 부하로 멈춘다(2026-12-12)
+                        pos = self._descend(path[k - 1], path[k], descend[k])
+                    else:
+                        pos = self.settle(path[k], timeout=1.0)
+                    if not (descend and k < len(descend) and descend[k]) and vis and vis.get("ref") and k < len(vis["ref"]) and vis["ref"][k]:
                         pos = self._vis_fix(k, path[k], vis)
                     self._guard(False)
                     if dwell and k < len(dwell) and dwell[k]:

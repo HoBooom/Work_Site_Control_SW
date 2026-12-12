@@ -21,11 +21,12 @@ ap.add_argument("--hold", type=float, default=1.5)
 ap.add_argument("--out", required=True)
 ap.add_argument("--refs", default="", help="닿는 자세마다 가르친 사진(MIC 경로, 쉼표). 주면 닿은 뒤 사진을 견줘 관절을 고친다(arm_scan._vis_fix)")
 ap.add_argument("--tip-px", default="588,381")
+ap.add_argument("--descend", type=float, default=0.0, help="0보다 크면 닿는 자세까지 천천히 내려가 부하가 이만큼(퍼센트) 바뀌면 멈춘다")
 ap.add_argument("--rod-dir", default="0.97,0.26", help="원본 영상에서 끝 → 막대기 뿌리 방향")
 a = ap.parse_args()
 rig = recon.real_rig()
 tip = np.array([float(v) for v in a.tip.split(",")])
-path, kinds, dwell, refs, Js = [], [], [], [], []
+path, kinds, dwell, refs, Js, desc = [], [], [], [], [], []
 refl = a.refs.split(",") if a.refs else []
 center = np.array([520.0, 260.0])
 cn = rig.rays(center[None])[0][:2]
@@ -57,11 +58,12 @@ for n_, f in enumerate(a.snaps):
         kinds.append(kd)
         dwell.append(dw)
         refs.append(refl[n_] if kd == "touch" and refl else None)
+        desc.append({"from": 0.6, "extra": 0.3, "step_deg": 0.25, "jump": a.descend, "lag_deg": 0.8} if kd == "touch" and a.descend > 0 else None)
         Js.append(jac(q) if kd == "touch" and refl else None)
 n = len(path)
 vis = {"ref": refs, "J": Js, "tip_px": [float(v) for v in a.tip_px.split(",")], "rod_dir": [float(v) for v in a.rod_dir.split(",")],
        "center": center.tolist()} if refl else None
 out = {"C1": {"look_deg": path[0], "path": {"joints_path": path, "kinds": kinds, "dwell_s": dwell, "seam": ["C1-jog"] * n, "order": ["C1-jog"],
-       "ok": True, "vis": vis}, "jog": {"snaps": [os.path.basename(f) for f in a.snaps], "tip_cam_mm": tip.tolist(), "lift_mm": a.lift}}}
+       "ok": True, "vis": vis, "descend": desc if a.descend > 0 else None}, "jog": {"snaps": [os.path.basename(f) for f in a.snaps], "tip_cam_mm": tip.tolist(), "lift_mm": a.lift}}}
 json.dump(out, open(a.out, "w", encoding="utf-8"), ensure_ascii=False)
 print("경로 %d점 → %s" % (n, a.out), file=sys.stderr)
