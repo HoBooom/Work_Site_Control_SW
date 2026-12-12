@@ -436,6 +436,7 @@ class Scanner:
         self.trip_dir, self.scan_id = trip_dir, None
         self.near_limit, self.near_hits = NEAR_R_PX, 0
         self.laser_line = load_laser_line()
+        self.contact, self.contact_air, self._gl = False, 0.0, []  # 막대기 끝이 닿아 있나(아크광 시연, 2026-12-12)
 
     def home_near_limit(self):
         """시작 자세의 레이저 점으로 근접 문턱을 정한다: max(NEAR_R_PX, 시작 자세 + NEAR_MARGIN_PX)"""
@@ -761,24 +762,37 @@ class Scanner:
             time.sleep(0.2)
             ld = self.bus.loads()
             qr = self.cal.to_deg(self.bus.positions())
+            cur = [self.bus.current_ma(i) for i in self.bus.ids[1:4]] if hasattr(self.bus, "current_ma") else [0, 0, 0]
             lag = sgn * (q[jm] - qr[jm])  # 덜 간 만큼(+)
             lag0 = lag if lag0 is None else min(lag0, lag) if len(rows) < 3 else lag0
-            rows.append((round(t, 3), round(lag, 2), [round(v) for v in ld[1:4]]))
+            rows.append((round(t, 3), round(lag, 2), [round(v) for v in ld[1:4]], [round(v) for v in cur], [round(qr[j] - q[j], 2) for j in (1, 2, 3)]))
+            un = float(opt.get("unload", 0) or 0)  # 닿으면 틀이 팔 무게를 받쳐 위팔 부하가 공중의 un배 밑으로 떨어진다(전류 시험, 2026-12-12)
+            if un and len(rows) >= 6:
+                b = sum(r[2][0] for r in rows[:3]) / 3.0
+                m = sum(r[2][0] for r in rows[-3:]) / 3.0
+                if b >= 3.0 and m <= un * b:
+                    hit = (t, ld, None)
+                    self.contact, self.contact_air, self._gl = True, b, []
+                    break
             if len(rows) >= 3 and lag - lag0 > lag_lim:
                 hit = (t, ld, lag)
                 break
             if max(abs(v) for v in ld) > LOAD_LIMIT or max(abs(a - b) for a, b in zip(ld[1:4], base[1:4])) > jump:
                 hit = (t, ld, lag)
                 break
-        if hit:  # 막힌 만큼 시킨 각을 읽은 각 쪽으로 되돌려 세게 누르지 않게(가볍게 닿은 채)
+        if hit and hit[2] is not None:  # 막힌 만큼 시킨 각을 읽은 각 쪽으로 되돌려 세게 누르지 않게(가볍게 닿은 채)
             q = [u + t * v for u, v in zip(q_up, d)]
             back = (hit[2] - lag0) / max(abs(d[jm]), 1e-6)
             tb = max(f0, t - back)
             self.bus.goal(self.cal.to_ticks([u + tb * v for u, v in zip(q_up, d)]))
             time.sleep(0.3)
         self.log("내려가기(관절 %d): 공중 차이 %.2f°, 단계 %d, %s" % (jm, lag0 or 0.0, len(rows),
-                 "닿음 t=%.2f 차이 %.2f° 부하 %s" % (hit[0], hit[2], [round(v) for v in hit[1][1:4]]) if hit else "안 닿음(t=%.2f까지)" % t))
-        self.log("내려가기(t, 덜 간 각, 위팔·팔꿈치·손목 부하): %s" % rows[-10:])
+                 "닿음 t=%.2f 차이 %s 부하 %s%s" % (hit[0], "-" if hit[2] is None else "%.2f°" % hit[2], [round(v) for v in hit[1][1:4]], " (위팔 부하가 공중 %.1f%%의 %.0f%% 밑)" % (self.contact_air, 100 * float(opt.get("unload", 0) or 0)) if hit[2] is None else "") if hit else "안 닿음(t=%.2f까지)" % t))
+        if opt.get("log_all"):  # 전류 시험(2026-12-12): 걸음마다 t, 덜 간 각, 부하 %, 전류 mA, (읽은−시킨) 위팔·팔꿈치·손목
+            for r in rows:
+                self.log("내려가기 걸음 %s" % (r,))
+        else:
+            self.log("내려가기(t, 덜 간 각, 위팔·팔꿈치·손목 부하): %s" % [r[:3] for r in rows[-10:]])
         self.bus.set_speed(min(self.speed, TRACE_SPEED), accel=10)
         return self.bus.positions()
 
@@ -856,6 +870,12 @@ class Scanner:
                         self._gliding = True
                     self.bus.goal(self.cal.to_ticks(path[k]))
                     time.sleep(float(glide[k]))
+                    if self.contact_air:  # 미끄러지는 동안: 위팔 부하가 공중의 80% 위로 3걸음 연달아 오르면 떠오른 것 → 아크 끔
+                        self._gl.append(abs(self.bus.load_pct(self.bus.ids[1])))
+                        on = not (len(self._gl) >= 3 and min(self._gl[-3:]) > 0.8 * self.contact_air)
+                        if on != self.contact:
+                            self.log("닿음 %s (위팔 부하 %s, 공중 %.1f)" % ("다시" if on else "떨어짐", self._gl[-3:], self.contact_air))
+                        self.contact = on
                     if dwell and k < len(dwell) and dwell[k]:
                         self._wait(self.cal.to_ticks(path[k]), timeout=1.5)
                         time.sleep(float(dwell[k]))
@@ -865,6 +885,7 @@ class Scanner:
                     self.status("running", 0.02 + 0.93 * k / float(n - 1), "weld")
                     continue
                 self._gliding = False
+                self.contact, self.contact_air = False, 0.0
                 if waypoint:  # 가르친 점만(2026-12-12): 잘게 자르지 않고 한 번에 보낸다. 관절마다 빠르기를 나눠 같이 닿게 → 서보가 한 번에 부드럽게
                     goal = self.cal.to_ticks(path[k] if not (descend and k < len(descend) and descend[k])
                                              else [h + float(descend[k].get("from", 0.6)) * (t - h) for h, t in zip(path[k - 1], path[k])])

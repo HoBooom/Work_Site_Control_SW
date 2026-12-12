@@ -22,6 +22,7 @@ GOAL_SPEED = 46
 PRESENT_POSITION = 56
 PRESENT_LOAD = 60
 MOVING = 66
+PRESENT_CURRENT = 69  # STS3215: 2바이트, 15번 비트 = 부호, 한 칸 6.5mA
 
 PING, READ, WRITE, SYNC_WRITE = 0x01, 0x02, 0x03, 0x83
 BROADCAST = 0xFE
@@ -179,6 +180,10 @@ class Bus:
 
     def loads(self):
         return [self.load_pct(i) for i in self.ids]
+
+    def current_ma(self, sid):
+        v = self.u16(self.read(sid, PRESENT_CURRENT, 2))
+        return (v & 0x7FFF) * 6.5 * (-1 if v & 0x8000 else 1)
 
     def moving(self):
         return any(self.read(i, MOVING, 1)[0] for i in self.ids)

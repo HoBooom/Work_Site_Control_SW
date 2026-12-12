@@ -601,10 +601,62 @@ class Bridge:
         miss = {"n": 0}
         beam_line = tr.get("beam_px") or SC.load_laser_line()  # 꺾은선(이번 보정한 줄기)이 있으면 그것
 
+        arc = tr.get("arc")  # 닿아 있는 동안 막대기 끝에 가짜 아크광(팀원 arc_filter.ArcSim, 2026-12-12). weak·medium·strong
+        live = {"f": None, "run": True, "sc": None, "n_on": 0}
+        pump = None
+        if arc:
+            import threading
+
+            def pump_loop():
+                sys.path.insert(0, os.path.expanduser("~/Adventech-Aiot/laser_tracker"))
+                from arc_filter import ArcSim, PRESETS
+                sim, vw, vr = None, None, None
+                try:
+                    while live["run"]:
+                        f = read()
+                        if f is None:
+                            continue
+                        live["f"] = f
+                        sc = live["sc"]
+                        on = bool(sc is not None and sc.contact)
+                        up = cv2.rotate(f, cv2.ROTATE_180)  # 카메라가 거꾸로 달려 있다: 바로 세워 입혀야 불꽃이 아래로 떨어진다
+                        h, w = up.shape[:2]
+                        if sim is None:
+                            sim = ArcSim(w, h, **PRESETS[arc])
+                        if vr is None:  # 카메라가 본 그대로(아크 없이, 바로 세워)
+                            vr = cv2.VideoWriter(os.path.join(rec_dir, "camera.mp4"), cv2.VideoWriter_fourcc(*"mp4v"), 15.0, (w, h))
+                        vr.write(up)
+                        if on:
+                            live["n_on"] += 1
+                            up = sim.apply(up, (int(w - 1 - 588 * w / 960.0), int(h - 1 - 381 * h / 600.0)))
+                        if vw is None:
+                            vw = cv2.VideoWriter(os.path.join(rec_dir, "arc.mp4"), cv2.VideoWriter_fourcc(*"mp4v"), 15.0, (w, h))
+                        vw.write(up)
+                        ok, jpg = cv2.imencode(".jpg", cv2.rotate(up, cv2.ROTATE_180), [cv2.IMWRITE_JPEG_QUALITY, 75])
+                        if ok:
+                            self.m.frame(jpg.tobytes())
+                except Exception as e:  # noqa: BLE001
+                    log("아크광 화면 멈춤:", e)
+                finally:
+                    for v in (vw, vr):
+                        if v is not None:
+                            v.release()
+
+            pump = threading.Thread(target=pump_loop, daemon=True)
+            pump.start()
+
+        def grab():
+            if pump is None:
+                return read()
+            t0 = time.time()
+            while live["f"] is None and time.time() - t0 < 2.0:
+                time.sleep(0.02)
+            return live["f"]
+
         def record(k, n, q_target, q_read):
             frame = None
-            for _ in range(2):  # 버퍼의 옛 영상을 하나 버린다
-                frame = read()
+            for _ in range(1 if pump else 2):  # 버퍼의 옛 영상을 하나 버린다
+                frame = grab()
             if expect and beam_line is not None and k < len(expect):
                 spot = SC.find_laser_red(frame, beam_line, expect=expect[k]) if frame is not None else None
                 miss["n"] = 0 if spot is not None else miss["n"] + 1
@@ -619,7 +671,9 @@ class Bridge:
                 if frame is not None:
                     cv2.imwrite(os.path.join(rec_dir, "%03d.jpg" % k), frame, [cv2.IMWRITE_JPEG_QUALITY, 90])
                 raise SC.Abort("레이저 점이 %d점 연달아 보이지 않는다(용접선에서 벗어나 천장 쪽으로 나갔다)" % miss["n"])
-            if frame is not None:
+            if frame is not None and pump is not None:
+                cv2.imwrite(os.path.join(rec_dir, "%03d.jpg" % k), frame, [cv2.IMWRITE_JPEG_QUALITY, 90])
+            elif frame is not None:
                 cv2.imwrite(os.path.join(rec_dir, "%03d.jpg" % k), frame, [cv2.IMWRITE_JPEG_QUALITY, 90])
                 vis = frame.copy()
                 cv2.putText(vis, "WELD %d/%d" % (k + 1, n), (20, 40), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 140, 255), 2, cv2.LINE_AA)
@@ -634,10 +688,11 @@ class Bridge:
                 self.set_exposure(exposure)
                 t_e = time.time()
                 while time.time() - t_e < 0.8:
-                    read()
+                    grab()
             bus = self.servo_bus()
-            sc = SC.Scanner(bus, SC.Calib(), read, lambda *_: None, status, stop_requested, log=log, beat=lambda: self.status(),
+            sc = SC.Scanner(bus, SC.Calib(), grab, lambda *_: None, status, stop_requested, log=log, beat=lambda: self.status(),
                             laser_state=lambda: self.laser.state)
+            live["sc"] = sc
             ok, why = sc.trace(path, back, step_s=int(tr.get("step_ms", 330)) / 1000.0, dwell_s=int(tr.get("dwell_ms", 1200)) / 1000.0,
                                label=label, record=record, smooth=bool(tr.get("smooth")), rec_every=int(tr.get("rec_every", 6)), waypoint=bool(tr.get("waypoint")), vis=tr.get("vis"), dwell=tr.get("dwell_s"), descend=tr.get("descend"), glide=tr.get("glide"))
             self.model_q = SC.joints_dict(sc.q_now())
@@ -647,6 +702,10 @@ class Bridge:
             self.model_q = None
             self.release_servo("이음선 따라가기 중 오류")
         finally:
+            live["run"] = False
+            if pump is not None:
+                pump.join(timeout=3.0)
+                log("아크광: 켜진 영상 %d장, 영상 %s" % (live["n_on"], os.path.join(rec_dir, "arc.mp4")))
             rows.close()
             if exposure not in (None, "auto"):
                 self.set_exposure("auto")
