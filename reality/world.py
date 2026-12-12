@@ -739,6 +739,10 @@ def main() -> None:
     ap.add_argument("--publish", action="store_true", help="--replay 결과를 --broker의 world(retained)로 낸다")
     ap.add_argument("--report", help="--replay 결과를 실패 화면 모음(HTML, 시점마다 원본·깊이·높이·지도 되투영)으로 남긴다")
     ap.add_argument("--no-look", action="store_true", help="--publish에서 world/look·world/weld는 내지 않는다(지도만 다시 낼 때. 팔을 움직일 신호의 재료를 다시 내지 않는다)")
+    ap.add_argument("--dump-steps", help="--replay에서 시점이 들어올 때마다(--dump-every) 그때까지의 지도 점(world 몸통의 points·colors)과 걸린 시간을 이 폴더에 남긴다(지도가 자라는 과정, ADR 0039)")
+    ap.add_argument("--dump-every", type=int, default=3)
+    ap.add_argument("--splat-path", help="--replay(recon) 끝에 스플랫을 배우고 이 길(path.json: path_world_to_cam·K·size, 작업대 m)을 따라 그린다")
+    ap.add_argument("--splat-out", help="--splat-path 그림을 둘 폴더")
     ap.add_argument("--dump", help="--replay(recon) 끝 지도 점 전부(작업대 좌표, 솎기 전)·색·카메라 자리·보고를 npz로 남긴다(평가용)")
     ap.add_argument("--as-real", action="store_true",
                     help="--replay에서 가상 팔의 렌더러 깊이·진짜 자세를 버리고 실물처럼(관절 각 + --depth 모델) 계산한다")
@@ -753,12 +757,34 @@ def main() -> None:
         wb.keep_diag = bool(a.report)
         sent: list = []
         looks = make_looks(a, wb, place, lambda suffix, b: sent.append((suffix, b))) if a.publish or a.out else None
-        for v in load_scan(Path(a.replay)):
+        if a.splat_path and hasattr(wb, "keep_look"):
+            wb.keep_look = True
+        steps_dir, t_run, steps_log = (Path(a.dump_steps) if a.dump_steps else None), time.time(), []
+        if steps_dir is not None:
+            steps_dir.mkdir(parents=True, exist_ok=True)
+        scan_views = load_scan(Path(a.replay))
+        for n, v in enumerate(scan_views):
             if a.as_real:
                 v.pop("depth_png", None)
                 v.pop("camera", None)
+            last_view = n == len(scan_views) - 1
+            if last_view:
+                t_last = time.time()
             print(json.dumps(wb.add(v), ensure_ascii=False))
+            if steps_dir is not None and not last_view and n % max(1, a.dump_every) == 0:
+                t_pause = time.time()
+                b = wb.message("scanning")
+                (steps_dir / f"{n:03d}.json").write_text(json.dumps({"points": b["points"], "colors": b["colors"], "count": b["count"]}))
+                steps_log.append({"n": n, "seq": int(v.get("seq") or 0), "view_ts": v.get("ts"), "count": b["count"],
+                                  "compute_s": round(t_pause - t_run, 2)})
+                t_run += time.time() - t_pause  # 떠 두는 시간은 계산 시간에서 뺀다
         body = wb.message("ready")
+        if steps_dir is not None:
+            (steps_dir / "final.json").write_text(json.dumps({"points": body["points"], "colors": body["colors"], "count": body["count"]}))
+            (steps_dir / "timing.json").write_text(json.dumps({
+                "depth": a.depth, "views": len(scan_views), "steps": steps_log, "total_compute_s": round(time.time() - t_run, 2),
+                "finish_s": round(time.time() - t_last, 2), "report_seconds": (getattr(wb, "report", None) or {}).get("seconds"),
+                "note": "compute_s: 다시 돌리기에서 그 시점까지 걸린 계산 시간(팔을 기다리지 않는다). finish_s: 마지막 시점이 들어온 뒤 지도가 나올 때까지"}, ensure_ascii=False))
         print(json.dumps({"summary": wb.last_summary, "home_drift": wb.home_drift()}, ensure_ascii=False))
         look = wb.look_message() if hasattr(wb, "look_message") else None
         if look:
@@ -772,6 +798,27 @@ def main() -> None:
             weld = wb.weld_message(lv)
             print(json.dumps({"weld": {k: v for k, v in weld.items() if k not in ("joints_path", "seam_mm", "path_px")},
                               "points": len(weld.get("joints_path") or []), "seconds": round(time.time() - t0, 1)}, ensure_ascii=False))
+        if a.splat_path and getattr(wb, "look", None):
+            import looks as LK  # noqa: PLC0415
+            import splat as SP  # noqa: PLC0415
+            from PIL import Image  # noqa: PLC0415
+
+            t_sp = time.time()
+            made = LK.make_splat(wb.look, place, steps=a.splat_steps, log=log)
+            pj = json.loads(Path(a.splat_path).read_text())
+            sd = Path(a.splat_out or (Path(a.splat_path).parent / "splat"))
+            sd.mkdir(parents=True, exist_ok=True)
+            if made is not None:
+                _, g, srep = made
+                train_s = time.time() - t_sp
+                import numpy as np  # noqa: PLC0415
+                Kp, size = np.array(pj["K"], float), tuple(pj["size"])
+                for k, w2c in enumerate(pj["path_world_to_cam"]):
+                    rgb, _, _ = SP.render(g, np.array(w2c, float), Kp, size, bg=(0.90, 0.905, 0.915))
+                    Image.fromarray(rgb).save(sd / f"{k:04d}.jpg", quality=93)
+                (sd / "timing.json").write_text(json.dumps({"train_s": round(train_s, 1), "count": int(len(g["means"])), "report": srep,
+                                                            "frames": len(pj["path_world_to_cam"]), "size": list(size)}, default=str))
+                print("스플랫을 길 따라 그렸다:", sd, f"{len(pj['path_world_to_cam'])}장, 배우기 {train_s:.0f}초")
         if a.dump and getattr(wb, "final", None) is not None:
             import numpy as np  # noqa: PLC0415
             cams = np.array([(wb.A @ wb.rig.pose(f["joints_deg"]))[:3, 3] for f in wb.frames]) if wb.rig is not None else np.zeros((0, 3))

@@ -12,7 +12,7 @@
 ./x map <scan> [옵션]    # Spark에서 지도 다시 계산(저장해 둔 모델 결과 사용) → 요약 + data/rebuild/<scan>.npz
 ./x map <scan> --publish # 위 + 화면(world·world/photo·world/splat)에 낸다. world/look·weld는 내지 않는다
 ./x frame [scan…]        # 지도 점을 프레임 실측과 견준다(표 + data/rebuild/frame-map.png). 화면의 각재는 지도 계산이 스스로 낸다(world.frame)
-./x orbit [scan]         # 네 방법(깊이 모델 하나 · Cosmos3 · NeoVerse · Ours)을 같은 서라운드 길로 견주는 2×2 영상 → data/wm/orbit/orbit-compare.mp4
+./x orbit [scan]         # 네 방법을 같은 둘러보기·같은 서라운드 길로 견주는 영상 셋(완성본 · 만들어지는 과정 · Ours 스플랫) → data/wm/orbit/
 ./x thin [scan] [몫,…]   # 시점을 덜어 내며(100,75,…,15%) 지도·프레임이 버티는지와 시간(ADR 0038)
 ./x video <녹화> [도]    # 둘러보기 녹화 → 다시 돌리기 형식(기본 6°마다 = 약 108시점) → Spark로
 ./x scan [preset] [--record] [--stop]   # 실물 팔 둘러보기 신호(arm/scan). 팔이 움직인다: 물어본 뒤 보낸다
