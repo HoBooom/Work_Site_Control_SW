@@ -694,7 +694,7 @@ class Bridge:
                             laser_state=lambda: self.laser.state)
             live["sc"] = sc
             ok, why = sc.trace(path, back, step_s=int(tr.get("step_ms", 330)) / 1000.0, dwell_s=int(tr.get("dwell_ms", 1200)) / 1000.0,
-                               label=label, record=record, smooth=bool(tr.get("smooth")), rec_every=int(tr.get("rec_every", 6)), waypoint=bool(tr.get("waypoint")), vis=tr.get("vis"), dwell=tr.get("dwell_s"), descend=tr.get("descend"), glide=tr.get("glide"))
+                               label=label, record=record, smooth=bool(tr.get("smooth")), rec_every=int(tr.get("rec_every", 6)), waypoint=bool(tr.get("waypoint")), vis=tr.get("vis"), dwell=tr.get("dwell_s"), descend=tr.get("descend"), glide=tr.get("glide"), glide_lead=tr.get("glide_lead"))
             self.model_q = SC.joints_dict(sc.q_now())
         except Exception as e:  # noqa: BLE001
             why = "이음선 따라가기 실패: %s" % e

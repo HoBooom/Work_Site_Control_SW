@@ -436,7 +436,7 @@ class Scanner:
         self.trip_dir, self.scan_id = trip_dir, None
         self.near_limit, self.near_hits = NEAR_R_PX, 0
         self.laser_line = load_laser_line()
-        self.contact, self.contact_air, self._gl = False, 0.0, []  # 막대기 끝이 닿아 있나(아크광 시연, 2026-12-12)
+        self.contact, self.contact_air, self._gl, self._qr_prev = False, 0.0, [], None  # 막대기 끝이 닿아 있나(아크광 시연, 2026-12-12)
 
     def home_near_limit(self):
         """시작 자세의 레이저 점으로 근접 문턱을 정한다: max(NEAR_R_PX, 시작 자세 + NEAR_MARGIN_PX)"""
@@ -844,7 +844,7 @@ class Scanner:
             pos = self.settle(q, timeout=1.0)
         return pos
 
-    def trace(self, path, q_return, step_s=0.33, dwell_s=1.2, label="weld", record=None, smooth=False, rec_every=6, waypoint=False, vis=None, dwell=None, descend=None, glide=None):
+    def trace(self, path, q_return, step_s=0.33, dwell_s=1.2, label="weld", record=None, smooth=False, rec_every=6, waypoint=False, vis=None, dwell=None, descend=None, glide=None, glide_lead=None):
         """지도로 낸 이음선 경로(ADR 0030)를 따라간다. 지금 자세 → 첫 점(10°씩) → 머묾 → 점마다 서고 → 끝에서 머묾 → q_return.
         감시는 부하·정지(레이저 점은 이음선 위라 근접 감시는 쉰다). 그만두면 그 자리에 섰다가 q_return으로 물러난다.
         record(k, n, q_target, q_read) → 점마다 부른다(영상·레이저 점 기록). (끝까지 했나, 까닭)"""
@@ -878,8 +878,14 @@ class Scanner:
                     if not getattr(self, "_gliding", False):
                         self.bus.set_speed(min(self.speed, TRACE_SPEED), accel=10)
                         self._gliding = True
-                    self.bus.goal(self.cal.to_ticks(path[k]))
+                    qc = list(path[k])
+                    if glide_lead and self._qr_prev is not None:  # 늦게 따라오는 밑동·팔꿈치를 늦은 만큼 미리 더 보낸다(2026-12-12: 2→1에서 밑동 0.4~0.7°·팔꿈치 2° 늦어 옆으로 밀렸다)
+                        for j in (0, 2):
+                            qc[j] += max(-1.5, min(1.5, float(glide_lead) * (path[k - 1][j] - self._qr_prev[j])))
+                    self.bus.goal(self.cal.to_ticks(qc))
                     time.sleep(float(glide[k]))
+                    if glide_lead:
+                        self._qr_prev = self.cal.to_deg(self.bus.positions())
                     if self.contact_air:  # 미끄러지는 동안: 위팔 부하가 공중의 80% 위로 3걸음 연달아 오르면 떠오른 것 → 아크 끔
                         self._gl.append(abs(self.bus.load_pct(self.bus.ids[1])))
                         on = not (len(self._gl) >= 3 and min(self._gl[-3:]) > 0.8 * self.contact_air)
@@ -887,7 +893,7 @@ class Scanner:
                             self.log("닿음 %s (위팔 부하 %s, 공중 %.1f)" % ("다시" if on else "떨어짐", self._gl[-3:], self.contact_air))
                         self.contact = on
                     if dwell and k < len(dwell) and dwell[k]:
-                        self._wait(self.cal.to_ticks(path[k]), timeout=1.5)
+                        self._wait(self.cal.to_ticks(qc), timeout=1.5)
                         time.sleep(float(dwell[k]))
                     self._guard(False)
                     if record and (k % 3 == 0 or (dwell and k < len(dwell) and dwell[k])):
@@ -896,6 +902,7 @@ class Scanner:
                     continue
                 self._gliding = False
                 self.contact, self.contact_air = False, 0.0
+                self._qr_prev = None
                 if waypoint:  # 가르친 점만(2026-12-12): 잘게 자르지 않고 한 번에 보낸다. 관절마다 빠르기를 나눠 같이 닿게 → 서보가 한 번에 부드럽게
                     goal = self.cal.to_ticks(path[k] if not (descend and k < len(descend) and descend[k])
                                              else [h + float(descend[k].get("from", 0.6)) * (t - h) for h, t in zip(path[k - 1], path[k])])
