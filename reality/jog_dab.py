@@ -19,11 +19,33 @@ ap.add_argument("snaps", nargs="+")
 ap.add_argument("--lift", type=float, default=30.0)
 ap.add_argument("--hold", type=float, default=1.5)
 ap.add_argument("--out", required=True)
+ap.add_argument("--refs", default="", help="닿는 자세마다 가르친 사진(MIC 경로, 쉼표). 주면 닿은 뒤 사진을 견줘 관절을 고친다(arm_scan._vis_fix)")
+ap.add_argument("--tip-px", default="588,381")
+ap.add_argument("--rod-dir", default="0.97,0.26", help="원본 영상에서 끝 → 막대기 뿌리 방향")
 a = ap.parse_args()
 rig = recon.real_rig()
 tip = np.array([float(v) for v in a.tip.split(",")])
-path, kinds, dwell = [], [], []
-for f in a.snaps:
+path, kinds, dwell, refs, Js = [], [], [], [], []
+refl = a.refs.split(",") if a.refs else []
+center = np.array([520.0, 260.0])
+cn = rig.rays(center[None])[0][:2]
+
+
+def jac(q):
+    """화면 가운데 장면 점(막대기 끝 깊이)이 관절 1°에 몇 px 움직이나(2×4)"""
+    T = rig.pose(dict(zip(JOINTS, q)))
+    X = T[:3, :3] @ (tip[2] * np.array([cn[0], cn[1], 1.0])) + T[:3, 3]
+
+    def px(qq):
+        Tq = rig.pose(dict(zip(JOINTS, qq)))
+        return rig.project((Tq[:3, :3].T @ (X - Tq[:3, 3]))[None])[0]
+    J = np.zeros((2, 4))
+    for j in range(4):
+        d = np.zeros(5)
+        d[j] = 0.5
+        J[:, j] = px(q + d) - px(q - d)
+    return J.round(2).tolist()
+for n_, f in enumerate(a.snaps):
     jd = json.load(open(f, encoding="utf-8"))["joints_deg"]
     q = np.array([jd[k] for k in JOINTS], float)
     if abs(q[4]) > 200:  # 손목 돌림 읽기 오류(2872°)
@@ -34,8 +56,12 @@ for f in a.snaps:
         path.append([round(float(v), 2) for v in qq])
         kinds.append(kd)
         dwell.append(dw)
+        refs.append(refl[n_] if kd == "touch" and refl else None)
+        Js.append(jac(q) if kd == "touch" and refl else None)
 n = len(path)
+vis = {"ref": refs, "J": Js, "tip_px": [float(v) for v in a.tip_px.split(",")], "rod_dir": [float(v) for v in a.rod_dir.split(",")],
+       "center": center.tolist()} if refl else None
 out = {"C1": {"look_deg": path[0], "path": {"joints_path": path, "kinds": kinds, "dwell_s": dwell, "seam": ["C1-jog"] * n, "order": ["C1-jog"],
-       "ok": True, "vis": None}, "jog": {"snaps": [os.path.basename(f) for f in a.snaps], "tip_cam_mm": tip.tolist(), "lift_mm": a.lift}}}
+       "ok": True, "vis": vis}, "jog": {"snaps": [os.path.basename(f) for f in a.snaps], "tip_cam_mm": tip.tolist(), "lift_mm": a.lift}}}
 json.dump(out, open(a.out, "w", encoding="utf-8"), ensure_ascii=False)
 print("경로 %d점 → %s" % (n, a.out), file=sys.stderr)

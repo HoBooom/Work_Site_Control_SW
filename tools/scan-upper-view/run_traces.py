@@ -60,7 +60,7 @@ if st.get("phase") not in ("searching", "waiting") or st.get("servo") != "ready"
     sys.exit("팔이 쉬고 있지 않거나 서보가 준비되지 않았다: %s %s" % (st.get("phase"), st.get("servo")))
 
 
-def at(q, tol=3.0):
+def at(q, tol=4.5):  # 위 자세는 팔꿈치가 무게로 3°쯤 덜 갈 때가 있다(2026-12-12)
     now = st.get("joints_deg") or {}
     # 손목 돌림은 브리지가 지금 자리를 쥔다(HOLD_ROLL, 351°처럼 읽힐 수 있다): 보지 않는다
     return all(n in now and abs(now[n] - v) <= tol for n, v in zip(J[:4], q[:4]))
