@@ -58,8 +58,30 @@ def main():
         path += [qa + (qb - qa) * (i / n) for i in range(1, n + 1)]
     path = [[round(float(v), 2) for v in q] for q in path]
     n = len(path)
+    vis = None
+    if a.waypoint and all(p.get("file") for p in P):
+        # 사진 보정용: 가르친 사진(MIC 경로), 화면 가운데 장면 점이 관절 1°에 몇 px 움직이나(2×4, 대고 있던 깊이에 장면이 있다고 본다)
+        center = np.array([520.0, 260.0])
+        cn = rig.rays(center[None])[0][:2]
+        Js = []
+        for p, qh in zip(P, hov):
+            q = np.array(p["q"], float)
+            T = rig.pose(dict(zip(JOINTS, q)))
+            z = (T[:3, :3].T @ (touch[len(Js)] - T[:3, 3]))[2]
+            X = T[:3, :3] @ (z * np.array([cn[0], cn[1], 1.0])) + T[:3, 3]
+
+            def px(qq):
+                Tq = rig.pose(dict(zip(JOINTS, qq)))
+                return rig.project((Tq[:3, :3].T @ (X - Tq[:3, 3]))[None])[0]
+            J = np.zeros((2, 4))
+            for j in range(4):
+                d = np.zeros(5)
+                d[j] = 0.5
+                J[:, j] = (px(qh + d) - px(qh - d)) / 1.0
+            Js.append(J.round(2).tolist())
+        vis = {"ref": [p["file"] for p in P], "J": Js, "tip_px": [float(v) for v in a.tip_px.split(",")], "rod_dir": [0.86, 0.51], "center": center.tolist()}
     out = {a.corner: {"look_deg": [round(float(v), 2) for v in look], "path": {"joints_path": path, "kinds": ["weld"] * n, "seam": ["%s-teach" % a.corner] * n,
-           "order": ["%s-teach" % a.corner], "ok": True}, "teach": {"points": P, "touch_mm": [t.round(2).tolist() for t in touch], "hover_mm": a.hover,
+           "order": ["%s-teach" % a.corner], "ok": True, "vis": vis}, "teach": {"points": P, "touch_mm": [t.round(2).tolist() for t in touch], "hover_mm": a.hover,
            "tip_px": a.tip_px, "tip_depth_mm": a.tip_depth}}}
     json.dump(out, open(a.out, "w", encoding="utf-8"), ensure_ascii=False)
     print("경로 %d점, 접근 자세 %s, 첫 점까지 %.1f° → %s" % (n, out[a.corner]["look_deg"], np.abs(np.array(path[0][:4]) - look[:4]).max(), a.out))

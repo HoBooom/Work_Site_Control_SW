@@ -733,7 +733,40 @@ class Scanner:
             goal = [g + max(-FINE_PUSH_TICKS, min(FINE_PUSH_TICKS, e)) for g, e in zip(goal, err)]
         return pos
 
-    def trace(self, path, q_return, step_s=0.33, dwell_s=1.2, label="weld", record=None, smooth=False, rec_every=6, waypoint=False):
+    def _fresh(self):
+        frame = None
+        for _ in range(4):  # 카메라 버퍼의 옛 영상을 버린다
+            frame = self.grab()
+        return frame
+
+    def _vis_fix(self, k, q, vis, tries=3, tol_px=4.0, min_score=0.5):
+        """가르친 사진(vis.ref[k])과 지금 화면을 견줘 장면이 밀린 만큼 관절을 고친다(2026-12-12). 돌려주는 값: 읽은 눈금"""
+        import cv2
+        import view_match as VM
+
+        ref = cv2.imread(vis["ref"][k])
+        q = list(q)
+        pos = self.bus.positions()
+        if ref is None:
+            self.log("보정: 가르친 사진 없음", vis["ref"][k])
+            return pos
+        for it in range(tries):
+            time.sleep(0.25)
+            cur = self._fresh()
+            if cur is None:
+                break
+            dx, dy, sc = VM.scene_shift(ref, cur, vis["tip_px"], vis["rod_dir"], center=vis.get("center", (520, 260)))
+            fix = {"k": k, "it": it, "shift_px": [round(dx, 1), round(dy, 1)], "score": round(sc, 2)}
+            if sc < min_score or (dx * dx + dy * dy) ** 0.5 <= tol_px:
+                self.log("보정 점 %d: 밀림 %.1f,%.1fpx 점수 %.2f → %s" % (k, dx, dy, sc, "그만(점수 낮음)" if sc < min_score else "맞음"))
+                break
+            dq = VM.joint_fix(vis["J"][k], (dx, dy))
+            q = [a + b for a, b in zip(q[:4], dq)] + list(q[4:])
+            self.log("보정 점 %d: 밀림 %.1f,%.1fpx 점수 %.2f → 관절 %s" % (k, dx, dy, sc, [round(v, 2) for v in dq]))
+            pos = self.settle(q, timeout=1.0)
+        return pos
+
+    def trace(self, path, q_return, step_s=0.33, dwell_s=1.2, label="weld", record=None, smooth=False, rec_every=6, waypoint=False, vis=None):
         """지도로 낸 이음선 경로(ADR 0030)를 따라간다. 지금 자세 → 첫 점(10°씩) → 머묾 → 점마다 서고 → 끝에서 머묾 → q_return.
         감시는 부하·정지(레이저 점은 이음선 위라 근접 감시는 쉰다). 그만두면 그 자리에 섰다가 q_return으로 물러난다.
         record(k, n, q_target, q_read) → 점마다 부른다(영상·레이저 점 기록). (끝까지 했나, 까닭)"""
@@ -755,6 +788,8 @@ class Scanner:
             self.status("running", 0.0, "approach")
             self.move(q0, path[0], look=False)
             pos = self.settle(path[0])
+            if waypoint and vis and vis.get("ref") and vis["ref"][0]:
+                pos = self._vis_fix(0, path[0], vis)
             if record:
                 record(0, n, path[0], self.cal.to_deg(pos))
             self.status("running", 0.02, "weld")
@@ -771,6 +806,8 @@ class Scanner:
                     self.bus.goal(goal)
                     self._wait(goal, timeout=T * 2 + 1.5)  # 눈금 20(1.8°) 안이면 돌아온다: 점에서는 끝까지 맞춘다
                     pos = self.settle(path[k], timeout=1.0)
+                    if vis and vis.get("ref") and k < len(vis["ref"]) and vis["ref"][k]:
+                        pos = self._vis_fix(k, path[k], vis)
                     self._guard(False)
                     if record:
                         record(k, n, path[k], self.cal.to_deg(pos))
