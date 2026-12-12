@@ -21,6 +21,7 @@ def main():
     ap.add_argument("--look", required=True, help="바라보기 자세(관절 5개, 풀이 시작점)")
     ap.add_argument("--tip-px", default="588,380")
     ap.add_argument("--tip-depth", type=float, default=116.0)
+    ap.add_argument("--tip-cam", default="", help="막대기 끝 카메라 좌표 x,y,z mm(손으로 대 본 평균). 주면 tip-px·depth 대신")
     ap.add_argument("--lift", type=float, default=30.0)
     ap.add_argument("--touch-gap", type=float, default=0.0, help="닿는 자세에서 끝을 이만큼 위에(mm, 처음엔 띄워 보기)")
     ap.add_argument("--hold", type=float, default=1.5)
@@ -33,6 +34,8 @@ def main():
     pts = [np.array(s1["p1_mm"]), node, np.array(s2["p1_mm"])]
     xn = rig.rays(np.array([[float(v) for v in a.tip_px.split(",")]]))[0][:2]
     tip_cam = a.tip_depth * np.array([xn[0], xn[1], 1.0])
+    if a.tip_cam:
+        tip_cam = np.array([float(v) for v in a.tip_cam.split(",")])
     q = np.array([float(v) for v in a.look.split(",")])
     look = q.copy()
     path, kinds, dwell = [], [], []
@@ -50,7 +53,7 @@ def main():
     n = len(path)
     out = {a.corner: {"look_deg": path[0], "path": {"joints_path": path, "kinds": kinds, "dwell_s": dwell, "seam": ["%s-dab" % a.corner] * n,
            "order": ["%s-dab" % a.corner], "ok": True, "vis": None},
-           "dab": {"points_mm": [p.round(2).tolist() for p in pts], "tip_px": a.tip_px, "tip_depth_mm": a.tip_depth, "lift_mm": a.lift, "touch_gap_mm": a.touch_gap}}}
+           "dab": {"points_mm": [p.round(2).tolist() for p in pts], "tip_px": a.tip_px, "tip_depth_mm": a.tip_depth, "tip_cam_mm": tip_cam.round(1).tolist(), "lift_mm": a.lift, "touch_gap_mm": a.touch_gap}}}
     f = os.path.join(a.corners, "%s_dab.json" % a.corner)
     json.dump(out, open(f, "w", encoding="utf-8"), ensure_ascii=False)
     print("경로 %d점 → %s" % (n, f))
