@@ -18,6 +18,8 @@ from __future__ import annotations
 import math
 import time
 
+import os
+
 import numpy as np
 
 ZONE = (700.0, -30.0, 450.0)   # 밑동에서의 반경, 가장 낮은 높이, 가장 높은 높이(mm): 이 안만 그린다
@@ -170,7 +172,9 @@ def train(data: dict, P_mm: np.ndarray, C: np.ndarray, steps: int = 3000, hold: 
         P, C, sc0, q0 = init_g["means"].astype(float), init_g["colors"] * 255.0, np.clip(init_g["scales"], 1e-5, 0.05), init_g["quats"]
         op0 = np.clip(init_g["opacities"], 0.02, 0.98)
     elif init == "dense":
-        P, C, sc0, q0 = dense_init(data, use, cap=cap)
+        # 시연용으로 촘촘히(ADR 0025 영상): SPLAT_DENSE_VOXEL_MM · SPLAT_DENSE_STRIDE로 처음 원반의 칸과 픽셀 건너뛰기를 바꾼다
+        P, C, sc0, q0 = dense_init(data, use, cap=cap, stride=int(os.environ.get("SPLAT_DENSE_STRIDE", "3")),
+                                   voxel_mm=float(os.environ.get("SPLAT_DENSE_VOXEL_MM", "2.5")))
         op0 = 0.6
     else:
         P = np.asarray(P_mm, float) / 1000.0
