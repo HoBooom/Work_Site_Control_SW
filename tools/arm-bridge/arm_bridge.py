@@ -721,7 +721,9 @@ class Bridge:
         cal = SC.Calib()
         q_read = cal.to_deg(bus.positions())
         base = getattr(self, "jog_q", None)
-        if base is None or max(abs(a - b) for a, b in zip(base[:4], q_read[:4])) > 3.0:
+        # 위팔은 무게로 목표보다 1~2° 덜 가 있다(닿으면 더): 위팔만 문턱을 넓혀 버튼이 계속 먹게(2026-12-12 사용자: 너무 제한됨)
+        lim = [3.0, 8.0, 3.0, 3.0]
+        if base is None or any(abs(a - b) > m for a, b, m in zip(base[:4], q_read[:4], lim)):
             base = list(q_read)
         cal.allow(q_read)
         goal = list(base)

@@ -7,7 +7,7 @@
   #wrap { position: relative; width: 720px; max-width: 100%; }
   img { width: 100%; display: block; transform: rotate(180deg); }
   #cross { position: absolute; width: 24px; height: 24px; margin: -12px 0 0 -12px; border: 2px solid #0ff; border-radius: 50%; pointer-events: none; }
-  #pad { display: grid; grid-template-columns: 90px repeat(4, 54px) 70px; gap: 6px; align-items: center; }
+  #pad { display: grid; grid-template-columns: 90px repeat(6, 50px); gap: 6px; align-items: center; }
   button { background: #2a2a2a; color: #eee; border: 1px solid #555; border-radius: 6px; padding: 8px 0; font-size: 14px; cursor: pointer; }
   button:active { background: #446; }
   .big { padding: 10px 14px; font-size: 15px; }
@@ -23,6 +23,8 @@
     <div id="pad"></div>
     <div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap">
       <button class="big" id="near">C1 마디 위 30mm로</button>
+      <button class="big" id="up1">처음 점 위 30mm로</button>
+      <button class="big" id="up3">끝 점 위 30mm로</button>
       <button class="big save" id="save">저장 (닿았음)</button>
       <button class="big" id="rest">쉬는 자세로</button>
     </div>
@@ -37,6 +39,7 @@
 <script>
 const HOST = "ws://192.168.0.72:9001", B = "innoworks/ship-block/spider-up/";
 const NEAR = [-55.28, -28.29, 31.76, 44.99, -6.15];
+const UP1 = [-57.3, -35.19, 42.59, 34.01, -6.15], UP3 = [-53.17, -32.18, 34.95, 42.14, -6.15];  // 처음·끝 점 위 30mm(가르친 자세에서)
 const REST = [-4.9, -114.0, 25.8, 111.0, -7.3];
 const NAMES = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll"];
 const JL = ["1 밑동", "2 위팔", "3 팔꿈치", "4 손목"];
@@ -94,14 +97,15 @@ function look(q, label) { pub("arm/look", { scan_id: "jog-" + label, joints_deg:
 const pad = $("pad");
 JL.forEach((name, j) => {
   const l = document.createElement("div"); l.textContent = name; pad.appendChild(l);
-  [-2, -0.5, 0.5, 2].forEach((d) => { const b = document.createElement("button"); b.textContent = (d > 0 ? "+" : "") + d; b.onclick = () => jog(j, d); pad.appendChild(b); });
-  pad.appendChild(document.createElement("div"));
+  [-5, -2, -0.5, 0.5, 2, 5].forEach((d) => { const b = document.createElement("button"); b.textContent = (d > 0 ? "+" : "") + d; b.onclick = () => jog(j, d); pad.appendChild(b); });
 });
 $("near").onclick = () => look(NEAR, "C1 마디 위");
+$("up1").onclick = () => look(UP1, "처음 점 위");
+$("up3").onclick = () => look(UP3, "끝 점 위");
 $("rest").onclick = () => look(REST, "쉬는 자세");
 $("save").onclick = () => { nsave++; pub("arm/camera", { snap_id: "jogtip-" + nsave, settle_s: 0.4 }); $("saved").textContent = nsave; log("저장 " + nsave + " (읽음 " + $("read").textContent + ")"); };
 const KEYS = { q: [0, 1], a: [0, -1], w: [1, 1], s: [1, -1], e: [2, 1], d: [2, -1], r: [3, 1], f: [3, -1] };
-document.addEventListener("keydown", (e) => { const k = KEYS[e.key.toLowerCase()]; if (k && !e.repeat) jog(k[0], k[1] * (e.shiftKey ? 2 : 0.5)); });
+document.addEventListener("keydown", (e) => { const k = KEYS[e.key.toLowerCase()]; if (k) jog(k[0], k[1] * (e.shiftKey ? 2 : 0.5)); });
 // 빨간 끝 자리(원본 588,381 → 돌린 영상 372,219 / 960×600)
 function placeCross() { const w = $("wrap").clientWidth, h = w * 600 / 960; $("cross").style.left = (372 / 960 * w) + "px"; $("cross").style.top = (219 / 600 * h) + "px"; }
 window.addEventListener("resize", placeCross); placeCross();

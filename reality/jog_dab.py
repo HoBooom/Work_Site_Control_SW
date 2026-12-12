@@ -1,0 +1,41 @@
+"""조그로 가르친 닿는 자세들 → 세 점 찍고 들기 경로(2026-12-12). 닿는 자세는 가르친 관절 값 그대로(힘 준 처짐까지 같다),
+위로 들기만 모델로: 그 자세에서 막대기 끝을 작업대 위로 lift mm 옮기는 관절(짧은 상대 이동이라 모델 오차가 작다).
+  python reality/jog_dab.py <tip x,y,z mm> <저장 json …> [--lift 30 --hold 1.5] → stdout 경로 JSON
+"""
+import argparse
+import json
+import os
+import sys
+
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import recon  # noqa: E402
+from frame_rod import JOINTS, solve, tip_world  # noqa: E402
+
+ap = argparse.ArgumentParser()
+ap.add_argument("tip")
+ap.add_argument("snaps", nargs="+")
+ap.add_argument("--lift", type=float, default=30.0)
+ap.add_argument("--hold", type=float, default=1.5)
+ap.add_argument("--out", required=True)
+a = ap.parse_args()
+rig = recon.real_rig()
+tip = np.array([float(v) for v in a.tip.split(",")])
+path, kinds, dwell = [], [], []
+for f in a.snaps:
+    jd = json.load(open(f, encoding="utf-8"))["joints_deg"]
+    q = np.array([jd[k] for k in JOINTS], float)
+    if abs(q[4]) > 200:  # 손목 돌림 읽기 오류(2872°)
+        q[4] = -6.15
+    up, e = solve(rig, q, tip, tip_world(rig, q, tip) + np.array([0, 0, a.lift]), q, w_ref=0.05)
+    print("%s 닿음 %s 위 %s (%.2fmm)" % (os.path.basename(f), q[:4].round(2).tolist(), up[:4].round(2).tolist(), e), file=sys.stderr)
+    for qq, kd, dw in ((up, "lift", 0.0), (q, "touch", a.hold), (up, "lift", 0.0)):
+        path.append([round(float(v), 2) for v in qq])
+        kinds.append(kd)
+        dwell.append(dw)
+n = len(path)
+out = {"C1": {"look_deg": path[0], "path": {"joints_path": path, "kinds": kinds, "dwell_s": dwell, "seam": ["C1-jog"] * n, "order": ["C1-jog"],
+       "ok": True, "vis": None}, "jog": {"snaps": [os.path.basename(f) for f in a.snaps], "tip_cam_mm": tip.tolist(), "lift_mm": a.lift}}}
+json.dump(out, open(a.out, "w", encoding="utf-8"), ensure_ascii=False)
+print("경로 %d점 → %s" % (n, a.out), file=sys.stderr)
