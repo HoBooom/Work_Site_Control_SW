@@ -780,6 +780,14 @@ class Scanner:
             if max(abs(v) for v in ld) > LOAD_LIMIT or max(abs(a - b) for a, b in zip(ld[1:4], base[1:4])) > jump:
                 hit = (t, ld, lag)
                 break
+        press = float(opt.get("press", 0) or 0)
+        if hit and hit[2] is None and press > 0:  # 닿은 뒤 조금 더 눌러 끝이 확실히 앉게(2026-12-12: 0.97에서 서니 덜 찍혔다)
+            for _ in range(max(1, int(round(press / dt)))):
+                t = min(1.0 + extra, t + dt)
+                self.bus.goal(self.cal.to_ticks([u + t * v for u, v in zip(q_up, d)]))
+                time.sleep(0.15)
+            self.log("닿은 뒤 더 눌러 t=%.2f" % t)
+            self._pressed = True  # 누르면 위팔이 면을 밀어 부하가 오른다: 미끄러지는 동안 '떨어짐' 판단은 쉬고 들어 올릴 때 끈다
         if hit and hit[2] is not None:  # 막힌 만큼 시킨 각을 읽은 각 쪽으로 되돌려 세게 누르지 않게(가볍게 닿은 채)
             q = [u + t * v for u, v in zip(q_up, d)]
             back = (hit[2] - lag0) / max(abs(d[jm]), 1e-6)
@@ -793,6 +801,8 @@ class Scanner:
                 self.log("내려가기 걸음 %s" % (r,))
         else:
             self.log("내려가기(t, 덜 간 각, 위팔·팔꿈치·손목 부하): %s" % [r[:3] for r in rows[-10:]])
+        if getattr(self, "_pressed", False):
+            self.contact_air, self._pressed = 0.0, False
         self.bus.set_speed(min(self.speed, TRACE_SPEED), accel=10)
         return self.bus.positions()
 
