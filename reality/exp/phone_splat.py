@@ -278,6 +278,33 @@ def cmd_render(a) -> None:
     print(f"그렸다: {out} {len(pj['path_world_to_cam'])}장, 가우시안 {int(keep.sum()):,}")
 
 
+def cmd_export(a) -> None:
+    """대시보드 바탕으로 낼 world/splat 몸통(splat32, 사이트 mm). 크기 제한 없음. 각도에 따른 색은 버리고 바탕색만 싣는다(형식이 색 하나다)"""
+    import splat as SP  # noqa: PLC0415
+    from world import BasePlace  # noqa: PLC0415
+
+    root = Path(a.dir)
+    g = np.load(root / "gauss.npz")
+    al = json.loads((root / "align.json").read_text())
+    tr = json.loads((root / "train.json").read_text())
+    s_m, Rt = al["scale_mm_per_unit"] / 1000.0, np.array(al["R"])
+    Pt = to_table_m(g["means"].astype(float), al)
+    keep = (np.hypot(Pt[:, 0] - a.center[0], Pt[:, 1] - a.center[1]) < a.radius) & (Pt[:, 2] > -0.06) & (Pt[:, 2] < a.height)
+    q = g["quats"][keep].astype(float)
+    q /= np.maximum(np.linalg.norm(q, axis=1, keepdims=True), 1e-9)
+    gt = {"means": Pt[keep], "scales": np.exp(g["scales"][keep].astype(float)) * s_m,
+          "quats": SP._quat_mul(SP._quat_from_R(Rt), q), "opacities": 1 / (1 + np.exp(-g["opacities"][keep].astype(float))),
+          "colors": np.clip(0.5 + 0.28209479177387814 * g["sh0"][keep][:, 0, :].astype(float), 0, 1)}
+    # 옅은 것과 큰 것은 싣지 않는다: 구역 가장자리의 큼직한 가우시안(방 배경)이 화면에서 검은 연기처럼 떴다(첫 판)
+    ok = (gt["opacities"] > a.min_opacity) & (gt["scales"].max(1) < a.max_scale_mm / 1000.0)
+    gt = {k: v[ok] for k, v in gt.items()}
+    body = SP.encode(gt, BasePlace.load(a.site, a.cell), {"steps": tr["steps"], "views": tr["views"], "seconds": tr["train_s"]}, cap=10 ** 9)
+    body.update(v=1, ts=int(time.time() * 1000), map_id="prescan", source="phone", note="바깥에서 폰으로 찍은 사전 스캔(ADR 0040)",
+                align={k: al[k] for k in ("scale_mm_per_unit", "post_resid_mm")})
+    Path(a.out).write_text(json.dumps(body))
+    print(f"냈다: {a.out} 가우시안 {body['count']:,}개 {len(body['data']) / 1e6:.1f}MB")
+
+
 def cmd_video(a) -> None:
     """맥에서: 그린 화면 위에 우리 지도가 찾은 각재(테두리 선)와 마디(점)를 얹어 영상으로"""
     import subprocess  # noqa: PLC0415
@@ -358,6 +385,16 @@ def main() -> None:
     r.add_argument("--center", type=float, nargs=2, default=[0.26, 0.03], help="남길 구역의 가운데(작업대 m)")
     r.add_argument("--radius", type=float, default=0.85)
     r.add_argument("--height", type=float, default=0.75)
+    e = sub.add_parser("export")
+    e.add_argument("dir")
+    e.add_argument("--out", required=True)
+    e.add_argument("--site", default="ship-block")
+    e.add_argument("--cell", default="spider-1")
+    e.add_argument("--center", type=float, nargs=2, default=[0.26, 0.03])
+    e.add_argument("--radius", type=float, default=0.85)
+    e.add_argument("--height", type=float, default=0.7)
+    e.add_argument("--min-opacity", type=float, default=0.1, help="이보다 옅은 가우시안은 싣지 않는다")
+    e.add_argument("--max-scale-mm", type=float, default=40.0, help="가장 긴 축이 이보다 큰 가우시안은 싣지 않는다")
     v = sub.add_parser("video")
     v.add_argument("dir")
     v.add_argument("--path", required=True)
@@ -367,7 +404,7 @@ def main() -> None:
     v.add_argument("--sub", default="")
     v.add_argument("--plain", action="store_true", help="각재·마디를 얹지 않는다")
     a = ap.parse_args()
-    {"train": cmd_train, "align": cmd_align, "render": cmd_render, "video": cmd_video}[a.cmd](a)
+    {"train": cmd_train, "align": cmd_align, "render": cmd_render, "export": cmd_export, "video": cmd_video}[a.cmd](a)
 
 
 if __name__ == "__main__":

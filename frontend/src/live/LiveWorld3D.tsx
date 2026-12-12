@@ -761,7 +761,7 @@ function Base({ at }: { at: [number, number, number] }) {
  * 프레임(ADR 0037): 지도 점에 맞춘 각재를 굵기 그대로의 네모 막대로 그린다. 높이 격자로는 기둥 사이 창과 위 가로대를 그릴 수 없다.
  * 마디(연결부 후보)는 파란 점으로
  */
-function FrameBars({ frame }: { frame: NonNullable<LiveWorld["frame"]> }) {
+function FrameBars({ frame, wire = false }: { frame: NonNullable<LiveWorld["frame"]>; wire?: boolean }) {
   const w = frame.profile;
   return (
     <group>
@@ -769,10 +769,15 @@ function FrameBars({ frame }: { frame: NonNullable<LiveWorld["frame"]> }) {
         const { mid, length, quaternion } = barPlacement(bar.a, bar.b);
         // 가로대는 기둥 바깥 면까지, 기둥·다리는 맞닿는 면까지가 가운데 선이다
         return (
-          <mesh key={bar.id} position={mid} quaternion={quaternion} castShadow receiveShadow>
+          <mesh key={bar.id} position={mid} quaternion={quaternion} castShadow={!wire} receiveShadow={!wire}>
             <boxGeometry args={[length, w, w]} />
-            <meshStandardMaterial color={COLORS.frame} roughness={0.45} metalness={0.35} />
-            <Edges color={COLORS.frameEdge} threshold={20} />
+            {wire ? (
+              // 사전 스캔 바탕 위: 사진 같은 각재를 가리지 않게 테두리만(로봇이 찾은 자리를 겹쳐 보인다)
+              <meshBasicMaterial color={COLORS.target} transparent opacity={0.06} depthWrite={false} />
+            ) : (
+              <meshStandardMaterial color={COLORS.frame} roughness={0.45} metalness={0.35} />
+            )}
+            <Edges color={wire ? COLORS.target : COLORS.frameEdge} threshold={20} />
           </mesh>
         );
       })}
@@ -1046,7 +1051,10 @@ function AroundLayer({
   sink,
   haze,
   ghost = null,
+  frameWire = false,
 }: {
+  /** 프레임 각재를 테두리만 그린다(사전 스캔 바탕 위, ADR 0040) */
+  frameWire?: boolean;
   /** 혼합의 안개 가운데(밑동이 있을 때) */
   haze: [number, number] | null;
   around: LiveWorld;
@@ -1148,7 +1156,7 @@ function AroundLayer({
               color={COLORS.target}
             />
           ))}
-      {around.frame && <FrameBars frame={around.frame} />}
+      {around.frame && <FrameBars frame={around.frame} wire={frameWire} />}
       {/* 시점 사각뿔은 인식을 따질 때 보는 것이다. 사진·스플랫에서는 뺀다 */}
       {!real && <ViewPoses poses={around.viewPoses} />}
       {around.base && (
@@ -1203,7 +1211,10 @@ export function LiveWorld3D({
   rewatch = null,
   rewatchLive = false,
   seen,
+  frameStyle = "solid",
 }: {
+  /** 프레임 각재: solid 굵기 그대로 · wire 테두리만(사전 스캔 바탕 위) */
+  frameStyle?: "solid" | "wire";
   /** 스플랫을 본 곳에만(출처 칸 기준): 3 세 시점 넘게 본 곳, 1 한 시점이라도, 0 거르지 않음. 없으면 주소의 ?seen=, 그것도 없으면 3 */
   seen?: SeenLevel;
   /** 화각 칸 다시 보기(ADR 0028): 지금 화각 칸을 지금 색으로 얹고 바뀐 곳은 윤곽으로. 지도는 제 색(회색은 ?grey=1) */
@@ -1416,6 +1427,7 @@ export function LiveWorld3D({
           arm={mode === "follow" || mode === "preview" ? null : arm}
           haze={haze}
           sink={deskFrom === "splat"}
+          frameWire={frameStyle === "wire"}
           ghost={mode === "preview" ? null : (approach?.q ?? null)}
         />
       )}

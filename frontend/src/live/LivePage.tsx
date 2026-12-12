@@ -15,6 +15,7 @@ import {
   type ViewMode,
 } from "./live-look";
 import { armTool } from "./live-arm";
+import { usePrescan } from "./use-prescan";
 import { useLiveFeed } from "./use-live-feed";
 import { ModeNav } from "../app/ModeNav";
 import { CHANGE_COLORS, COLORS, LiveWorld3D } from "./LiveWorld3D";
@@ -121,7 +122,11 @@ export default function LivePage() {
     const q = new URLSearchParams(window.location.search);
     return parseView(q.get("view"), parseLook(q.get("look")));
   });
-  const shownLook = pickLook(look, { photo: !!photo, splat: !!splat });
+  // 사전 스캔 바탕(ADR 0040): 켜면 로봇의 스플랫 대신 바깥에서 찍어 만든 스플랫을 그린다. 주소 ?prescan=1
+  const [prescanOn, setPrescanOn] = useState(() => new URLSearchParams(window.location.search).get("prescan") === "1");
+  const pre = usePrescan(prescanOn);
+  const shownSplat = pre.splat ?? splat;
+  const shownLook = pickLook(look, { photo: !!photo, splat: !!shownSplat });
 
   return (
     <>
@@ -151,7 +156,9 @@ export default function LivePage() {
                 showLive={!!world}
                 look={shownLook}
                 photo={photo}
-                splat={splat}
+                splat={shownSplat}
+                seen={pre.splat ? 0 : undefined}
+                frameStyle={pre.splat ? "wire" : "solid"}
                 armYawDeg={yawDeg}
                 armJoints={armJoints}
                 trust={trust}
@@ -370,7 +377,7 @@ export default function LivePage() {
                 const ready =
                   l === "shape" ||
                   l === "hybrid" ||
-                  (l === "photo" ? !!photo : !!splat);
+                  (l === "photo" ? !!photo : !!shownSplat);
                 return (
                   <button
                     key={l}
@@ -384,6 +391,23 @@ export default function LivePage() {
                   </button>
                 );
               })}
+            </div>
+          )}
+          {around && (
+            <div className="live-modes" role="group" aria-label="바탕">
+              <button
+                type="button"
+                className={prescanOn ? "on" : ""}
+                data-testid="live-prescan"
+                onClick={() => {
+                  // 스플랫을 그리는 모습이 아니면 스플랫으로 바꿔 준다(인식 그대로·사진 입히기는 스플랫을 그리지 않는다)
+                  if (!prescanOn && (shownLook === "shape" || shownLook === "photo")) setLook("splat");
+                  setPrescanOn(!prescanOn);
+                }}
+                title="바깥에서 폰으로 한 번 돌며 찍어 만든 스플랫을 바탕으로 깐다(ADR 0040). 각재·마디·숫자는 로봇 지도의 값 그대로다"
+              >
+                {pre.state === "loading" ? "사전 스캔 읽는 중…" : pre.state === "missing" ? "사전 스캔 없음" : "사전 스캔"}
+              </button>
             </div>
           )}
           {around && shownLook === "hybrid" && targets > 0 && (

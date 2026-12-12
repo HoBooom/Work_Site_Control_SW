@@ -37,3 +37,6 @@ docs/poster/panel/*.pdf
 
 # ./x 가 읽는 기계 주소
 infra/machines.env
+
+# 사전 스캔 스플랫(ADR 0040): 수십 MB라 저장소에 넣지 않는다
+frontend/public/prescan/
