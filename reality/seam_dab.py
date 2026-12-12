@@ -37,7 +37,9 @@ def main():
     look = q.copy()
     path, kinds, dwell = [], [], []
     for i, P in enumerate(pts):
-        qt, et = solve(rig, q, tip_cam, P + np.array([0, 0, a.touch_gap]), look, w_ref=0.02)
+        # 팔이 거의 다 뻗는 자리라 시작점에 따라 위팔이 한계(0°)에 걸린다 → 여러 시작점 중 가장 잘 맞는 것
+        seeds = [q, look, np.array([look[0], -79.0, 42.0, 77.0, look[4]]), np.array([look[0], -42.0, 31.0, 80.0, look[4]])]
+        qt, et = min((solve(rig, s0, tip_cam, P + np.array([0, 0, a.touch_gap]), s0, w_ref=0.02) for s0 in seeds), key=lambda r: r[1])
         qu, eu = solve(rig, qt, tip_cam, P + np.array([0, 0, a.lift]), qt, w_ref=0.05)
         print("점 %d %s 닿음 %s(%.2fmm) 위 %s(%.2fmm)" % (i, P.round(1).tolist(), qt[:4].round(1).tolist(), et, qu[:4].round(1).tolist(), eu))
         for qq, kd, dw in ((qu, "lift", 0.0), (qt, "touch", a.hold), (qu, "lift", 0.0)):
