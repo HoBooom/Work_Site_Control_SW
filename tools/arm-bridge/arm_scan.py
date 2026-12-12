@@ -739,7 +739,7 @@ class Scanner:
             frame = self.grab()
         return frame
 
-    def _vis_fix(self, k, q, vis, tries=6, tol_px=6.0, min_score=0.5, gain=0.5):
+    def _vis_fix(self, k, q, vis, tries=6, tol_px=6.0, min_score=0.5, gain=0.4):
         """가르친 사진(vis.ref[k])과 지금 화면을 견줘 장면이 밀린 만큼 관절을 고친다(2026-12-12). 돌려주는 값: 읽은 눈금"""
         import cv2
         import view_match as VM
@@ -760,7 +760,7 @@ class Scanner:
             if sc < min_score or (dx * dx + dy * dy) ** 0.5 <= tol_px:
                 self.log("보정 점 %d: 밀림 %.1f,%.1fpx 점수 %.2f → %s" % (k, dx, dy, sc, "그만(점수 낮음)" if sc < min_score else "맞음"))
                 break
-            dq = gain * VM.joint_fix(vis["J"][k], (dx, dy))  # 15:49 실물: 위아래가 모델보다 약 1.6배 움직여 번갈아 넘쳤다 → 절반씩
+            dq = gain * VM.joint_fix(vis["J"][k], (dx, dy))  # 15:49 실물: 로그 10쌍에서 실제 움직임 = 모델의 1.1~4.8배(가운데 1.65) → 0.4씩
             q = [a + b for a, b in zip(q[:4], dq)] + list(q[4:])
             self.log("보정 점 %d: 밀림 %.1f,%.1fpx 점수 %.2f → 관절 %s" % (k, dx, dy, sc, [round(v, 2) for v in dq]))
             pos = self.settle(q, timeout=1.0)
