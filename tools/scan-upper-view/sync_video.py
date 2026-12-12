@@ -32,6 +32,7 @@ def main():
     ap.add_argument("--cam-s", type=float, default=29.1)
     ap.add_argument("--out", default=None)
     ap.add_argument("--src", default="arc_path.mp4", help="오른쪽에 놓을 손목 카메라 영상(폴더 안 이름)")
+    ap.add_argument("--anchors", default=None, help="밖 영상 초:손목 영상 초,... 구간마다 늘려 맞춘다(다른 실행을 같은 동작끼리 맞출 때)")
     ap.add_argument("--title", default="wrist camera + synthetic arc + interpolated path")
     a = ap.parse_args()
     field, ffps = read_all(a.field)
@@ -47,7 +48,11 @@ def main():
         t = i / ffps
         canvas = np.zeros((H, 1280, 3), np.uint8)
         canvas[:, :fw] = cv2.resize(f, (fw, H))
-        k = int((t - a.offset) * cfps)
+        if a.anchors:
+            ft, wt = zip(*[tuple(float(v) for v in x.split(":")) for x in a.anchors.split(",")])
+            k = int(np.interp(t, ft, wt) * cfps) if ft[0] <= t <= ft[-1] else (-1 if t < ft[0] else len(cam))
+        else:
+            k = int((t - a.offset) * cfps)
         live = 0 <= k < len(cam)
         c = cam[min(max(k, 0), len(cam) - 1)]
         c = cv2.resize(c, (cw, ch))
