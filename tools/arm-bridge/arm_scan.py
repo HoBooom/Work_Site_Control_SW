@@ -739,13 +739,14 @@ class Scanner:
             frame = self.grab()
         return frame
 
-    def _vis_fix(self, k, q, vis, tries=6, tol_px=6.0, min_score=0.5, gain=0.4):
+    def _vis_fix(self, k, q, vis, tries=6, tol_px=6.0, min_score=0.62, gain=0.4, max_shift_px=120.0, max_total_deg=3.0):
         """가르친 사진(vis.ref[k])과 지금 화면을 견줘 장면이 밀린 만큼 관절을 고친다(2026-12-12). 돌려주는 값: 읽은 눈금"""
         import cv2
         import view_match as VM
 
         ref = cv2.imread(vis["ref"][k])
         q = list(q)
+        q0 = list(q)
         pos = self.bus.positions()
         if ref is None:
             self.log("보정: 가르친 사진 없음", vis["ref"][k])
@@ -757,11 +758,15 @@ class Scanner:
                 break
             dx, dy, sc = VM.scene_shift(ref, cur, vis["tip_px"], vis["rod_dir"], center=vis.get("center", (520, 260)))
             fix = {"k": k, "it": it, "shift_px": [round(dx, 1), round(dy, 1)], "score": round(sc, 2)}
+            if (dx * dx + dy * dy) ** 0.5 > max_shift_px:  # 19:03 점 4: 점수 0.55로 엉뚱한 곳(-196px)을 잡아 밑동을 반대로 돌렸다
+                self.log("보정 점 %d: 밀림 %.1f,%.1fpx 너무 큼(점수 %.2f) → 그만" % (k, dx, dy, sc))
+                break
             if sc < min_score or (dx * dx + dy * dy) ** 0.5 <= tol_px:
                 self.log("보정 점 %d: 밀림 %.1f,%.1fpx 점수 %.2f → %s" % (k, dx, dy, sc, "그만(점수 낮음)" if sc < min_score else "맞음"))
                 break
             dq = gain * VM.joint_fix(vis["J"][k], (dx, dy))  # 15:49 실물: 로그 10쌍에서 실제 움직임 = 모델의 1.1~4.8배(가운데 1.65) → 0.4씩
             q = [a + b for a, b in zip(q[:4], dq)] + list(q[4:])
+            q = [q0[j] + max(-max_total_deg, min(max_total_deg, q[j] - q0[j])) if j < 4 else q[j] for j in range(len(q))]
             self.log("보정 점 %d: 밀림 %.1f,%.1fpx 점수 %.2f → 관절 %s" % (k, dx, dy, sc, [round(v, 2) for v in dq]))
             pos = self.settle(q, timeout=1.0)
         return pos
