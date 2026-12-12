@@ -208,10 +208,18 @@ def train(data: dict, P_mm: np.ndarray, C: np.ndarray, steps: int = 3000, hold: 
     state = strat.initialize_state(scene_scale=scene)
     curve = []
 
+    two_d = raster_kind() == "2dgs"
+    if two_d:
+        from gsplat import rasterization_2dgs  # noqa: PLC0415
+
     def draw(k: int, bg):
-        out, alpha, info = rasterization(par["means"], par["quats"], torch.exp(par["scales"]), torch.sigmoid(par["opacities"]),
-                                         torch.sigmoid(par["colors"]), vm[k:k + 1], K, W, H, render_mode="RGB+ED", packed=False,
-                                         near_plane=near, far_plane=5.0)
+        a_ = (par["means"], par["quats"], torch.exp(par["scales"]), torch.sigmoid(par["opacities"]), torch.sigmoid(par["colors"]), vm[k:k + 1], K, W, H)
+        if two_d:  # 2DGS(면에 누운 원판만: 셋째 크기 축을 쓰지 않는다). 돌려주는 것이 일곱이라 앞의 둘과 끝의 정보만 쓴다
+            a_ = (*a_[:4], a_[4][None], *a_[5:])  # 2DGS는 색에 카메라 축이 있어야 한다(없으면 깊이를 붙이다 죽는다)
+            r_ = rasterization_2dgs(*a_, render_mode="RGB+ED", packed=False, near_plane=near, far_plane=5.0)
+            out, alpha, info = r_[0], r_[1], r_[-1]
+        else:
+            out, alpha, info = rasterization(*a_, render_mode="RGB+ED", packed=False, near_plane=near, far_plane=5.0)
         img = out[0, ..., :3] * torch.exp(gain[k]) + (1 - alpha[0]) * bg
         return img, out[0, ..., 3], alpha[0, ..., 0], info
 
@@ -285,6 +293,11 @@ def train(data: dict, P_mm: np.ndarray, C: np.ndarray, steps: int = 3000, hold: 
     return g, rep
 
 
+def raster_kind() -> str:
+    """그리는 엔진: 3dgs(기본) · 2dgs(SPLAT_RASTER=2dgs, 견주기 실험용)"""
+    return "2dgs" if os.environ.get("SPLAT_RASTER", "3dgs").lower() == "2dgs" else "3dgs"
+
+
 def _numpy(par) -> dict:
     import torch  # noqa: PLC0415
     with torch.no_grad():
@@ -296,13 +309,18 @@ def _numpy(par) -> dict:
 def render(g: dict, viewmat: np.ndarray, K: np.ndarray, size: tuple[int, int], bg=(0.0, 0.0, 0.0), near: float = 0.02) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """가우시안들을 한 시점에서 그린다. 돌려주는 값: 색 (H, W, 3) uint8, 깊이 (H, W) m, 불투명도 (H, W)"""
     import torch  # noqa: PLC0415
-    from gsplat import rasterization  # noqa: PLC0415
+    from gsplat import rasterization, rasterization_2dgs  # noqa: PLC0415
     dev = "cuda"
     t = {k: torch.from_numpy(np.ascontiguousarray(v)).float().to(dev) for k, v in g.items()}
     with torch.no_grad():
-        out, alpha, _ = rasterization(t["means"], t["quats"], t["scales"], t["opacities"], t["colors"],
-                                      torch.from_numpy(viewmat).float().to(dev)[None], torch.from_numpy(K).float().to(dev)[None],
-                                      size[0], size[1], render_mode="RGB+ED", packed=False, near_plane=near, far_plane=5.0)
+        a_ = (t["means"], t["quats"], t["scales"], t["opacities"], t["colors"],
+              torch.from_numpy(viewmat).float().to(dev)[None], torch.from_numpy(K).float().to(dev)[None], size[0], size[1])
+        if raster_kind() == "2dgs":
+            a_ = (*a_[:4], a_[4][None], *a_[5:])
+            r_ = rasterization_2dgs(*a_, render_mode="RGB+ED", packed=False, near_plane=near, far_plane=5.0)
+            out, alpha = r_[0], r_[1]
+        else:
+            out, alpha, _ = rasterization(*a_, render_mode="RGB+ED", packed=False, near_plane=near, far_plane=5.0)
         img = out[0, ..., :3] + (1 - alpha[0]) * torch.tensor(bg, device=dev)
     return (img.clamp(0, 1) * 255).byte().cpu().numpy(), out[0, ..., 3].cpu().numpy(), alpha[0, ..., 0].cpu().numpy()
 
