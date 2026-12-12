@@ -168,6 +168,36 @@
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
 }
 
+/* 보는 방향 단추(위에서 · 뒤 위에서): 태블릿 손가락 크기(44px) */
+.field-view {
+  position: absolute;
+  right: 16px;
+  bottom: 62px;
+  display: flex;
+  gap: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+}
+.field-view button {
+  min-width: 92px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  background: transparent;
+  font-size: 15px;
+  color: #393c41;
+  cursor: pointer;
+}
+.field-view button[aria-pressed='true'] {
+  background: #3e6ae1;
+  color: #fff;
+}
+.field-legend-frame {
+  background: #d3d8de;
+  border: 1px solid #7d858f;
+}
 .field-legend {
   position: absolute;
   left: 16px;

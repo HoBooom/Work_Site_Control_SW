@@ -11,7 +11,7 @@
 ./x scans                # Spark의 둘러보기 목록(최근 10)
 ./x map <scan> [옵션]    # Spark에서 지도 다시 계산(저장해 둔 모델 결과 사용) → 요약 + data/rebuild/<scan>.npz
 ./x map <scan> --publish # 위 + 화면(world·world/photo·world/splat)에 낸다. world/look·weld는 내지 않는다
-./x frame [scan…]        # 지도 점을 프레임 실측과 견준다(표 + data/rebuild/frame-map.png)
+./x frame [scan…]        # 지도 점을 프레임 실측과 견준다(표 + data/rebuild/frame-map.png). 화면의 각재는 지도 계산이 스스로 낸다(world.frame)
 ./x video <녹화> [도]    # 둘러보기 녹화 → 다시 돌리기 형식(기본 3°마다) → Spark로
 ./x scan [preset] [--record] [--stop]   # 실물 팔 둘러보기 신호(arm/scan). 팔이 움직인다: 물어본 뒤 보낸다
 ./x live                 # 실물 화면(맥 프론트 5174, MIC 브로커)

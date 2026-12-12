@@ -41,6 +41,12 @@ export interface LiveWorld {
     /** 안개: 밑동에서 먼 물체일수록 옅게(1 또렷 ~ 0 사라짐). 밑동이 없으면 1 */
     visibility: number;
   }[];
+  /** 지도 점에 맞춘 각재 프레임(ADR 0037, 둘러보기 지도만). 각재는 가운데 선의 두 끝(작업 자리 m)과 굵기(m) */
+  frame: {
+    profile: number;
+    bars: { id: string; kind: "top" | "bottom" | "post" | "leg"; a: V3; b: V3 }[];
+    joints: { id: string; kind: "top" | "bottom"; at: V3 }[];
+  } | null;
   seams: { id: string; points: V3[] }[];
   laser: V3 | null;
   camera: {
@@ -256,6 +262,14 @@ export function buildWorld(
       visibility: visAt(center[0], center[1]),
     };
   });
+  const mm = (p: number[]): V3 => loc(X(p.map((v) => v / 1000) as V3));
+  const frame = m.frame
+    ? {
+        profile: m.frame.profile_mm / 1000,
+        bars: m.frame.bars.map((b) => ({ id: b.id, kind: b.kind, a: mm(b.a_mm), b: mm(b.b_mm) })),
+        joints: (m.frame.joints ?? []).map((j) => ({ id: j.id, kind: j.kind, at: mm(j.at_mm) })),
+      }
+    : null;
   const targets = objects.filter((o) => o.kind === "target");
 
   // 둘러보기 지도 2판(배율 arm): 물체는 흰 덩어리가 맡고, 점은 작업대 면의 옅은 무늬로만 남긴다(테슬라 화면의 길바닥, ADR 0021)
@@ -347,6 +361,7 @@ export function buildWorld(
     ground: { positions: gp, colors: gc, count: ng },
     target: { positions: tp, colors: tc, count: nt },
     objects,
+    frame,
     seams,
     laser,
     camera,
@@ -378,3 +393,16 @@ export function latency(
 
 /** 이만큼(ms) 새 장면이 없으면 화면에 '멈췄다'를 띄운다 */
 export const STALE_MS = 3000;
+
+/** 각재 하나의 자리: 가운데, 길이, x축을 a→b로 돌리는 사원수 */
+export function barPlacement(a: V3, b: V3): { mid: V3; length: number; quaternion: [number, number, number, number] } {
+  const va = new Vector3(...a);
+  const d = new Vector3(...b).sub(va);
+  const length = d.length();
+  const q = new Quaternion().setFromUnitVectors(
+    new Vector3(1, 0, 0),
+    length > 1e-9 ? d.clone().divideScalar(length) : new Vector3(1, 0, 0),
+  );
+  const mid = va.addScaledVector(d, 0.5);
+  return { mid: [mid.x, mid.y, mid.z], length, quaternion: [q.x, q.y, q.z, q.w] };
+}

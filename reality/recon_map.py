@@ -31,6 +31,7 @@ from pathlib import Path
 
 import numpy as np
 
+import frame_fit as FF
 import recon as RC
 from kinematics import GL_TO_CV, quat_to_R
 from perceive import _b64, convex_hull, objects_from_points, quat_xyzw
@@ -41,6 +42,7 @@ PROMPTS = {
     "objects": ["sheet of paper", "cable", "laptop", "keyboard", "computer mouse", "monitor", "cup", "bottle", "box", "book",
                 "phone", "tape", "screwdriver", "pliers", "power strip", "clamp", "chair", "paper cutter", "plastic container"],
 }
+FRAME_KO = {"brass cylinder": "금속 원통", "metal pipe": "금속 관", "metal rod": "금속 막대"}  # 프레임 과제에서는 연결핀이 아니다(ADR 0037)
 KO = {"brass cylinder": "연결핀", "metal pipe": "연결핀", "metal rod": "연결핀", "sheet of paper": "종이", "cable": "전선",
       "laptop": "노트북", "keyboard": "키보드", "computer mouse": "마우스", "monitor": "모니터", "cup": "컵", "bottle": "병",
       "box": "상자", "book": "책", "phone": "전화기", "tape": "테이프", "screwdriver": "드라이버", "pliers": "펜치",
@@ -1055,6 +1057,7 @@ class ReconWorld:
         self.diag: list[dict] = []
         self.report: dict = {}
         self.look = None               # 끝난 뒤: 사진 지도·스플랫을 만들 재료(keep_look일 때)
+        self.frame = None              # 끝난 뒤: 찾은 프레임 각재(frame_fit, ADR 0037)
 
     # ── 시점 하나 ──
     def _frame(self, view: dict) -> dict:
@@ -1400,6 +1403,22 @@ class ReconWorld:
         # 5. 물체
         t1 = time.time()
         objs = self._objects(rays, P)
+        # 5-2. 프레임(ADR 0037): 지도 점에 각재 뼈대를 맞춘다. 찾으면 각재를 물체로 잘못 잡은 덩어리는 빼고, 연결핀 대상은 두지 않는다
+        self.frame = None
+        if os.environ.get("WORLD_FRAME", "auto") != "off":
+            try:
+                self.frame = FF.fit(P)
+            except Exception as e:  # noqa: BLE001  못 맞추면 프레임 없이 간다
+                rep["frame_error"] = str(e)[:200]
+        if self.frame is not None:
+            keep = [o for o in objs if not FF.on_frame(self.frame, o["center"], o["height"])]
+            rep["frame"] = dict(self.frame["fit"], bars=len(self.frame["bars"]), dropped_objects=len(objs) - len(keep))
+            objs = keep
+            for o in objs:
+                if o["kind"] == "target":
+                    o["kind"] = "object"
+                if o["label"] in self.prompts["target"]:
+                    o["label_ko"] = FRAME_KO.get(o["label"], o["label"])
         sec["objects"] = round(time.time() - t1, 1)
         rep["objects"] = [{"label": o["label"], "kind": o["kind"], "height_mm": round(o["height"], 1), "views": o["views"],
                            "score": o["score"], **({"votes": o["votes"], "share": o["share"]} if o.get("votes") else {}),
@@ -1667,7 +1686,7 @@ class ReconWorld:
             item = {"id": f"obj-{k + 1}", "kind": o["kind"], "footprint_mm": [[round(float(x), 1) for x in p] for p in fp[:64]],
                     "height_mm": round(max(o["height"], 0.0), 1)}
             if o["label"]:
-                item.update(label=KO.get(o["label"], o["label"]), confidence=round(float(o["score"]), 2), seen_views=int(o["views"]))
+                item.update(label=o.get("label_ko") or KO.get(o["label"], o["label"]), confidence=round(float(o["score"]), 2), seen_views=int(o["views"]))
             g = o.get("grid")
             if g is not None and g["h"].shape[0] <= 160 and g["h"].shape[1] <= 160:  # 실제 모양(높이 격자): 웹이 흰 덩어리 모양 그대로 그린다
                 step = 0.5
@@ -1683,6 +1702,13 @@ class ReconWorld:
             out.append(item)
         if out:
             body["objects"] = out
+        fr = getattr(self, "frame", None)
+        if fr is not None and self.final is not None:
+            def site(p):
+                return [round(float(x), 1) for x in self.place.to_site(np.array([p], float))[0]]
+            body["frame"] = {"profile_mm": fr["profile_mm"],
+                             "bars": [{"id": b["id"], "kind": b["kind"], "a_mm": site(b["a_mm"]), "b_mm": site(b["b_mm"])} for b in fr["bars"]],
+                             "joints": [{"id": j["id"], "kind": j["kind"], "at_mm": site(j["at_mm"])} for j in fr["joints"]]}
         self.last_summary = {"points": int(len(mm)), "objects": len(out), "labelled": sum(1 for o in objs if o["label"]),
                              "target": next((o["label"] or "덩어리" for o in objs if o["kind"] == "target"), None),
                              "heights": [round(o["height"]) for o in objs[:8]], **({"report": self.report} if self.final is not None else {})}

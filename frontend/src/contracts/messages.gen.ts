@@ -1380,6 +1380,58 @@ export interface LiveMap {
    * @maxItems 3
    */
   base_mm?: [number, number, number];
+  /**
+   * 지도 점에 맞춘 각재 프레임(알루미늄 프로파일 구조물, ADR 0037). 높이 격자(objects[].shape)로는 기둥 사이 창과 위 가로대를 그릴 수 없어 각재의 가운데 선으로 낸다. 둘러보기 지도(world)에만
+   */
+  frame?: {
+    /**
+     * 각재 한 변 굵기(mm). 2020 프로파일이면 20
+     */
+    profile_mm: number;
+    /**
+     * @maxItems 32
+     */
+    bars: {
+      id: string;
+      /**
+       * top 위 가로대, bottom 아래 가로대(작업대 위), post 기둥, leg 작업대에 누운 다리
+       */
+      kind: 'top' | 'bottom' | 'post' | 'leg';
+      /**
+       * 각재 가운데 선의 한 끝(사이트 mm)
+       *
+       * @minItems 3
+       * @maxItems 3
+       */
+      a_mm: [number, number, number];
+      /**
+       * 다른 끝(사이트 mm)
+       *
+       * @minItems 3
+       * @maxItems 3
+       */
+      b_mm: [number, number, number];
+    }[];
+    /**
+     * 각재가 만나는 마디(연결부 후보)
+     *
+     * @maxItems 32
+     */
+    joints?: {
+      id: string;
+      /**
+       * top 기둥 ↔ 위 가로대, bottom 기둥 ↔ 아래 가로대 ↔ 다리
+       */
+      kind: 'top' | 'bottom';
+      /**
+       * 마디 자리(사이트 mm)
+       *
+       * @minItems 3
+       * @maxItems 3
+       */
+      at_mm: [number, number, number];
+    }[];
+  };
 }
 
 /**

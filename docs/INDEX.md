@@ -36,7 +36,7 @@ digital-twin/   assets/ sites/ pipeline/ site-config/ fixtures/ harness/
 server/         app/ bus/ task/ camera/ snap/ safety/ storage/ metrics/ adapters/ mock/
 frontend/       src/(app bus store scene lab panel alarms metrics admin live field weldfx)
 sim/            arm/(끝단 치수·STL) model/(생성물) *.py(모델·장면·브리지·평가)
-reality/        핵심: live.py world.py recon.py recon_map.py live_world.py look_pose.py weld_path.py photo.py splat.py looks.py video_scan.py …
+reality/        핵심: live.py world.py recon.py recon_map.py frame_fit.py live_world.py look_pose.py weld_path.py photo.py splat.py looks.py video_scan.py …
                 exp/: 평가(eval_*)·개발 기록 그림(devfig_*)·월드 모델 실험(wm_*)·그 밖의 한 번짜리 실험
                 docs/: README.md devlog/(큰 작업마다 한 파일) img/
 lab/            app/ analyze.py

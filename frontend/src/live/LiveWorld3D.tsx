@@ -68,7 +68,7 @@ import {
   useSupportGray,
   useSupportTexture,
 } from "./LiveLook3D";
-import type { LiveWorld } from "./live-world";
+import { barPlacement, type LiveWorld } from "./live-world";
 import {
   greyColors,
   greySplat,
@@ -91,6 +91,10 @@ import {
 /** 화각 칸 다시 보기(ADR 0028): 새로 생긴 것·없어진 것 */
 export const CHANGE_COLORS = { added: "#f59e0b", removed: "#e5484d" };
 
+/** 위에서 보기(버드아이): 밑동에서 지도 쪽으로 이만큼 앞을 가운데로, 이 높이에서 내려다본다 */
+const TOP_AHEAD_M = 0.2;
+const TOP_HEIGHT_M = 1.15;
+
 export const COLORS = {
   background: FOG_HEX,
   ground: "#dfe2e6",
@@ -100,6 +104,9 @@ export const COLORS = {
   /** 실제 모양으로 그리는 주변 물체: 광택 없는 흰색(DESIGN.md Light Ash) */
   solid: "#f4f4f4",
   target: "#3e6ae1",
+  /** 프레임 각재(알루미늄)와 그 모서리 선 */
+  frame: "#d3d8de",
+  frameEdge: "#7d858f",
   seam: "#ff7a1a",
   laser: "#ff2a2a",
   ego: "#f7f8fa",
@@ -749,6 +756,35 @@ function Base({ at }: { at: [number, number, number] }) {
   );
 }
 
+/**
+ * 프레임(ADR 0037): 지도 점에 맞춘 각재를 굵기 그대로의 네모 막대로 그린다. 높이 격자로는 기둥 사이 창과 위 가로대를 그릴 수 없다.
+ * 마디(연결부 후보)는 파란 점으로
+ */
+function FrameBars({ frame }: { frame: NonNullable<LiveWorld["frame"]> }) {
+  const w = frame.profile;
+  return (
+    <group>
+      {frame.bars.map((bar) => {
+        const { mid, length, quaternion } = barPlacement(bar.a, bar.b);
+        // 가로대는 기둥 바깥 면까지, 기둥·다리는 맞닿는 면까지가 가운데 선이다
+        return (
+          <mesh key={bar.id} position={mid} quaternion={quaternion} castShadow receiveShadow>
+            <boxGeometry args={[length, w, w]} />
+            <meshStandardMaterial color={COLORS.frame} roughness={0.45} metalness={0.35} />
+            <Edges color={COLORS.frameEdge} threshold={20} />
+          </mesh>
+        );
+      })}
+      {frame.joints.map((j) => (
+        <mesh key={j.id} position={j.at}>
+          <sphereGeometry args={[w * 0.45, 16, 12]} />
+          <meshBasicMaterial color={COLORS.target} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
 /** 밑동에서 본 지도 쪽(수평 단위 벡터): 지도 점들의 가운데 방향. 점이 없으면 +x */
 export function mapSide(around: LiveWorld): Vector3 {
   const b = around.base ?? [0, 0, 0];
@@ -862,10 +898,15 @@ function Rig({
     } else if (around?.base && mode !== "follow") {
       // 주변 전체: 밑동을 가운데로, 둘러본 반지름(약 0.5m)이 다 들어오게
       goal.current.at.set(...around.base);
-      if (mode === "top")
+      if (mode === "top") {
+        // 바로 위에서(버드아이): 팔 밑동이 화면 아래, 지도가 있는 쪽이 화면 위. 둘러본 반지름(0.52m)이 다 들어온다
+        const side = mapSide(around);
+        goal.current.at.addScaledVector(side, TOP_AHEAD_M);
         goal.current.eye
-          .set(...around.base)
-          .add(new Vector3(0.0001, -0.0001, 1.25));
+          .copy(goal.current.at)
+          .addScaledVector(side, -0.0005)
+          .add(new Vector3(0, 0, TOP_HEIGHT_M));
+      }
       else if (mode === "chase") {
         // 뒤 위에서: '앞'은 밑동에서 대상 쪽(대상이 없으면 지도가 있는 쪽)
         const side = mapSide(around);
@@ -1101,6 +1142,7 @@ function AroundLayer({
               color={COLORS.target}
             />
           ))}
+      {around.frame && <FrameBars frame={around.frame} />}
       {/* 시점 사각뿔은 인식을 따질 때 보는 것이다. 사진·스플랫에서는 뺀다 */}
       {!real && <ViewPoses poses={around.viewPoses} />}
       {around.base && (
