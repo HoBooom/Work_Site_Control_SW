@@ -1,0 +1,5 @@
+{"k": 0, "t": 1797068504824, "q": [-51.94, -21.88, 28.04, 56.51, -6.24], "snap": "teach-C1-00", "file": "/home/mic-711on/scan-upper-view/data/robot/camera-snaps/20261212-174143-teach-C1-00.jpg"}
+{"k": 1, "t": 1797068520247, "q": [-50.54, -17.84, 24.7, 56.78, -6.42], "snap": "teach-C1-01", "file": "/home/mic-711on/scan-upper-view/data/robot/camera-snaps/20261212-174158-teach-C1-01.jpg"}
+{"k": 2, "t": 1797068538957, "q": [-50.36, -15.91, 22.85, 56.51, -6.24], "snap": "teach-C1-02", "file": "/home/mic-711on/scan-upper-view/data/robot/camera-snaps/20261212-174217-teach-C1-02.jpg"}
+{"k": 3, "t": 1797068556455, "q": [-47.72, -10.9, 13.97, 64.95, -6.42], "snap": "teach-C1-03", "file": "/home/mic-711on/scan-upper-view/data/robot/camera-snaps/20261212-174234-teach-C1-03.jpg"}
+{"k": 4, "t": 1797068584391, "q": [-47.37, -9.93, 10.81, 69.08, -6.42], "snap": "teach-C1-04", "file": "/home/mic-711on/scan-upper-view/data/robot/camera-snaps/20261212-174302-teach-C1-04.jpg"}

@@ -27,6 +27,7 @@ def main():
     ap.add_argument("--approach", type=float, default=40.0)
     ap.add_argument("--step-deg", type=float, default=0.5)
     ap.add_argument("--out", default="teach_traces.json")
+    ap.add_argument("--rod-dir", default="0.86,0.51", help="원본 영상에서 끝 → 막대기 뿌리 방향")
     ap.add_argument("--waypoint", action="store_true", help="사이를 잇지 않고 가르친 점만(브리지 waypoint 모드와 함께)")
     a = ap.parse_args()
     rig = recon.real_rig()
@@ -79,7 +80,7 @@ def main():
                 d[j] = 0.5
                 J[:, j] = (px(qh + d) - px(qh - d)) / 1.0
             Js.append(J.round(2).tolist())
-        vis = {"ref": [p["file"] for p in P], "J": Js, "tip_px": [float(v) for v in a.tip_px.split(",")], "rod_dir": [0.86, 0.51], "center": center.tolist()}
+        vis = {"ref": [p["file"] for p in P], "J": Js, "tip_px": [float(v) for v in a.tip_px.split(",")], "rod_dir": [float(v) for v in a.rod_dir.split(",")], "center": center.tolist()}
     out = {a.corner: {"look_deg": [round(float(v), 2) for v in look], "path": {"joints_path": path, "kinds": ["weld"] * n, "seam": ["%s-teach" % a.corner] * n,
            "order": ["%s-teach" % a.corner], "ok": True, "vis": vis}, "teach": {"points": P, "touch_mm": [t.round(2).tolist() for t in touch], "hover_mm": a.hover,
            "tip_px": a.tip_px, "tip_depth_mm": a.tip_depth}}}
