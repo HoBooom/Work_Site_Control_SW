@@ -162,8 +162,9 @@ def main():
         cv2.imwrite(str(out / ("%s_path.jpg" % name)), P_rows[-1])
         res[name] = {"node_mm": P.tolist(), "views": per_view}
         print(name, [(v["view"], len(v["seams"]), v["dropped_vertical"], [s["len_px"] for s in v["seams"]]) for v in per_view])
-    cv2.imwrite(str(out / "corners_C1_C2_C3_found.jpg"), np.vstack(F_rows))
-    cv2.imwrite(str(out / "corners_C1_C2_C3_path.jpg"), np.vstack(P_rows))
+    tag = "_".join(res)
+    cv2.imwrite(str(out / ("corners_%s_found.jpg" % tag)), np.vstack(F_rows))
+    cv2.imwrite(str(out / ("corners_%s_path.jpg" % tag)), np.vstack(P_rows))
     json.dump({"scan": scan.name, "weights": a.weights, "vertical_excluded": True, "corners": res},
               open(out / "paths.json", "w"), ensure_ascii=False, indent=1)
 
