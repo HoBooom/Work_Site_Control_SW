@@ -9,8 +9,7 @@ import { SEVERITY_COLOR, STATE_STYLE, cellVisualState, seamView, sortedAlarms } 
 import { deg, type V3 } from './frame';
 import { INTERP_DELAY_MS } from './joints';
 import { LiveMap } from './LiveMap';
-import { RealRig } from './RealRig';
-import { realAround, useLiveStore } from '../live/live-store';
+import { JointDemo } from './JointDemo';
 import { alarmName, labelTestId, objectName } from './names';
 import type { CellConfig } from './plate';
 import { sampleBase } from './pose';
@@ -52,8 +51,6 @@ interface Props {
 export function Cell({ site, cell, surfaces = [] }: Props) {
   const { plate, robot } = cell;
   const mobile = !plate;
-  // 실물 팔(ADR 0042): 이 셀의 둘러보기 지도를 받았으면 예전 로봇 모델 대신 실물과 같은 작업대·프레임·막대 팔을 세운다
-  const real = useLiveStore((s) => !!realAround(s, cell.id));
   return (
     <>
       <group name={objectName('cell', site, cell.id)} position={cell.pose.position_m} rotation-z={deg(cell.pose.yaw_deg)}>
@@ -78,12 +75,12 @@ export function Cell({ site, cell, surfaces = [] }: Props) {
           )
         }
       >
-        {robot.urdf && !real && <Robot site={site} cellId={cell.id} url={robot.urdf} />}
+        {robot.urdf && <Robot site={site} cellId={cell.id} url={robot.urdf} />}
         {mobile && <StatusLamp site={site} cell={cell} beacon />}
       </RobotMount>
       {mobile && <SurfaceSeam site={site} cellId={cell.id} surfaces={surfaces} />}
       <LiveMap site={site} cellId={cell.id} />
-      <RealRig site={site} cellId={cell.id} />
+      <JointDemo site={site} cellId={cell.id} />
     </>
   );
 }
@@ -177,6 +174,8 @@ function SurfaceSeam({ site, cellId, surfaces }: { site: string; cellId: string;
   const key = cellKey(site, cellId);
   const c = useTwinStore((s) => s.cells[key]);
   const src = c?.snap ?? c?.proposal ?? null;
+  // 프레임 연결부 작업(ADR 0043)은 면 위 선 대신 철구조물의 연결부에 그린다(JointDemo)
+  if (c?.proposal?.joint) return null;
   const surface = src?.surface ? surfaces.find((x) => x.id === src.surface) : undefined;
   if (src?.surface && !surface) console.warn(`[twin] ${key}: site-config에 없는 surface ${src.surface}`);
   if (!surface || !src) return null;

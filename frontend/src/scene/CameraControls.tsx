@@ -9,15 +9,12 @@ import { deg, siteToScene, type V3 } from './frame';
 import { objectName } from './names';
 import { useSelection } from './selection';
 import { cellKey, useTwinStore } from '../store/twin-store';
-import { realAround, useLiveStore } from '../live/live-store';
+import { jointDemoFor } from './joint-demo';
 
 /** 뒤따라 보기(Reality View, ADR 0017) 프리셋 id. site-config 프리셋이 아니라 지도 메시지의 카메라 자세를 따라간다 */
 export const CHASE_PRESET = 'chase';
-/** 실물 팔 셀을 볼 때의 목표(그 셀 지도 원점에서, 사이트 m)와 눈까지 거리 */
-const REAL_TARGET_M: V3 = [0.2, 0.05, 0.12];
-const REAL_DISTANCE_M = 1.9;
-/** 내려다보는 기울기: 수평 성분 / 수직 성분 */
-const REAL_SIDE = 0.45;
+/** 프레임 연결부 작업을 볼 때(ADR 0043): 고른 연결부 용접선에서 눈까지(사이트 m). 격벽에 가리지 않게 위에서, 스파이더가 함께 보이게 */
+const JOINT_EYE_M: V3 = [-0.45, -1.15, 3.2];
 /** 손목 카메라 뒤로 물러날 거리, 위로 올릴 높이, 앞으로 볼 거리(m) */
 const CHASE_BACK_M = 0.3;
 const CHASE_UP_M = 0.26;
@@ -86,7 +83,7 @@ export function CameraControls({ config, preset }: Props) {
   const first = useRef(true);
   const scene = useThree((s) => s.scene);
   const followed = useRef<{ name: string; last: Vector3 } | null>(null);
-  const realOrigin = useLiveStore((s) => realAround(s, preset)?.origin.join(',') ?? null);
+  const jointPick = useTwinStore((s) => s.cells[cellKey(config.site, preset)]?.proposal?.joint?.id ?? null);
 
   useFrame(() => {
     const c = controls.current;
@@ -103,14 +100,11 @@ export function CameraControls({ config, preset }: Props) {
     const p = config.presets.find((x) => x.id === preset);
     const c = controls.current;
     if (!p || !c) return;
-    // 실물 팔 셀(ADR 0042): 실제 크기(30cm 프레임)라 가까이서 본다
-    const o = realOrigin ? (realOrigin.split(',').map(Number) as V3) : null;
-    // 수평 방향은 그 셀 프리셋 그대로, 둘레 격벽에 가리지 않게 가파르게 내려다보고 거리를 당긴다
-    const tgt: V3 = o ? [o[0] + REAL_TARGET_M[0], o[1] + REAL_TARGET_M[1], o[2] + REAL_TARGET_M[2]] : p.target_m;
-    const flat = new Vector3(p.eye_m[0] - p.target_m[0], p.eye_m[1] - p.target_m[1], 0).normalize();
-    const dir = new Vector3(flat.x * REAL_SIDE, flat.y * REAL_SIDE, 1).normalize().multiplyScalar(REAL_DISTANCE_M);
-    const toPos = new Vector3(...siteToScene(o ? [tgt[0] + dir.x, tgt[1] + dir.y, tgt[2] + dir.z] : p.eye_m));
-    const toTarget = new Vector3(...siteToScene(tgt));
+    // 그 로봇이 프레임 연결부 작업 중이면(제안을 받았으면) 고른 연결부를 본다
+    const seam = jointPick ? jointDemoFor(config.site, preset)?.targets.find((t) => t.id === jointPick)?.seam : null;
+    const look: V3 | null = seam ? [(seam[0][0] + seam[1][0]) / 2 - 0.25, (seam[0][1] + seam[1][1]) / 2 + 0.05, (seam[0][2] + seam[1][2]) / 2 - 0.3] : null;
+    const toPos = new Vector3(...siteToScene(look ? [look[0] + JOINT_EYE_M[0], look[1] + JOINT_EYE_M[1], look[2] + JOINT_EYE_M[2]] : p.eye_m));
+    const toTarget = new Vector3(...siteToScene(look ?? p.target_m));
     if (first.current) {
       // 첫 프리셋은 바로 놓는다(스크린샷·테스트가 주소 인자로 고정한 장면)
       first.current = false;
@@ -120,7 +114,7 @@ export function CameraControls({ config, preset }: Props) {
       return;
     }
     transition.current = { fromPos: camera.position.clone(), fromTarget: c.target.clone(), toPos, toTarget, elapsed: 0 };
-  }, [camera, config, preset, realOrigin]);
+  }, [camera, config, preset, jointPick]);
 
   useFrame(() => {
     const c = controls.current;

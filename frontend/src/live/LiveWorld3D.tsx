@@ -10,6 +10,7 @@ import {
   CanvasTexture,
   Color,
   type DirectionalLight,
+  type Mesh,
   DoubleSide,
   ExtrudeGeometry,
   Quaternion,
@@ -70,6 +71,7 @@ import {
   useSupportTexture,
 } from "./LiveLook3D";
 import { barPlacement, type LiveWorld } from "./live-world";
+import { JOINT_PHASE_KO, seamAt, type JointWork } from "../scene/joint-demo";
 import {
   greyColors,
   greySplat,
@@ -791,6 +793,56 @@ export function FrameBars({ frame, wire = false }: { frame: NonNullable<LiveWorl
   );
 }
 
+const JOINT_COLOR = { pick: "#ff7a1a", done: "#2a9d5c", candidate: "#3e6ae1" };
+
+/**
+ * 프레임 연결부 이름표(ADR 0043): 지도가 찾은 위끝 마디(<id>-top)에 'A'·'B'·'C'. 서버가 고른 연결부는 주황(제안) →
+ * 용접하는 만큼 그 앞면 용접선이 밝게 → 초록(완료). 용접 중에는 토치 불꽃 자리를 깜빡인다
+ */
+function JointMarks({ frame, base, work }: { frame: NonNullable<LiveWorld["frame"]>; base: V3 | null; work: JointWork | null }) {
+  const spark = useRef<Mesh>(null);
+  useFrame(({ clock }) => {
+    if (!spark.current) return;
+    const on = work?.phase === "running" && work.seam > 0 && work.seam < 1;
+    spark.current.visible = on;
+    if (on) spark.current.scale.setScalar(0.7 + 0.6 * Math.abs(Math.sin(clock.elapsedTime * 23) * Math.sin(clock.elapsedTime * 7.3)));
+  });
+  const w = frame.profile;
+  return (
+    <group name="joint-marks" userData={{ pick: work?.id ?? null, phase: work?.phase ?? null, seam: work?.seam ?? null }}>
+      {frame.joints
+        .filter((j) => j.kind === "top")
+        .map((j) => {
+          const id = j.id.split("-")[0];
+          const on = work?.id === id;
+          const done = on && work?.phase === "done";
+          const color = done ? JOINT_COLOR.done : on ? JOINT_COLOR.pick : JOINT_COLOR.candidate;
+          const [a, b] = seamAt(j.at, w, base);
+          const k = on ? (work?.seam ?? 0) : 0;
+          const mid: V3 = [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+          const text = on && work ? `${id} · ${JOINT_PHASE_KO[work.phase]}${work.phase === "running" ? ` ${Math.round(work.seam * 100)}%` : ""}` : `연결부 ${id}`;
+          return (
+            <group key={j.id}>
+              <mesh position={j.at} renderOrder={OVERLAY_ORDER}>
+                <sphereGeometry args={[w * (on ? 0.85 : 0.5), 18, 12]} />
+                <meshBasicMaterial color={color} toneMapped={false} depthTest={false} transparent opacity={0.95} />
+              </mesh>
+              <Line points={[a, b]} color={color} lineWidth={on ? 3 : 1.5} dashed={!on} dashSize={0.006} gapSize={0.004} toneMapped={false} depthTest={false} renderOrder={OVERLAY_ORDER} />
+              {on && k > 0 && <Line points={[a, mid]} color={done ? JOINT_COLOR.done : "#fff2c4"} lineWidth={6} toneMapped={false} depthTest={false} renderOrder={OVERLAY_ORDER} />}
+              {on && (
+                <mesh ref={spark} position={mid} renderOrder={OVERLAY_ORDER} visible={false}>
+                  <sphereGeometry args={[w * 0.45, 12, 8]} />
+                  <meshBasicMaterial color="#fff6d8" toneMapped={false} depthTest={false} transparent opacity={0.9} />
+                </mesh>
+              )}
+              <Tag at={[j.at[0], j.at[1], j.at[2] + w * 1.3]} target={on} fade={1} text={text} />
+            </group>
+          );
+        })}
+    </group>
+  );
+}
+
 /** 밑동에서 본 지도 쪽(수평 단위 벡터): 지도 점들의 가운데 방향. 점이 없으면 +x */
 export function mapSide(around: LiveWorld): Vector3 {
   const b = around.base ?? [0, 0, 0];
@@ -1053,7 +1105,10 @@ function AroundLayer({
   ghost = null,
   frameWire = false,
   armRgb = null,
+  jointWork = null,
 }: {
+  /** 프레임 연결부 작업(ADR 0043): 연결부 이름표와 고른 곳의 용접 진행 */
+  jointWork?: JointWork | null;
   /** 사전 스캔에서 팔을 지웠다: 그 자리에 실물 색의 팔 모델을 세운다(ADR 0041). 혼합이 아니어도 그린다 */
   armRgb?: [number, number, number] | null;
   /** 프레임 각재를 테두리만 그린다(사전 스캔 바탕 위, ADR 0040) */
@@ -1160,6 +1215,7 @@ function AroundLayer({
             />
           ))}
       {around.frame && <FrameBars frame={around.frame} wire={frameWire} />}
+      {around.frame && <JointMarks frame={around.frame} base={around.base} work={jointWork} />}
       {/* 시점 사각뿔은 인식을 따질 때 보는 것이다. 사진·스플랫에서는 뺀다 */}
       {!real && <ViewPoses poses={around.viewPoses} />}
       {around.base && (
@@ -1217,7 +1273,10 @@ export function LiveWorld3D({
   seen,
   frameStyle = "solid",
   prescanArm = null,
+  jointWork = null,
 }: {
+  /** 프레임 연결부 작업(ADR 0043): 서버가 고른 연결부·단계·용접 진행. 지도의 연결부에 이름표와 용접선을 그린다 */
+  jointWork?: JointWork | null;
   /** 사전 스캔 바탕에서 팔을 지웠을 때: 세울 팔 모델의 색(ADR 0041) */
   prescanArm?: { rgb: [number, number, number] } | null;
   /** 프레임 각재: solid 굵기 그대로 · wire 테두리만(사전 스캔 바탕 위) */
@@ -1436,6 +1495,7 @@ export function LiveWorld3D({
           sink={deskFrom === "splat"}
           frameWire={frameStyle === "wire"}
           armRgb={prescanArm?.rgb ?? null}
+          jointWork={jointWork}
           ghost={mode === "preview" ? null : (approach?.q ?? null)}
         />
       )}

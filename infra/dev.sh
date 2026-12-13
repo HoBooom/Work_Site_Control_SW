@@ -30,7 +30,8 @@ if [ "$mode" = sim ] && [ ! -x sim/.venv/bin/python ]; then
 fi
 case "$mode" in
   server)
-    (cd server && exec .venv/bin/python -m app --site "$arg" --mock "${MOCK:-vision,robot,camera}") & pids+=($!)
+    # DEMO=frame-joints: 프레임 연결부 A·B·C 중 하나를 제안 → 승인 → 스파이더가 용접(ADR 0043). RUN_MS = 용접 한 번 시간
+    (cd server && exec .venv/bin/python -m app --site "$arg" --mock "${MOCK:-vision,robot,camera}" ${DEMO:+--demo "$DEMO"} ${RUN_MS:+--run-ms "$RUN_MS"}) & pids+=($!)
     node tools/mock-env.mjs --site "$arg" & pids+=($!)  # 날씨·현장 센서 값(작업 기록에 남는다, ADR 0013)
     ;;
   sim)

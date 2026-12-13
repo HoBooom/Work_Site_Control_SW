@@ -1,0 +1,13 @@
+{
+  "schema": "task-proposal",
+  "why": "프레임 연결부 작업: 후보 A·B·C 가운데 AI가 C를 골랐다(ADR 0043)",
+  "payload": {
+    "v": 1,
+    "ts": 1767225600000,
+    "task_id": "t-spider-1-0001",
+    "surface": "bottom-shell",
+    "path": [[5100, 4300], [5100, 4420]],
+    "confidence": 0.91,
+    "joint": { "id": "C", "candidates": ["A", "B", "C"], "reason": "팔에서 가장 가깝고 세 시점에서 또렷하게 보였다" }
+  }
+}

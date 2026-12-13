@@ -50,12 +50,14 @@ cmd_help() {
     frame [npz…]          지도 점을 프레임 실측과 견준 표 + data/rebuild/frame-map.png (기본: 가장 최근 npz)
     orbit [scan]          네 방법을 같은 둘러보기·같은 서라운드 길로 견주는 영상 셋(완성본 · 만들어지는 과정 · Ours 스플랫)
     thin [scan] [몫,…]    시점을 덜어 내며(기본 100,75,60,50,40,30,25,20,15%) 지도·프레임이 버티는지와 시간
+    opt <peak|profile|bench|vit|maps|fig>   모델 넷 빠르게 하기 실험(정밀도 · TensorRT · 코드 고침). ./x opt 로 사용법
     video <녹화> [도]     둘러보기 녹화 → 다시 돌리기 형식(밑동 몇 도마다, 기본 6) → Spark로
     pull                  MIC의 둘러보기 녹화를 맥 data/scan-videos/로
     prescan <영상> [--name 이름] [--scan 둘러보기|latest] [--steps N] [--local-only] [--redo]
                           폰으로 돌며 찍은 영상 → 사전 스캔 바탕(팔을 지우고 우리 좌표에 맞춰 /live에 놓는다). 절차 docs/prescan-site.md
     prescan use <이름>    만들어 둔 사전 스캔으로 바꾸기
     joints <녹화> [--loop] 녹화된 관절 기록을 화면에 다시 흘린다(팔은 안 움직인다)
+    demo [떠 둔 화면]     시연: 연결부 A·B·C 중 하나를 제안 → 승인 → 스파이더가 용접 → 완료 알림(이 맥만으로, 기본 frame-demo)
 
   팔 (MIC가 움직인다. 맥은 신호만)
     scan [preset] [--record] [--stop] [--yes]
@@ -206,6 +208,13 @@ cmd_prescan() {  # 폰으로 돌며 찍은 영상 → 사전 스캔 바탕(ADR 0
   say "끝 $(( (SECONDS - t0) / 60 ))분 → ./x live 뒤 http://localhost:5174/live?look=splat&view=free&prescan=1  (각재 테두리가 실물 프레임에 겹치는지 본다)"
 }
 
+cmd_demo() {  # 시연: 프레임 연결부 A·B·C 중 하나를 제안 → 승인 → 스파이더가 용접 → 완료 알림(ADR 0043). 이 맥만으로 돈다
+  local snap="${1:-frame-demo}"
+  [ -d "data/snaps/$snap" ] || { echo "떠 둔 화면이 없다: data/snaps/$snap (실물 지도가 브로커에 있을 때: uv run --project sim --with paho-mqtt python reality/snap_export.py --broker <MIC>:1883 --name $snap)"; exit 1; }
+  say "http://localhost:5173/?snap=$snap   (왼쪽: 로봇이 본 지도와 연결부 A·B·C · 오른쪽: 트윈의 스파이더 1 · 승인은 패널에서)"
+  DEMO=frame-joints RUN_MS="${RUN_MS:-20000}" infra/dev.sh server ship-block
+}
+
 cmd_joints() {  # 녹화된 관절 기록을 화면에 다시 흘린다(팔은 움직이지 않는다). 화면의 팔 모델이 따라 움직이는지 볼 때
   need BROKER
   local rec="${1:?./x joints <녹화 이름 또는 경로> [--loop]}"; shift || true
@@ -316,11 +325,27 @@ cmd_test() {
   esac
 }
 
+cmd_opt() {  # 시점마다의 모델 넷을 빠르게 하는 실험(2026-12-13): 모델별 판 · 프로파일 · 지도로 견주기 · 그림
+  need SPARK_SSH
+  local sub="${1:-help}"; shift || true
+  local env="cd $SPARK_DIR && export PATH=$SPARK_ENV:\$PATH HF_HUB_OFFLINE=1 PYTHONPATH=\$HOME/opt/trt"
+  case "$sub" in
+    peak|profile|bench) $SSH "$SPARK_SSH" "$env && python -u reality/exp/opt_bench.py $sub $* 2>&1 | grep -a -v -i warn" ;;
+    vit) $SSH "$SPARK_SSH" "$env && python -u reality/exp/trt_vit.py 2>&1 | grep -a '^입력\|^pytorch\|^inductor\|^tensorrt\|남김'" ;;
+    maps) local scan="$(latest_scan)"; $SSH "$SPARK_SSH" "$env && python -u reality/exp/eval_opt.py data/scans/$scan --runs '${1:-base=;keep=half,msda}' --out data/rebuild/opt/maps.json" ;;
+    fig) mkdir -p data/rebuild/opt
+         rsync -a --exclude '*.pkl' --exclude scans --exclude '*.npz' --exclude '*.log' "$SPARK_SSH:$SPARK_DIR/data/rebuild/opt/" data/rebuild/opt/
+         python3 reality/exp/devfig_opt.py ;;
+    *) echo "opt peak | profile [--models mono,det] | bench <mono|det|seg|roma> <판,…> | vit | maps ['이름=RECON_OPT[@RoMa];…'] | fig"
+       echo "  판 예: ref · halfw · halfw+lowcopy · msda16+halfw · compile · trt · tfp8 · tnvfp4 · tint8 · bf16w · vitb · fast"; exit 2 ;;
+  esac
+}
+
 cmd_docs() { python3 tools/docs-index.py; }
 
 c="${1:-help}"; shift || true
 case "$c" in
   help|-h|--help) cmd_help ;;
-  status|scans|log|live|sim|sync|map|frame|thin|orbit|video|pull|prescan|joints|scan|test|docs) "cmd_$c" "$@" ;;
+  status|scans|log|live|sim|sync|map|frame|thin|opt|orbit|video|pull|prescan|joints|demo|scan|test|docs) "cmd_$c" "$@" ;;
   *) echo "모르는 명령: $c"; cmd_help; exit 2 ;;
 esac

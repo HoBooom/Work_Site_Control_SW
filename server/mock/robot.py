@@ -39,10 +39,12 @@ def pose_at(track, t: float) -> dict | None:
 
 
 class MockRobot:
-    def __init__(self, site: str, cells: list[str], run_ms: int = RUN_MS):
+    def __init__(self, site: str, cells: list[str], run_ms: int = RUN_MS, tracks: dict[str, list] | None = None):
         m = mock_site(site)
         self.motion = m["motion"]
         self.tracks = motion_tracks(self.motion["fixture"])
+        # 셀마다 다른 움직임(프레임 연결부 데모: 제자리에서 팔만 C로, ADR 0043). 시각은 motion과 같은 축(대기·실행·끝)
+        self.tracks.update({c: [(int(t), p) for t, p in tr] for c, tr in (tracks or {}).items()})
         self.run_ms = run_ms
         self.units = {c: {"phase": "idle", "offset": 0.0, "start": 0.0, "sub": 0.0} for c in cells}
         self.executed: list[tuple[str, list]] = []  # 검사용: 받은 경로

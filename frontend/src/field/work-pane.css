@@ -31,3 +31,14 @@
 .work-switch button { flex: 1; min-height: 44px; border: 0; background: transparent; font: inherit; font-size: 15px; color: #393c41; cursor: pointer; }
 .work-switch button[aria-pressed='true'] { background: #171a20; color: #fff; }
 .panel-live-head { font-size: 15px; color: var(--pewter); padding: 6px 4px 0; flex: none; }
+/* 프레임 연결부 작업(ADR 0043) */
+.work-job { position: absolute; left: 10px; top: 44px; max-width: 58%; display: grid; gap: 3px; padding: 8px 12px; border-radius: 10px; background: rgba(255, 255, 255, 0.95); box-shadow: 0 1px 6px rgba(0, 0, 0, 0.14); border-left: 4px solid #ff7a1a; }
+.work-job[data-phase='done'] { border-left-color: #2a9d5c; }
+.work-job[data-phase='paused'] { border-left-color: #c2261c; }
+.work-job b { font-size: 16px; font-weight: 500; }
+.work-job span { font-size: 13px; color: #393c41; }
+.work-job small { font-size: 12px; color: #5c5e62; line-height: 1.35; }
+.work-job-cands { display: flex; gap: 4px; margin-top: 2px; }
+.work-job-cands i { font-style: normal; width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; font-size: 12px; background: #e9ebee; color: #5c5e62; }
+.work-job-cands i[data-on='1'] { background: #ff7a1a; color: #fff; }
+.work-job[data-phase='done'] .work-job-cands i[data-on='1'] { background: #2a9d5c; }

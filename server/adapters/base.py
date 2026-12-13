@@ -39,6 +39,7 @@ class VisionResult:
     prob: np.ndarray | None = None
     latency_ms: float = 0.0
     model: str | None = None  # 이 결과를 낸 모델(정책) 버전. 작업 기록에 남는다(ADR 0013)
+    joint: dict | None = None  # 프레임 연결부 작업이면 고른 연결부와 후보(계약 task-proposal.joint, ADR 0043)
 
 
 class Camera(Protocol):
