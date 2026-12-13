@@ -122,13 +122,17 @@ def arm_length(views, N, th, peak):
         vals.append(v.sample(uv))
     if not vals:
         return 0.0
-    m = np.nanmean(np.array(vals), axis=0)
-    L = r[0]
-    for ri, mi in zip(r, m):
-        if not np.isfinite(mi) or mi < 0.5 * peak:
-            break
-        L = ri
-    return float(L)
+    m = np.nan_to_num(np.nanmean(np.array(vals), axis=0))
+    m = np.convolve(np.r_[m[:1], m, m[-1:]], np.ones(3) / 3, "valid")
+    # 마디가 브래킷 안쪽으로 몇 mm 어긋나면 가지 처음 몇 mm가 낮다(B·C 4mm, 2026-12-13):
+    # 처음부터 세지 않고 가장 센 자리에서 바깥으로, 그 값의 40% 밑으로 떨어지기 전까지
+    k = int(np.argmax(m[: len(m) * 2 // 3]))
+    if m[k] <= 0:
+        return 0.0
+    e = k
+    while e + 1 < len(m) and m[e + 1] >= 0.4 * m[k]:
+        e += 1
+    return float(r[e])
 
 
 def main():
