@@ -1052,7 +1052,10 @@ function AroundLayer({
   haze,
   ghost = null,
   frameWire = false,
+  armRgb = null,
 }: {
+  /** 사전 스캔에서 팔을 지웠다: 그 자리에 실물 색의 팔 모델을 세운다(ADR 0041). 혼합이 아니어도 그린다 */
+  armRgb?: [number, number, number] | null;
   /** 프레임 각재를 테두리만 그린다(사전 스캔 바탕 위, ADR 0040) */
   frameWire?: boolean;
   /** 혼합의 안개 가운데(밑동이 있을 때) */
@@ -1171,12 +1174,13 @@ function AroundLayer({
         </mesh>
       )}
       {around.base &&
-        (hybrid && arm ? (
+        ((hybrid || armRgb) && arm ? (
           <LiveArm
             at={around.base}
             yawDeg={arm.yawDeg}
             joints={arm.joints}
             tool={tool}
+            realRgb={armRgb}
             fallback={<Base at={around.base} />}
           />
         ) : (
@@ -1212,7 +1216,10 @@ export function LiveWorld3D({
   rewatchLive = false,
   seen,
   frameStyle = "solid",
+  prescanArm = null,
 }: {
+  /** 사전 스캔 바탕에서 팔을 지웠을 때: 세울 팔 모델의 색(ADR 0041) */
+  prescanArm?: { rgb: [number, number, number] } | null;
   /** 프레임 각재: solid 굵기 그대로 · wire 테두리만(사전 스캔 바탕 위) */
   frameStyle?: "solid" | "wire";
   /** 스플랫을 본 곳에만(출처 칸 기준): 3 세 시점 넘게 본 곳, 1 한 시점이라도, 0 거르지 않음. 없으면 주소의 ?seen=, 그것도 없으면 3 */
@@ -1329,7 +1336,7 @@ export function LiveWorld3D({
     [hybrid, splatBytes, haze, deskFrom],
   );
   // 팔 자세: 팔이 관절 각을 알려 주면 그대로, 아니면 인식한 손목 카메라 자세에 맞춘다(둘 다 없으면 쉬는 자세)
-  const eye = hybrid ? (world.camera ?? around?.camera ?? null) : null;
+  const eye = hybrid || prescanArm ? (world.camera ?? around?.camera ?? null) : null;
   const armQ = useMemo(() => {
     if (armJoints) return armJoints;
     if (!eye || !base) return ARM_REST;
@@ -1428,6 +1435,7 @@ export function LiveWorld3D({
           haze={haze}
           sink={deskFrom === "splat"}
           frameWire={frameStyle === "wire"}
+          armRgb={prescanArm?.rgb ?? null}
           ghost={mode === "preview" ? null : (approach?.q ?? null)}
         />
       )}

@@ -12,6 +12,7 @@
 | 실험 과정과 숫자 | `reality/docs/devlog/README.md` (목록) → 그 기록 하나 |
 | 메시지·토픽·단위 | `contracts/docs/README.md`, `contracts/schemas/*.json` |
 | 기계마다 무엇이 있나(맥·MIC·Spark) | `docs/team.md`, 주소는 `infra/machines.env` |
+| 데모 현장에서 사전 스캔 세팅 | `docs/prescan-site.md`, `./x prescan` |
 | 조사 보고서 | `reports/` |
 
 ## 구획
@@ -59,7 +60,7 @@ x               실험 실행기(./x help)
 - `docs/team.md` (9KB): 1. 기계 세 대와 코드가 있는 곳 · 2. 브랜치 · 3. 장비 없이 맥에서 바로 (10분) · 4. 검사 (고친 뒤에 돌린다) · 5. 실물로 실험하기 · 6. 실험 주제별 시작점 · 7. 고칠 때 지킬 것
 - `docs/handoff.md` (10KB): 1. 한 줄 요약 · 2. 지금 구조(ADR 0011) · 3. 실제 장비에서 확인된 것 · 4. 다음에 할 일(순서대로) · 5. 실행 요약 · 6. 꼭 기억할 함정 · 7. 오늘 틀렸던 진단(되풀이하지 않기) · 8. 바뀐 것(미커밋, 파일 56개)
 - `docs/demo.md` (5KB): 준비 (시작 10분 전) · 이야기 순서 (5~7분) · 보여 줄 만한 변주 · 잘 안 될 때 · 정직하게 말할 것
-- `contracts/docs/README.md` (14KB): 기본값 · 작업 단위(`{cell}`) · 좌표계 · 토픽 구조 · 파일 형식: 작업 기록 묶음(에피소드) · 스키마를 바꿀 때 · 팀원 모듈과의 경계 · 다음에 쪼갤 문서
+- `contracts/docs/README.md` (15KB): 기본값 · 작업 단위(`{cell}`) · 좌표계 · 토픽 구조 · 파일 형식: 작업 기록 묶음(에피소드) · 스키마를 바꿀 때 · 팀원 모듈과의 경계 · 다음에 쪼갤 문서
 - `digital-twin/docs/README.md` (9KB): 범위 · 두 개의 층 · 에셋 구조 (USD가 원본) · 이름 규칙: prim 경로 = 토픽 = 설정 키 · site-config가 담는 것 · 파이프라인 · 사이트 · 사이트 추가하기 (M4에서 공장으로 확인) · 작업 순서 · 다음에 쪼갤 문서
 - `server/docs/README.md` (8KB): 실행 · 책임 · 외부와의 연결 · 모듈 · 데이터 흐름 · 핵심 규칙 · 작업 순서 · 세부 문서
 - `frontend/docs/README.md` (13KB): 화면 구성 · 계층 · 데이터 흐름 · 핵심 규칙 · 작업 순서 · 다음에 쪼갤 문서
@@ -71,7 +72,7 @@ x               실험 실행기(./x help)
 
 그 밖의 문서(파일 이름이 주제):
 
-- `docs/`: commands.md
+- `docs/`: commands.md, prescan-site.md
 - `digital-twin/docs/`: harness.md, spec.md
 - `server/docs/`: mock.md, safety.md, snap.md, state-machine.md, storage.md
 - `frontend/docs/`: spec.md

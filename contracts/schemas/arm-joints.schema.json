@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "arm-joints.schema.json",
+  "title": "ArmJoints",
+  "description": "팔의 지금 관절 각(ADR 0041). 브리지가 서보를 읽을 때마다 초당 10번까지 낸다. 화면의 팔 모델이 이 값으로 움직인다. QoS 0, retained 아님. 상태(arm/status)와 달리 단계가 없고 가볍다",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "v",
+    "ts",
+    "joints_deg"
+  ],
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "ts": {
+      "type": "integer",
+      "description": "서보를 읽은 시각(epoch ms)"
+    },
+    "joints_deg": {
+      "type": "object",
+      "description": "모델 관절 각(도): shoulder_pan · shoulder_lift · elbow_flex · wrist_flex · wrist_roll",
+      "additionalProperties": {
+        "type": "number"
+      },
+      "required": [
+        "shoulder_pan",
+        "shoulder_lift",
+        "elbow_flex",
+        "wrist_flex",
+        "wrist_roll"
+      ]
+    },
+    "source": {
+      "type": "string",
+      "enum": [
+        "servo",
+        "replay",
+        "sim"
+      ],
+      "description": "servo 실물 서보를 읽은 값 · replay 녹화를 다시 흘린 것 · sim 가상 팔"
+    }
+  }
+}

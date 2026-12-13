@@ -178,12 +178,14 @@ function ArmModel({
   joints,
   tool,
   ghost = false,
+  realRgb = null,
 }: {
   at: V3;
   yawDeg: number;
   joints: number[];
   tool: ArmTool;
   ghost?: boolean;
+  realRgb?: [number, number, number] | null;
 }) {
   const url = ARM_URDFS[tool];
   const source = suspend(() => loadUrdf(url), ["urdf", url]);
@@ -192,8 +194,16 @@ function ArmModel({
     // 광택 없는 단순한 면: 금속성·거칠기 지도를 떼고, 색은 몸·서보 둘로만 나눈다
     const m = r.userData.material as MeshStandardMaterial;
     // 막대 끝의 빨간 점만 제 색으로 둔다(끝이 어디인지 보여야 한다)
+    // 실물 색(ADR 0041, 사전 스캔 바탕 위): 파란 출력물은 스캔에서 잰 색, 서보는 검정, 막대는 제 색
+    const body = realRgb ? new Color().setRGB(realRgb[0], realRgb[1], realRgb[2], SRGBColorSpace) : ARM_BODY;
     const palette = (m.userData.palette as Color[]).map((c) =>
-      c.r > 0.6 && c.g < 0.3 && c.b < 0.3 ? ARM_TIP : c.r + c.g + c.b < 0.45 ? ARM_DARK : ARM_BODY,
+      c.r > 0.6 && c.g < 0.3 && c.b < 0.3
+        ? ARM_TIP
+        : c.r + c.g + c.b < 0.45
+          ? ARM_DARK
+          : realRgb && c.b < c.r + 0.2
+            ? c
+            : body,
     );
     const data = new Float32Array(palette.length * 4);
     palette.forEach((c, i) => data.set([c.r, c.g, c.b, 1], i * 4));
@@ -223,7 +233,7 @@ function ArmModel({
     // 실물의 0점은 손으로 맞춰 모델 범위를 조금 넘는다(live-arm.ARM_RANGE)
     for (const j of Object.values(r.joints)) j.ignoreLimits = true;
     return r;
-  }, [source, ghost]);
+  }, [source, ghost, realRgb]);
   useEffect(
     () => () => {
       const m = robot.userData.material as MeshStandardMaterial;
@@ -294,7 +304,10 @@ export function LiveArm({
   fallback,
   tool = "rod",
   ghost = false,
+  realRgb = null,
 }: {
+  /** 실물 색으로 칠한다(파란 출력물의 색, 0~1 sRGB). 없으면 밝은 회색 몸 */
+  realRgb?: [number, number, number] | null;
   at: V3;
   yawDeg: number;
   joints: number[];
@@ -307,7 +320,7 @@ export function LiveArm({
   return (
     <ArmBoundary fallback={fallback}>
       <Suspense fallback={null}>
-        <ArmModel at={at} yawDeg={yawDeg} joints={joints} tool={tool} ghost={ghost} />
+        <ArmModel at={at} yawDeg={yawDeg} joints={joints} tool={tool} ghost={ghost} realRgb={realRgb} />
       </Suspense>
     </ArmBoundary>
   );

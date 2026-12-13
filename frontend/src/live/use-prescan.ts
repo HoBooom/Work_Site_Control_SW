@@ -20,6 +20,16 @@ function load(): Promise<WorldSplat | null> {
   return cache;
 }
 
+/** 사전 스캔에서 팔을 지웠으면 그 자리에 세울 팔 모델의 색(스캔에서 잰 출력물 색, 0~1) */
+export interface PrescanArm {
+  rgb: [number, number, number];
+}
+
+export function prescanArm(s: WorldSplat | null): PrescanArm | null {
+  const a = (s as unknown as { arm?: { removed?: number; body_rgb?: number[] } } | null)?.arm;
+  return a?.removed && a.body_rgb?.length === 3 ? { rgb: a.body_rgb as [number, number, number] } : null;
+}
+
 export function usePrescan(on: boolean): { splat: WorldSplat | null; state: PrescanState } {
   const [splat, setSplat] = useState<WorldSplat | null>(null);
   const [state, setState] = useState<PrescanState>("off");

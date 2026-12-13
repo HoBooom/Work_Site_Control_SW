@@ -125,6 +125,140 @@ def cmd_fit(a) -> None:
     print(json.dumps(out, ensure_ascii=False))
 
 
+def cmd_align(a) -> None:
+    """프레임 없이 맞추기: 스캔에 찍힌 팔(파란 출력물)에 팔 모델을 겹쳐 폰 좌표 → 작업대 좌표를 정한다(길이 · 수평 돌림 · 옮김).
+    팔은 어느 현장에서나 영상에 찍히고, 치수를 아는 물건이다. 위 방향과 높이 0은 작업대 면(가장 큰 평면)에서"""
+    from scipy import ndimage  # noqa: PLC0415
+    from scipy.optimize import minimize  # noqa: PLC0415
+    from scipy.spatial import cKDTree  # noqa: PLC0415
+
+    import phone_splat as PS  # noqa: PLC0415
+
+    root = Path(a.dir)
+    L = dict(np.load(a.links))
+    g = np.load(root / "gauss.npz")
+    op = 1 / (1 + np.exp(-g["opacities"].astype(float)))
+    rgb = np.clip(0.5 + 0.28209479177387814 * g["sh0"][:, 0, :].astype(float), 0, 1)
+    P = g["means"].astype(float)
+    sj = json.loads((root / "sfm.json").read_text())
+    w2c = np.array([v["world_to_cam"] for v in sj["views"]], float)
+    cen = -np.einsum("nij,ni->nj", w2c[:, :3, :3], w2c[:, :3, 3])
+    fwd = w2c[:, 2, :3]
+    A_, b_ = np.zeros((3, 3)), np.zeros(3)
+    for c, d in zip(cen, fwd):
+        M = np.eye(3) - np.outer(d, d)
+        A_ += M
+        b_ += M @ c
+    mid = np.linalg.solve(A_, b_)                                      # 카메라들이 바라보는 가운데
+    rad = float(np.median(np.linalg.norm(cen - mid, axis=1)))
+    solid = op > 0.5
+    c0, n, share = PS.fit_plane(P[solid & (np.linalg.norm(P - mid, axis=1) < 1.2 * rad)], thr=0.006 * rad)
+    if (cen.mean(0) - c0) @ n < 0:
+        n = -n
+    ex = np.cross(n, [1.0, 0.0, 0.0])
+    ex /= np.linalg.norm(ex)
+    R0 = np.stack([ex, np.cross(n, ex), n])
+    Q = (P - c0) @ R0.T                                                # 폰 단위, 작업대 면이 z = 0
+    # 팔: 작업대 위의 파란 가우시안 가운데 가장 큰 덩어리(가운데에서 가까운 것)
+    cand = solid & blue(rgb) & (Q[:, 2] > 0.01 * rad) & (np.linalg.norm(Q[:, :2] - ((mid - c0) @ R0.T)[:2], axis=1) < 1.5 * rad)
+    Bq = Q[cand]
+    vox = 0.03 * rad
+    ijk = np.floor((Bq - Bq.min(0)) / vox).astype(int)
+    grid = np.zeros(ijk.max(0) + 1, bool)
+    grid[tuple(ijk.T)] = True
+    lab, nlab = ndimage.label(grid, structure=np.ones((3, 3, 3)))
+    which = lab[tuple(ijk.T)]
+    big = int(np.argmax(np.bincount(which, minlength=nlab + 1)[1:]) + 1)
+    Bq = Bq[which == big]
+    q0 = dict(REST if not a.joints else zip(JOINTS, a.joints))
+    isb = L["C"][:, 2] > L["C"][:, 0] + 0.2
+    sub = np.flatnonzero(isb)
+    sub = sub[np.random.default_rng(0).choice(len(sub), min(9000, len(sub)), replace=False)]
+    Lsub = {**L, "P": L["P"][sub], "L": L["L"][sub]}
+    if len(Bq) > 12000:
+        Bq = Bq[np.random.default_rng(1).choice(len(Bq), 12000, replace=False)]
+
+    def place(x):                                                      # 폰(작업대 면) → 작업대 m
+        s_, th = math.exp(x[0]), x[1]
+        return (Bq * s_) @ axis_R([0, 0, 1], th).T + np.array([x[2], x[3], 0.0])
+
+    def cost(x, q=None):
+        Bt = place(x)
+        M = arm_points(Lsub, fk(L, q or q0))
+        d1, _ = cKDTree(Bt).query(M)
+        d2, _ = cKDTree(M).query(Bt)
+        return float(np.minimum(d1, 0.05).mean() + np.minimum(d2, 0.05).mean())
+
+    Mrest = arm_points(Lsub, fk(L, q0))
+    s0 = float(np.percentile(Mrest[:, 2], 98) / np.percentile(Bq[:, 2], 98))       # 팔 높이로 길이 배율의 첫 어림
+    best = None
+    for th in np.radians(np.arange(0, 360, 10)):                       # 수평 돌림은 한 바퀴를 훑어 시작점을 고른다
+        t0 = Mrest[:, :2].mean(0) - (s0 * Bq[:, :2].mean(0)) @ axis_R([0, 0, 1], th)[:2, :2].T
+        x = np.array([math.log(s0), th, t0[0], t0[1]])
+        c = cost(x)
+        if best is None or c < best[0]:
+            best = (c, x)
+    r = minimize(cost, best[1], method="Powell", options={"xtol": 1e-3, "ftol": 1e-6, "maxiter": 3000})
+
+    def cost2(y):                                                      # 관절 각도 조금 풀어 준다(쉬는 자세가 정확히 그 값이 아닐 수 있다)
+        return cost(y[:4], dict(zip(JOINTS, [q0["shoulder_pan"], *y[4:]])))   # 밑동 관절은 풀지 않는다: 수평 돌림과 구분되지 않는다
+    y0 = np.concatenate([r.x, [q0[j] for j in JOINTS[1:]]])
+    r2 = minimize(cost2, y0, method="Powell", options={"xtol": 1e-3, "ftol": 1e-6, "maxiter": 6000})
+    x, qf = r2.x[:4], dict(zip(JOINTS, (round(float(v), 2) for v in [q0["shoulder_pan"], *r2.x[4:]])))
+    arm_only = {"scale_mm_per_unit": round(math.exp(x[0]) * 1000.0, 2), "yaw_deg": round(math.degrees(x[1]), 2)}
+    icp = None
+    if a.map:
+        # 2단계: 로봇이 그 자리에서 둘러보고 만든 지도의 점에 맞춘다. 팔은 작아(25cm) 길이를 5%쯤 틀린다(첫 판: 프레임 자리에서 8cm).
+        # 책상 위로 솟은 점들끼리(두 지도 모두 책상 면은 z = 0), 길이 · 수평 돌림 · 옮김만. 프레임이 없어도 된다
+        Pm = np.load(a.map)["P"].astype(float) / 1000.0
+        Pm = Pm[(Pm[:, 2] > 0.008) & (Pm[:, 2] < 0.45) & (np.hypot(Pm[:, 0], Pm[:, 1]) < 0.55) & (np.hypot(Pm[:, 0], Pm[:, 1]) > 0.14)]
+        Pm = Pm[np.random.default_rng(2).choice(len(Pm), min(20000, len(Pm)), replace=False)]
+        tm = cKDTree(Pm)
+        Qs = Q[solid & (Q[:, 2] > 0.02 * rad / 1.0 * 0.0 + 0.008 / math.exp(x[0]))]   # 책상 위로 솟은 가우시안(폰 단위)
+
+        def cost3(z, cap=0.03):
+            s_, th = math.exp(z[0]), z[1]
+            T = (Qs * s_) @ axis_R([0, 0, 1], th).T + np.array([z[2], z[3], 0.0])
+            r_ = np.hypot(T[:, 0], T[:, 1])
+            T = T[(r_ < 0.6) & (r_ > 0.12) & (T[:, 2] < 0.47)]
+            if len(T) < 500:
+                return 1.0
+            T = T[:: max(1, len(T) // 20000)]
+            d1, _ = tm.query(T)
+            d2_, _ = cKDTree(T).query(Pm)
+            return float(np.minimum(d1, cap).mean() + np.minimum(d2_, cap).mean())
+        c_before = cost3(x)
+        # 넓게 → 좁게: 처음에는 8cm쯤 어긋나 있다. 멀리까지 끌어당기는 잣대(12cm)로 시작해 조여 간다. 단계마다 둘레 몇 곳에서도 시작해 본다
+        for cap in (0.12, 0.06, 0.03, 0.015):
+            cands = [x] + [x + np.array([ds, dth, 0.0, 0.0]) for ds in (-0.04, 0.04) for dth in np.radians((-3.0, 3.0))]
+            sols = [minimize(cost3, c_, args=(cap,), method="Powell", options={"xtol": 1e-4, "ftol": 1e-7, "maxiter": 3000}) for c_ in cands]
+            x = min(sols, key=lambda r_: r_.fun).x
+        icp = {"cost_before": round(c_before, 5), "cost": round(cost3(x), 5), "map_points": int(len(Pm))}
+    s_m, Rz = math.exp(x[0]), axis_R([0, 0, 1], x[1])
+    M = arm_points(L, fk(L, qf))
+    d2, _ = cKDTree(M).query(place(x))
+    al = {"by": "arm+map" if icp else "arm", "arm_only": arm_only, "icp": icp, "scale_mm_per_unit": s_m * 1000.0, "R": (Rz @ R0).tolist(), "c0": c0.tolist(), "t_mm": [x[2] * 1000.0, x[3] * 1000.0, 0.0],
+          "plane_share": round(share, 3), "arm_blue_points": int(len(Bq)), "blue_within_10mm_pct": round(100 * float((d2 < 0.010).mean()), 1),
+          "blue_median_mm": round(1000 * float(np.median(d2)), 1), "cost": round(float(r2.fun), 5)}
+    fit = {"joints_deg": qf, "base_yaw_deg": 0.0, "base_shift_mm": [0.0, 0.0], "cost": al["cost"], "blue_within_10mm_pct": al["blue_within_10mm_pct"],
+           "blue_median_mm": al["blue_median_mm"]}
+    old = root / "align.json"
+    if old.exists() and json.loads(old.read_text()).get("by", "frame") != "arm" and not (root / "align_frame.json").exists():
+        (root / "align_frame.json").write_text(old.read_text())        # 프레임으로 맞춘 것은 견주려고 남겨 둔다
+    ref = root / "align_frame.json"
+    if ref.exists():                                                   # 프레임으로 맞춘 것이 있으면 얼마나 다른지
+        rf = json.loads(ref.read_text())
+        pick = P[solid][:: max(1, int(solid.sum()) // 20000)]
+        d = np.linalg.norm(PS.to_table_m(pick, al) - PS.to_table_m(pick, rf), axis=1) * 1000.0
+        zone = np.linalg.norm(PS.to_table_m(pick, rf)[:, :2] - np.array([0.26, 0.03]), axis=1) < 0.6
+        al["vs_frame"] = {"scale_ratio": round(al["scale_mm_per_unit"] / rf["scale_mm_per_unit"], 4), "diff_mm_median": round(float(np.median(d[zone])), 1),
+                          "diff_mm_p95": round(float(np.percentile(d[zone], 95)), 1)}
+    if not a.dry:
+        old.write_text(json.dumps(al))
+        (root / "arm_fit.json").write_text(json.dumps(fit))
+    print(json.dumps({k: v for k, v in al.items() if k not in ("R", "c0")}, ensure_ascii=False), json.dumps(qf))
+
+
 def quat_mul(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     """wxyz 곱(a ⊗ b). a는 (4,) 또는 (N, 4)"""
     aw, ax, ay, az = np.moveaxis(np.broadcast_to(a, b.shape), -1, 0)
@@ -178,6 +312,7 @@ def cmd_render(a) -> None:
     T0 = [Sh @ T for T in fk(L, fit["joints_deg"])]                    # 스캔을 찍을 때의 마디 자세(작업대 m)
     M0 = arm_points(L, T0)
     zone = (np.hypot(Pt[:, 0] - 0.26, Pt[:, 1] - 0.03) < 0.85) & (Pt[:, 2] > -0.06) & (Pt[:, 2] < 0.7)
+    zone &= (op > 0.1) & (np.exp(g["scales"].astype(float)).max(1) * s_m < 0.04)   # 옅은 것 · 큰 것(방 배경의 얼룩)은 뺀다
     d, j = cKDTree(M0).query(Pt)
     armz = (np.hypot(Pt[:, 0], Pt[:, 1]) < 0.45) & (Pt[:, 2] < 0.55)
     is_arm = zone & armz & (d < NEAR_M) & (op > 0.05)
@@ -202,8 +337,8 @@ def cmd_render(a) -> None:
     light = np.array([-0.35, -0.45, 0.82])
     light /= np.linalg.norm(light)
     F, tj, qj, _ = VS.load(Path(a.rec))
-    W, H = 960, 600
-    K = np.array([[820.0, 0, W / 2], [0, 820.0, H / 2], [0, 0, 1.0]])
+    W, H = a.width, a.height
+    K = np.array([[a.focal, 0, W / 2], [0, a.focal, H / 2], [0, 0, 1.0]])
     Kt = tt(K)[None]
     bg = torch.tensor([0.90, 0.905, 0.915], device=dev)
     SH0 = 0.28209479177387814
@@ -214,8 +349,9 @@ def cmd_render(a) -> None:
         q = dict(zip(JOINTS, VS.joints_at(F[i]["t_ms"], tj, qj)))
         Ts = [Sh @ T for T in fk(L, q)]
         # 카메라: 팔 뒤 왼쪽 위에서, 천천히 좌우로
-        az = math.radians(a.az + a.sway * math.sin(2 * math.pi * i / 400.0))
-        at = np.array([0.14, 0.02, 0.14])
+        # --orbits가 있으면 녹화 길이 동안 그만큼 돈다(서라운드). 없으면 좌우로 흔든다
+        az = math.radians(a.az + (360.0 * a.orbits * i / max(1, n - 1) if a.orbits else a.sway * math.sin(2 * math.pi * i / 400.0)))
+        at = np.array(a.at)
         c2w = look_at(at + a.dist * np.array([math.cos(az) * math.cos(math.radians(a.el)), math.sin(az) * math.cos(math.radians(a.el)), math.sin(math.radians(a.el))]), at)
         Cp = np.eye(4)
         Cp[:3, :3] = Rt.T @ c2w[:3, :3]
@@ -246,6 +382,8 @@ def cmd_render(a) -> None:
         q1 = disc_quats(n1 @ Rt)
         for name, mm, qq, sc, opa, sh0 in (("m1", m1p, q1, sc1, np.full(len(m1p), 4.0), ((col1 - 0.5) / SH0)[:, None, :]),
                                            ("m2", m2, q2, A2["scales"], A2["opacities"], A2["sh0"])):
+            if a.only and name != a.only:
+                continue
             means = torch.cat([B["means"], tt(mm)])
             quats = torch.cat([B["quats"], tt(qq)])
             scales = torch.cat([B["scales"], tt(sc)])
@@ -256,13 +394,69 @@ def cmd_render(a) -> None:
                                               near_plane=0.02 / s_m, far_plane=8.0 / s_m)
                 im = (img[0] + (1 - alpha[0]) * bg).clamp(0, 1)
             Image.fromarray((im * 255).byte().cpu().numpy()).save(out / name / f"{i:04d}.jpg", quality=92)
-        log.append({"i": i, "t_ms": F[i]["t_ms"], "joints_deg": {k: round(float(v), 2) for k, v in q.items()}})
+        log.append({"i": i, "t_ms": F[i]["t_ms"], "joints_deg": {k: round(float(v), 2) for k, v in q.items()}, "world_to_cam": np.linalg.inv(c2w).tolist()})
         if i % 100 == 0:
             print(f"{i}/{n}", flush=True)
-    (out / "frames.json").write_text(json.dumps({"frames": log, "base": int(base.sum()), "arm_cut": int(is_arm.sum()), "ghost_removed": int(ghost.sum()),
+    (out / "frames.json").write_text(json.dumps({"frames": log, "K": K.tolist(), "size": [W, H], "base": int(base.sum()), "arm_cut": int(is_arm.sum()), "ghost_removed": int(ghost.sum()),
                                                  "model_discs": int(len(C1)), "body_rgb": [round(float(v), 3) for v in body_rgb], "fit": fit,
                                                  "per_link": {str(L["names"][k]): int((l2 == k).sum()) for k in range(len(L["names"]))}}, ensure_ascii=False))
     print(f"끝: 바탕 {int(base.sum()):,} · 잘라 낸 팔 {int(is_arm.sum()):,} · 지운 겹 {int(ghost.sum()):,} · 모델 원판 {len(C1):,}")
+
+
+def cmd_single(a) -> None:
+    """한 방법만 전체 화면으로(서라운드 영상). 로봇 지도의 각재·마디를 얹는다"""
+    import subprocess  # noqa: PLC0415
+
+    from PIL import Image, ImageDraw, ImageFont  # noqa: PLC0415
+
+    import frame_fit as FF  # noqa: PLC0415
+    import phone_splat as PS  # noqa: PLC0415
+
+    out, rec = Path(a.dir), Path(a.rec)
+    fj = json.loads((out / "frames.json").read_text())
+    F = [json.loads(x) for x in (rec / "frames.jsonl").read_text().splitlines()]
+    Kp, (W, H) = np.array(fj["K"], float), fj["size"]
+    fr = FF.fit(np.load(a.map)["P"].astype(float)) if a.map else None
+    font = "/System/Library/Fonts/Supplemental/AppleGothic.ttf"
+    big, small = ImageFont.truetype(font, 40), ImageFont.truetype(font, 26)
+    tmp = out / f"video_{a.method}"
+    tmp.mkdir(exist_ok=True)
+    rows = fj["frames"]
+    t0 = rows[0]["t_ms"]
+    for k, r in enumerate(rows):
+        im = Image.open(out / a.method / f"{r['i']:04d}.jpg").convert("RGB")
+        dr = ImageDraw.Draw(im, "RGBA")
+        if fr is not None:
+            PS.overlay_frame(dr, np.array(r["world_to_cam"], float), Kp, fr, width=max(2, W // 640), dot=max(6, W // 210))
+        raw = Image.open(rec / "frames" / ("%06d.jpg" % F[r["i"]]["i"])).convert("RGB").rotate(180).resize((384, 240))
+        im.paste(raw, (W - 384 - 24, 24))
+        dr.rectangle([W - 384 - 24, 24, W - 24, 24 + 240], outline=(255, 255, 255, 255), width=3)
+        dr.text((W - 384 - 20, 24 + 246), "그 순간 팔 카메라의 실제 영상", font=small, fill=(60, 66, 78, 255))
+        j = r["joints_deg"]
+        sub = f"{(r['t_ms'] - t0) / 1000:5.1f}초 · 밑동 {j['shoulder_pan']:6.1f}° 위팔 {j['shoulder_lift']:6.1f}° 아래팔 {j['elbow_flex']:5.1f}° 손목 {j['wrist_flex']:5.1f}°"
+        bw = max(dr.textlength(a.title, font=big), dr.textlength(sub, font=small)) + 44
+        dr.rounded_rectangle([24, 24, 24 + bw, 24 + 112], radius=14, fill=(255, 244, 214, 255))
+        dr.text((44, 34), a.title, font=big, fill=(20, 30, 60, 255))
+        dr.text((46, 88), sub, font=small, fill=(70, 76, 88, 255))
+        im.save(tmp / f"{k:04d}.jpg", quality=93)
+    fps = len(rows) / max(1e-6, (rows[-1]["t_ms"] - t0) / 1000.0)
+    lst = tmp / "list.txt"
+    lst.write_text("".join(f"file '{(tmp / f'{k:04d}.jpg').resolve()}'\nduration {1 / fps:.5f}\n" for k in range(len(rows))))
+    enc = subprocess.run(["ffmpeg", "-hide_banner", "-encoders"], capture_output=True, text=True).stdout
+    codec = ["-c:v", "libx264", "-crf", "18"] if "libx264" in enc else ["-c:v", "h264_videotoolbox", "-b:v", "14M"]
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(lst), "-vf", f"fps={fps:.3f},format=yuv420p",
+                    *codec, "-movflags", "+faststart", str(a.out)], check=True)
+    print(f"영상 {a.out}: {len(rows) / fps:.1f}초 · {fps:.1f}장/초(실제 속도)")
+
+
+def cmd_summary(a) -> None:
+    """사전 스캔 한 벌의 요약(./x prescan의 끝). 맥에서"""
+    d = Path(a.dir)
+    al, tr, fit = (json.loads((d / f"{n}.json").read_text()) for n in ("align", "train", "arm_fit"))
+    print(f"  사진 {tr['views']}장 · 가우시안 {tr['count']:,} · 남겨 둔 사진 {tr['held_psnr']}dB · 학습 {tr['train_s'] / 60:.1f}분")
+    extra = f" · 기둥 어긋남 {al['post_resid_mm']}mm" if al.get("post_resid_mm") else ""
+    print(f"  맞추기: {al.get('by', 'frame')} · 1단위 = {al['scale_mm_per_unit']:.1f}mm{extra}")
+    print(f"  팔: 파란 부분의 {fit['blue_within_10mm_pct']}%가 모델 겉면 10mm 안 (85% 아래면 팔 자세·맞추기를 의심한다)")
 
 
 def cmd_video(a) -> None:
@@ -315,6 +509,12 @@ def main() -> None:
     f = sub.add_parser("fit")
     f.add_argument("dir")
     f.add_argument("--links", default=str(ROOT / "data" / "phone" / "arm_links.npz"))
+    al = sub.add_parser("align")
+    al.add_argument("dir")
+    al.add_argument("--links", default=str(ROOT / "data" / "phone" / "arm_links.npz"))
+    al.add_argument("--joints", type=float, nargs=5, help="찍을 때의 관절 각(도, 밑동 · 위팔 · 아래팔 · 손목 · 손목 돌림). 없으면 쉬는 자세에서 시작해 맞춘다")
+    al.add_argument("--map", help="로봇의 둘러보기 지도(world.py --dump). 있으면 팔로 맞춘 뒤 이 지도의 점에 정밀하게 맞춘다")
+    al.add_argument("--dry", action="store_true", help="적지 않고 결과만 찍는다(프레임으로 맞춘 것과 견줄 때)")
     r = sub.add_parser("render")
     r.add_argument("dir")
     r.add_argument("--rec", required=True)
@@ -325,12 +525,27 @@ def main() -> None:
     r.add_argument("--dist", type=float, default=0.78)
     r.add_argument("--sway", type=float, default=22.0, help="좌우로 흔드는 폭(도)")
     r.add_argument("--limit", type=int, default=0)
+    r.add_argument("--orbits", type=float, default=0.0, help="녹화 길이 동안 장면 둘레를 이만큼 돈다(서라운드)")
+    r.add_argument("--at", type=float, nargs=3, default=[0.14, 0.02, 0.14], help="바라보는 점(작업대 m)")
+    r.add_argument("--width", type=int, default=960)
+    r.add_argument("--height", type=int, default=600)
+    r.add_argument("--focal", type=float, default=820.0)
+    r.add_argument("--only", choices=["m1", "m2"], help="한 방법만 그린다")
     v = sub.add_parser("video")
     v.add_argument("dir")
     v.add_argument("--rec", required=True)
     v.add_argument("--out", required=True)
+    sm = sub.add_parser("summary")
+    sm.add_argument("dir")
+    sg = sub.add_parser("single")
+    sg.add_argument("dir")
+    sg.add_argument("--rec", required=True)
+    sg.add_argument("--out", required=True)
+    sg.add_argument("--method", default="m1")
+    sg.add_argument("--map", help="로봇 지도(각재·마디를 얹는다)")
+    sg.add_argument("--title", default="사전 스캔 + 움직이는 팔 모델")
     a = ap.parse_args()
-    {"fit": cmd_fit, "render": cmd_render, "video": cmd_video}[a.cmd](a)
+    {"fit": cmd_fit, "align": cmd_align, "render": cmd_render, "video": cmd_video, "single": cmd_single, "summary": cmd_summary}[a.cmd](a)
 
 
 if __name__ == "__main__":

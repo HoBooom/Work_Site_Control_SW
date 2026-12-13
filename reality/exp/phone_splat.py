@@ -182,6 +182,8 @@ def cmd_align(a) -> None:
     hist, e = np.histogram(hi, bins=80)
     top_u = float(0.5 * (e[np.argmax(hist)] + e[np.argmax(hist) + 1]))
     ref = FF.fit(np.load(a.map)["P"].astype(float))                    # 우리 지도의 프레임(작업대 mm)
+    if ref is None or sum(1 for b_ in ref["bars"] if b_["kind"] == "post") < 3:
+        raise SystemExit("로봇 지도에서 프레임(기둥 셋)을 찾지 못했다: 팔 기준으로 맞춘다(prescan_arm.py align)")
     posts_ref = np.array([b_["a_mm"][:2] for b_ in ref["bars"] if b_["kind"] == "post"], float)
     s = (ref["fit"]["top_mm"] - 10.0) / top_u                          # mm ÷ 폰 단위
     span_ref = float(np.linalg.norm(posts_ref[-1] - posts_ref[0]))
@@ -231,7 +233,7 @@ def cmd_align(a) -> None:
     R3[:2, :2] = R2
     t3 = np.array([t2[0], t2[1], 0.0])
     Rt = R3 @ R0
-    out = {"scale_mm_per_unit": s, "R": Rt.tolist(), "c0": c0.tolist(), "t_mm": t3.tolist(), "plane_share": round(share, 3),
+    out = {"by": "frame", "scale_mm_per_unit": s, "R": Rt.tolist(), "c0": c0.tolist(), "t_mm": t3.tolist(), "plane_share": round(share, 3),
            "post_resid_mm": [round(float(v), 1) for v in resid], "gap_err_mm": round(err_gap, 1), "top_u": top_u,
            "posts_mm_along_bar": [round(float(v), 1) for v in (posts - posts[0])], "ref_post_span_mm": round(span_ref, 1),
            "peaks_mm": [round(float(v), 1) for v in peaks]}
@@ -257,6 +259,8 @@ def cmd_render(a) -> None:
     s, Rt, c0, t = al["scale_mm_per_unit"] / 1000.0, np.array(al["R"]), np.array(al["c0"]), np.array(al["t_mm"]) / 1000.0
     Pt = to_table_m(g["means"].astype(float), al)
     keep = (np.hypot(Pt[:, 0] - a.center[0], Pt[:, 1] - a.center[1]) < a.radius) & (Pt[:, 2] > -0.06) & (Pt[:, 2] < a.height)
+    # 옅은 것과 큰 것(구역 가장자리의 방 배경)은 그리지 않는다: 멀리서 보면 검은 얼룩으로 뜬다
+    keep &= (1 / (1 + np.exp(-g["opacities"].astype(float))) > 0.1) & (np.exp(g["scales"].astype(float)).max(1) * s < 0.04)
     dev = "cuda"
     T = {k: torch.tensor(g[k][keep], dtype=torch.float32, device=dev) for k in ("means", "quats", "scales", "opacities", "sh0", "shN")}
     colors = torch.cat([T["sh0"], T["shN"]], 1)
@@ -290,6 +294,25 @@ def cmd_export(a) -> None:
     s_m, Rt = al["scale_mm_per_unit"] / 1000.0, np.array(al["R"])
     Pt = to_table_m(g["means"].astype(float), al)
     keep = (np.hypot(Pt[:, 0] - a.center[0], Pt[:, 1] - a.center[1]) < a.radius) & (Pt[:, 2] > -0.06) & (Pt[:, 2] < a.height)
+    arm_meta = None
+    if a.no_arm and (root / "arm_fit.json").exists():
+        # 스캔에 찍힌 팔을 지운다(ADR 0041): 화면이 그 자리에 움직이는 팔 모델을 세운다
+        from scipy.spatial import cKDTree  # noqa: PLC0415
+
+        import prescan_arm as PA  # noqa: PLC0415
+        L = dict(np.load(a.links))
+        fit = json.loads((root / "arm_fit.json").read_text())
+        Sh = np.eye(4)
+        Sh[:2, 3] = np.array(fit.get("base_shift_mm", [0.0, 0.0])) / 1000.0
+        M0 = PA.arm_points(L, [Sh @ T for T in PA.fk(L, fit["joints_deg"])])
+        d_, j_ = cKDTree(M0).query(Pt)
+        rgb = np.clip(0.5 + 0.28209479177387814 * g["sh0"][:, 0, :].astype(float), 0, 1)
+        armz = (np.hypot(Pt[:, 0], Pt[:, 1]) < 0.45) & (Pt[:, 2] < 0.55)
+        is_arm = armz & (d_ < PA.NEAR_M) & ~((L["L"][j_] == 0) & (Pt[:, 2] < 0.004))
+        ghost = armz & ~is_arm & PA.blue(rgb) & (Pt[:, 2] > 0.01)
+        body_rgb = np.median(rgb[is_arm & PA.blue(rgb)], axis=0)
+        arm_meta = {"removed": int((keep & (is_arm | ghost)).sum()), "body_rgb": [round(float(v), 3) for v in body_rgb], "joints_deg": fit["joints_deg"]}
+        keep &= ~(is_arm | ghost)
     q = g["quats"][keep].astype(float)
     q /= np.maximum(np.linalg.norm(q, axis=1, keepdims=True), 1e-9)
     gt = {"means": Pt[keep], "scales": np.exp(g["scales"][keep].astype(float)) * s_m,
@@ -300,9 +323,51 @@ def cmd_export(a) -> None:
     gt = {k: v[ok] for k, v in gt.items()}
     body = SP.encode(gt, BasePlace.load(a.site, a.cell), {"steps": tr["steps"], "views": tr["views"], "seconds": tr["train_s"]}, cap=10 ** 9)
     body.update(v=1, ts=int(time.time() * 1000), map_id="prescan", source="phone", note="바깥에서 폰으로 찍은 사전 스캔(ADR 0040)",
-                align={k: al[k] for k in ("scale_mm_per_unit", "post_resid_mm")})
+                align={k: al.get(k) for k in ("by", "scale_mm_per_unit", "post_resid_mm", "blue_within_10mm_pct")})
+    if arm_meta:
+        body["arm"] = arm_meta
     Path(a.out).write_text(json.dumps(body))
     print(f"냈다: {a.out} 가우시안 {body['count']:,}개 {len(body['data']) / 1e6:.1f}MB")
+
+
+def overlay_frame(dr, V: np.ndarray, Kp: np.ndarray, fr: dict, width: int = 3, dot: int = 9) -> None:
+    """로봇 지도가 찾은 각재(테두리 선)와 마디(점)를 카메라 V(세계→카메라, 작업대 m)로 비쳐 그린다"""
+    w = fr["profile_mm"] / 2000.0
+
+    def proj(p):
+        q = V[:3, :3] @ p + V[:3, 3]
+        return None if q[2] < 0.05 else (Kp[0, 0] * q[0] / q[2] + Kp[0, 2], Kp[1, 1] * q[1] / q[2] + Kp[1, 2])
+    for b_ in fr["bars"]:
+        a_, c_ = np.array(b_["a_mm"]) / 1000.0, np.array(b_["b_mm"]) / 1000.0
+        d = (c_ - a_) / np.linalg.norm(c_ - a_)
+        x = np.cross(d, [0, 0, 1.0]) if abs(d[2]) < 0.9 else np.cross(d, [1.0, 0, 0])
+        x /= np.linalg.norm(x)
+        y = np.cross(d, x)
+        pp = [proj(p + sx * w * x + sy * w * y) for p in (a_, c_) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        if any(p is None for p in pp):
+            continue
+        for i0, i1 in ((0, 1), (1, 2), (2, 3), (3, 0), (4, 5), (5, 6), (6, 7), (7, 4), (0, 4), (1, 5), (2, 6), (3, 7)):
+            dr.line([pp[i0], pp[i1]], fill=(62, 106, 225, 235), width=width)
+    for j in fr["joints"]:
+        p = proj(np.array(j["at_mm"]) / 1000.0)
+        if p is not None:
+            dr.ellipse([p[0] - dot, p[1] - dot, p[0] + dot, p[1] + dot], fill=(255, 122, 26, 255), outline=(255, 255, 255, 255), width=2)
+
+
+def orbit_path(center, dist: float, el_deg: float, n: int, size, focal: float, fps: int = 24, az0_deg: float = -140.0) -> dict:
+    """가운데 둘레를 한 바퀴 도는 카메라 길(작업대 m, 세계→카메라)"""
+    W, H = size
+    out = []
+    for i in range(n):
+        az, el = math.radians(az0_deg + 360.0 * i / n), math.radians(el_deg)
+        eye = np.asarray(center, float) + dist * np.array([math.cos(az) * math.cos(el), math.sin(az) * math.cos(el), math.sin(el)])
+        f = (np.asarray(center, float) - eye) / dist
+        r = np.cross(f, [0.0, 0.0, 1.0])
+        r /= np.linalg.norm(r)
+        T = np.eye(4)
+        T[:3, 0], T[:3, 1], T[:3, 2], T[:3, 3] = r, np.cross(f, r), f, eye
+        out.append(np.linalg.inv(T).tolist())
+    return {"size": [W, H], "K": [[focal, 0, W / 2], [0, focal, H / 2], [0, 0, 1]], "fps": fps, "path_world_to_cam": out}
 
 
 def cmd_video(a) -> None:
@@ -395,6 +460,8 @@ def main() -> None:
     e.add_argument("--height", type=float, default=0.7)
     e.add_argument("--min-opacity", type=float, default=0.1, help="이보다 옅은 가우시안은 싣지 않는다")
     e.add_argument("--max-scale-mm", type=float, default=40.0, help="가장 긴 축이 이보다 큰 가우시안은 싣지 않는다")
+    e.add_argument("--no-arm", action="store_true", help="스캔에 찍힌 팔을 지운다(arm_fit.json이 있어야 한다). 화면이 팔 모델을 세운다")
+    e.add_argument("--links", default=str(ROOT / "data" / "phone" / "arm_links.npz"))
     v = sub.add_parser("video")
     v.add_argument("dir")
     v.add_argument("--path", required=True)

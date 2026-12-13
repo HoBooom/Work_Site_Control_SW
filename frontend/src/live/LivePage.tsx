@@ -15,7 +15,7 @@ import {
   type ViewMode,
 } from "./live-look";
 import { armTool } from "./live-arm";
-import { usePrescan } from "./use-prescan";
+import { prescanArm, usePrescan } from "./use-prescan";
 import { useLiveFeed } from "./use-live-feed";
 import { ModeNav } from "../app/ModeNav";
 import { CHANGE_COLORS, COLORS, LiveWorld3D } from "./LiveWorld3D";
@@ -159,6 +159,7 @@ export default function LivePage() {
                 splat={shownSplat}
                 seen={pre.splat ? 0 : undefined}
                 frameStyle={pre.splat ? "wire" : "solid"}
+                prescanArm={prescanArm(pre.splat)}
                 armYawDeg={yawDeg}
                 armJoints={armJoints}
                 trust={trust}

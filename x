@@ -16,6 +16,16 @@ PY="uv run --project sim --with scipy --with pillow --with matplotlib --with ope
 need() { for v in "$@"; do [ -n "${!v}" ] || { echo "infra/machines.env에 $v 가 없다(본보기 infra/machines.env.example)"; exit 2; }; done; }
 say() { printf '\033[1m▸ %s\033[0m\n' "$*"; }
 
+spark_ok() {  # Spark에 바로 닿는가(10초 안). Tailscale이 다시 인증을 요구하면 ssh가 멈춰 서므로 시간을 잰다
+  need SPARK_SSH
+  local out; out="$(mktemp)"
+  ( $SSH "$SPARK_SSH" 'echo spark-ok' >"$out" 2>&1 & pid=$!; for _ in $(seq 20); do kill -0 $pid 2>/dev/null || break; sleep 0.5; done; kill $pid 2>/dev/null || true )
+  if grep -q spark-ok "$out"; then rm -f "$out"; return 0; fi
+  if grep -q "Tailscale SSH requires" "$out"; then echo "Spark가 Tailscale 인증을 다시 요구한다: 터미널에서 ssh $SPARK_SSH 를 한 번 열어 나오는 주소로 인증한다"
+  else echo "Spark에 닿지 않는다($SPARK_SSH): 네트워크·Tailscale을 본다"; fi
+  rm -f "$out"; return 1
+}
+
 latest_scan() {  # Spark의 가장 최근 둘러보기 폴더 이름
   need SPARK_SSH
   $SSH "$SPARK_SSH" "cd $SPARK_DIR/data/scans && ls -td scan-* | head -1"
@@ -42,6 +52,10 @@ cmd_help() {
     thin [scan] [몫,…]    시점을 덜어 내며(기본 100,75,60,50,40,30,25,20,15%) 지도·프레임이 버티는지와 시간
     video <녹화> [도]     둘러보기 녹화 → 다시 돌리기 형식(밑동 몇 도마다, 기본 6) → Spark로
     pull                  MIC의 둘러보기 녹화를 맥 data/scan-videos/로
+    prescan <영상> [--name 이름] [--scan 둘러보기|latest] [--steps N] [--local-only] [--redo]
+                          폰으로 돌며 찍은 영상 → 사전 스캔 바탕(팔을 지우고 우리 좌표에 맞춰 /live에 놓는다). 절차 docs/prescan-site.md
+    prescan use <이름>    만들어 둔 사전 스캔으로 바꾸기
+    joints <녹화> [--loop] 녹화된 관절 기록을 화면에 다시 흘린다(팔은 안 움직인다)
 
   팔 (MIC가 움직인다. 맥은 신호만)
     scan [preset] [--record] [--stop] [--yes]
@@ -125,6 +139,78 @@ cmd_frame() {
   for i in "${!files[@]}"; do [ -f "${files[$i]}" ] || files[$i]="data/rebuild/${files[$i]%.npz}.npz"; done
   $PY reality/exp/eval_frame.py "${files[@]}" --out data/rebuild
   say "그림 data/rebuild/frame-map.png"
+}
+
+cmd_prescan() {  # 폰으로 돌며 찍은 영상 → 사전 스캔 바탕(ADR 0040·0041). 현장 세팅용: docs/prescan-site.md
+  need SPARK_SSH
+  if [ "${1:-}" = use ]; then  # 만들어 둔 것으로 바꾸기
+    local f="data/phone/${2:?./x prescan use <이름>}/prescan-splat.json"
+    [ -f "$f" ] || { echo "없다: $f"; exit 1; }
+    mkdir -p frontend/public/prescan && cp "$f" frontend/public/prescan/splat.json
+    say "바탕을 $2 로 바꿨다 → /live?look=splat&view=free&prescan=1"; return
+  fi
+  local video="${1:?./x prescan <영상 파일> [--name 이름] [--scan 둘러보기|latest] [--steps 15000] [--local-only] [--redo]}"; shift
+  local name="" scan="" steps=15000 local_only="" redo=""
+  while [ $# -gt 0 ]; do case "$1" in
+    --name) name="$2"; shift ;; --scan) scan="$2"; shift ;; --steps) steps="$2"; shift ;;
+    --local-only) local_only=1 ;; --redo) redo=1 ;;
+    *) echo "모르는 옵션: $1"; exit 2 ;; esac; shift; done
+  [ -f "$video" ] || { echo "영상이 없다: $video"; exit 1; }
+  [ -n "$name" ] || name="$(basename "${video%.*}" | tr ' ' '_')"
+  local D="data/phone/$name" R="$SPARK_DIR/data/phone/$name" t0=$SECONDS
+  local SP="set -o pipefail; cd $SPARK_DIR && export PATH=$SPARK_ENV:\$PATH HF_HUB_OFFLINE=1 &&"
+  [ -n "$local_only" ] || spark_ok || { echo "  찍은 것이 쓸 만한지만 먼저 보려면: ./x prescan \"$video\" --name $name --local-only (맥에서 사진·자세까지)"; exit 1; }
+  if [ -f "$D/sfm.json" ] && [ -z "$redo" ]; then
+    say "1~2/6 사진·카메라 자세는 만들어 둔 것을 쓴다($D, 다시 하려면 --redo)"
+  else
+    mkdir -p "$D/images"
+    say "1/6 사진 뽑기(초당 3장)"
+    rm -f "$D"/images/*.jpg "$D/sfm.json"
+    ffmpeg -y -loglevel error -i "$video" -vf fps=3 -q:v 2 "$D/images/%04d.jpg"
+    echo "  $(ls "$D/images" | wc -l | tr -d ' ')장"
+    say "2/6 카메라 자세(맥, 약 2분)"
+    uv run --with pycolmap --with numpy python reality/exp/phone_sfm.py "$D" 2>&1 | grep -v "^[IW][0-9]" | tail -1
+    [ -f "$D/sfm.json" ] || { echo "카메라 자세를 구하지 못했다: 더 천천히, 겹치게 다시 찍는다"; exit 1; }
+  fi
+  if [ -n "$local_only" ]; then
+    say "여기까지(--local-only). 자세를 구한 사진이 뽑은 사진의 90% 아래면 다시 찍는다. 이어서: ./x prescan \"$video\" --name $name${scan:+ --scan $scan}"
+    return
+  fi
+  [ -f data/phone/arm_links.npz ] || uv run --project sim python reality/exp/arm_assets.py data/phone/arm_links.npz | tail -1
+  say "3/6 Spark로 보내고 스플랫 맞추기($steps 걸음, 15000이면 약 22분)"
+  cmd_sync >/dev/null
+  $SSH "$SPARK_SSH" "mkdir -p $SPARK_DIR/data/phone"
+  rsync -a --exclude colmap "$D" "$SPARK_SSH:$SPARK_DIR/data/phone/"
+  rsync -a data/phone/arm_links.npz "$SPARK_SSH:$SPARK_DIR/data/phone/"
+  $SSH "$SPARK_SSH" "$SP python -u reality/exp/phone_splat.py train data/phone/$name --steps $steps 2>&1 | tail -1"
+  say "4/6 우리 좌표에 맞추기"
+  local map=""
+  if [ -n "$scan" ]; then
+    [ "$scan" = latest ] && scan="$(latest_scan)"; scan="${scan##*/}"
+    $SSH "$SPARK_SSH" "[ -f $SPARK_DIR/data/rebuild/$scan.npz ]" || cmd_map "$scan" >/dev/null
+    map="data/rebuild/$scan.npz"
+  fi
+  if [ -n "$map" ] && $SSH "$SPARK_SSH" "$SP python -u reality/exp/phone_splat.py align data/phone/$name --map $map 2>&1 | tail -1"; then
+    echo "  프레임으로 맞췄다(가장 정확). 팔 자세를 맞춘다"
+    $SSH "$SPARK_SSH" "$SP python -u reality/exp/prescan_arm.py fit data/phone/$name 2>&1 | tail -1"
+  else
+    echo "  프레임 없이: 스캔에 찍힌 팔로 맞춘다${map:+ + 로봇 지도의 점}(정확도 약 2cm)"
+    $SSH "$SPARK_SSH" "$SP python -u reality/exp/prescan_arm.py align data/phone/$name ${map:+--map $map} 2>&1 | tail -1"
+  fi
+  say "5/6 팔을 지우고 화면 형식으로"
+  $SSH "$SPARK_SSH" "$SP python -u reality/exp/phone_splat.py export data/phone/$name --no-arm --out data/phone/$name/prescan-splat.json 2>&1 | tail -1"
+  say "6/6 대시보드에 놓기"
+  rsync -a "$SPARK_SSH:$R/prescan-splat.json" "$SPARK_SSH:$R/align.json" "$SPARK_SSH:$R/train.json" "$SPARK_SSH:$R/arm_fit.json" "$D/"
+  mkdir -p frontend/public/prescan && cp "$D/prescan-splat.json" frontend/public/prescan/splat.json
+  $PY reality/exp/prescan_arm.py summary "$D"
+  say "끝 $(( (SECONDS - t0) / 60 ))분 → ./x live 뒤 http://localhost:5174/live?look=splat&view=free&prescan=1  (각재 테두리가 실물 프레임에 겹치는지 본다)"
+}
+
+cmd_joints() {  # 녹화된 관절 기록을 화면에 다시 흘린다(팔은 움직이지 않는다). 화면의 팔 모델이 따라 움직이는지 볼 때
+  need BROKER
+  local rec="${1:?./x joints <녹화 이름 또는 경로> [--loop]}"; shift || true
+  [ -d "$rec" ] || rec="data/scan-videos/$rec"
+  uv run --with paho-mqtt python tools/arm-bridge/joints_replay.py "$rec" --broker "$BROKER" --site "$SITE" --cell "$CELL" "$@"
 }
 
 cmd_thin() {  # 시점을 덜어 내며 지도가 버티는지(ADR 0038)
@@ -264,6 +350,6 @@ cmd_docs() { python3 tools/docs-index.py; }
 c="${1:-help}"; shift || true
 case "$c" in
   help|-h|--help) cmd_help ;;
-  status|scans|log|live|sim|sync|map|frame|thin|orbit|video|pull|scan|test|docs) "cmd_$c" "$@" ;;
+  status|scans|log|live|sim|sync|map|frame|thin|orbit|video|pull|prescan|joints|scan|test|docs) "cmd_$c" "$@" ;;
   *) echo "모르는 명령: $c"; cmd_help; exit 2 ;;
 esac

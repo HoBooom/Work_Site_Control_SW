@@ -375,6 +375,27 @@ export interface ArmDepth {
 }
 
 /**
+ * 팔의 지금 관절 각(ADR 0041). 브리지가 서보를 읽을 때마다 초당 10번까지 낸다. 화면의 팔 모델이 이 값으로 움직인다. QoS 0, retained 아님. 상태(arm/status)와 달리 단계가 없고 가볍다
+ */
+export interface ArmJoints {
+  v: 1;
+  /**
+   * 서보를 읽은 시각(epoch ms)
+   */
+  ts: number;
+  /**
+   * 모델 관절 각(도): shoulder_pan · shoulder_lift · elbow_flex · wrist_flex · wrist_roll
+   */
+  joints_deg: {
+    [k: string]: number;
+  };
+  /**
+   * servo 실물 서보를 읽은 값 · replay 녹화를 다시 흘린 것 · sim 가상 팔
+   */
+  source?: 'servo' | 'replay' | 'sim';
+}
+
+/**
  * innoworks/{site}/{cell}/arm/look. 서버→팔, QoS 1, retained 금지. 둘러보기 뒤 대상(연결핀)을 바라보는 자세로 간다(ADR 0029). 팔은 둘러보기와 같은 길(둘러보기 자세로 서서 → 밑동을 돌리고 → 그 자세)로 10°씩 움직이며 부하를 본다. 움직이는 동안 arm/status phase=scanning, step=look. 닿으면 searching으로 돌아와 그 자리에 선다(joints_deg = 모델 관절 이름)
  */
 export interface ArmLook {

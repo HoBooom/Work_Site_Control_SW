@@ -139,6 +139,35 @@ class Mqtt:
         self.c.disconnect()
 
 
+def cast_joints(bus, mqtt, to_deg, clock=time.time):
+    """서보 버스가 자리를 읽을 때마다 모델 관절 각을 arm/joints로도 내게 한다(초당 10번까지, ADR 0041). 화면의 팔 모델이 따라 움직인다.
+    읽는 횟수를 늘리지 않는다: 둘러보기·바라보기·따라가기가 이미 읽는 값만 낸다. 내기가 실패해도 팔 동작을 막지 않는다.
+    버스를 감싸지 않고 읽기 함수만 바꿔 끼운다: 버스는 같은 물건이라 다른 코드가 그대로 쓴다"""
+    if mqtt is None:
+        return bus
+    read, last = bus.positions, [0.0]
+
+    def positions(*a, **k):
+        pos = read(*a, **k)
+        t = clock()
+        if t - last[0] >= JOINTS_EVERY_S:
+            last[0] = t
+            try:
+                q = list(to_deg(pos))
+                if abs(q[4]) > 360:  # 손목 돌림이 눈금 이음매 너머로 읽힌 것(2873° = 약 −7°)은 모델 각으로
+                    q[4] = (q[4] + 180.0) % 360.0 - 180.0
+                mqtt.send("joints", {"joints_deg": {n: round(float(v), 2) for n, v in zip(SC.JOINTS, q)}, "source": "servo"})
+            except Exception:  # noqa: BLE001
+                pass
+        return pos
+
+    bus.positions = positions
+    return bus
+
+
+JOINTS_EVERY_S = 0.1
+
+
 class Bridge:
     def __init__(self, args):
         self.a = args
@@ -695,7 +724,7 @@ class Bridge:
             self.msg = "팔을 관측 자세로 못 올렸다(다시 하려면 브리지를 다시 띄운다): %s" % e
             log(self.msg)
 
-    def servo_bus(self):
+    def servo_bus(self):  # noqa: D401
         """우리 서보 드라이버(sts.Bus) 연결. 브리지가 한 번 열고 계속 쥐고 있는다: 이 보드는 닫았다 다시 열면 서보가 답하지 않을 때가 있어
         예전에는 팔을 쓸 때마다 USB를 리셋했는데, 그 리셋이 가끔 130초 걸렸다(2026-12-10, 14번에 6번).
         쥐고 있던 연결이 답하지 않으면(보드가 빠졌다 등) 그때만 놓고 리셋해서 다시 연다"""
@@ -709,7 +738,7 @@ class Bridge:
             self.release_servo()
         if not self.reset_board():
             log("서보 보드 리셋 못 함: 그래도 연결해 본다")
-        b = sts.Bus(ids=SC.Calib().ids)
+        b = cast_joints(sts.Bus(ids=SC.Calib().ids), getattr(self, "m", None), SC.Calib().to_deg)
         b.open()
         self._bus = b
         log("서보 연결을 열었다(%s): 이제 쥐고 있는다" % b.port)
