@@ -2,6 +2,7 @@ import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { prescanPlugin } from './prescan-plugin';
 
 // 저장소 맨 위(개발 기록 화면이 그림을 /@fs로 읽는다, ADR 0026)
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -15,7 +16,8 @@ const labApi = process.env.WELD_LAB_URL || 'http://localhost:8091';
 const remoteBroker = /^wss?:\/\//.test(process.env.VITE_BROKER_URL ?? '') ? process.env.VITE_BROKER_URL! : null;
 
 export default defineConfig(({ command }) => ({
-  plugins: [react()],
+  // 사전 스캔 만들기(연구자 대시보드 › 사전 스캔): 개발 서버가 ./x prescan을 돌린다(ADR 0042)
+  plugins: [react(), prescanPlugin(repoRoot)],
   define: {
     __REPO_ROOT__: JSON.stringify(repoRoot),
     ...(command === 'serve' && remoteBroker ? { 'import.meta.env.VITE_BROKER_URL': JSON.stringify('/mqtt') } : {}),

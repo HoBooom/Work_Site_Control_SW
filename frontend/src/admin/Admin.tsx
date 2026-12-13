@@ -15,6 +15,7 @@ import { Debug } from './Debug';
 import { DevLog } from './DevLog';
 import { Compare } from './Compare';
 import { WeldFxResearch } from '../weldfx/WeldFx';
+import { Prescan } from './Prescan';
 import { getMeta, type Filters, type Meta } from './api';
 import { Detail } from './Detail';
 import { List } from './List';
@@ -56,7 +57,7 @@ export default function Admin() {
   const pick = (key: NavKey) => {
     if (key === 'records') go(loc.filters);
     else if (key === 'analysis') go({ ...loc.filters, q: '', page: 1 }, null, false, 'analysis');
-    else if (key === 'debug' || key === 'devlog' || key === 'weldfx' || key === 'compare') go(loc.filters, null, false, key);
+    else if (key === 'debug' || key === 'devlog' || key === 'weldfx' || key === 'compare' || key === 'prescan') go(loc.filters, null, false, key);
     else return false;
     return true;
   };
@@ -68,6 +69,7 @@ export default function Admin() {
     devlog: '개발 기록',
     weldfx: '용접 외란',
     compare: '지도 비교',
+    prescan: '사전 스캔',
   };
   const pageTitle = TITLE[loc.ep ? 'list' : loc.view];
   useEffect(() => {
@@ -82,6 +84,8 @@ export default function Admin() {
           <p className="ad-sub" data-testid="admin-sub">
             {records
               ? (meta.error ?? (m ? `현장에서 가져온 기록 ${m.total.toLocaleString()}건 · ${clock(m.scanned_ts)}에 읽음` : '읽는 중'))
+              : loc.view === 'prescan'
+                ? '폰으로 돌며 찍은 영상을 올려 현장 대시보드의 사진 같은 바탕(가우시안 스플랫)을 다시 만든다. 학습은 Spark에서 돈다'
               : loc.view === 'debug'
                 ? '브로커에 오는 토픽을 그대로 받아 본다. 인식·팔·작업 상태가 어디서 막혔는지 가르는 화면'
                 : loc.view === 'compare'
@@ -114,6 +118,8 @@ export default function Admin() {
         <WeldFxResearch />
       ) : loc.view === 'compare' ? (
         <Compare />
+      ) : loc.view === 'prescan' ? (
+        <Prescan />
       ) : loc.view === 'analysis' ? (
         <Analysis filters={loc.filters} meta={m} tick={tick} onFilters={(f, replace) => go(f, null, replace, 'analysis')} />
       ) : (

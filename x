@@ -39,7 +39,7 @@ cmd_help() {
     status                MIC 팔 서비스 · Spark 인식 서비스 · 최근 둘러보기
     scans [n]             Spark의 둘러보기 목록(최근 n, 기본 10)
     log [mic|world|live]  기록 끝 40줄(-f를 붙이면 따라 본다)
-    live                  실물 화면(맥 프론트 5174 ↔ MIC 브로커) → /live, /field
+    live                  실물 화면(맥 프론트 5174 ↔ MIC 브로커) → / (작업 화면 · 로봇 트윈), /admin, /live
     sim                   가상 팔 시연(./init.sh sim)
 
   지도 (Spark에서 계산, 맥은 시키기만)
@@ -91,7 +91,7 @@ cmd_log() {
   esac
 }
 
-cmd_live() { need BROKER; say "http://localhost:5174/live  ·  /field"; VITE_BROKER_URL="ws://$BROKER:9001" npm run dev -w frontend -- --port 5174 --strictPort; }
+cmd_live() { need BROKER; say "http://localhost:5174/  (작업 화면 · 로봇 트윈)  ·  /admin  ·  /live"; VITE_BROKER_URL="ws://$BROKER:9001" npm run dev -w frontend -- --port 5174 --strictPort; }
 cmd_sim() { ./init.sh sim "$@"; }
 
 cmd_sync() {
@@ -146,7 +146,7 @@ cmd_prescan() {  # 폰으로 돌며 찍은 영상 → 사전 스캔 바탕(ADR 0
   if [ "${1:-}" = use ]; then  # 만들어 둔 것으로 바꾸기
     local f="data/phone/${2:?./x prescan use <이름>}/prescan-splat.json"
     [ -f "$f" ] || { echo "없다: $f"; exit 1; }
-    mkdir -p frontend/public/prescan && cp "$f" frontend/public/prescan/splat.json
+    mkdir -p frontend/public/prescan && cp "$f" frontend/public/prescan/splat.json && echo "$2" > frontend/public/prescan/name.txt
     say "바탕을 $2 로 바꿨다 → /live?look=splat&view=free&prescan=1"; return
   fi
   local video="${1:?./x prescan <영상 파일> [--name 이름] [--scan 둘러보기|latest] [--steps 15000] [--local-only] [--redo]}"; shift
@@ -201,7 +201,7 @@ cmd_prescan() {  # 폰으로 돌며 찍은 영상 → 사전 스캔 바탕(ADR 0
   $SSH "$SPARK_SSH" "$SP python -u reality/exp/phone_splat.py export data/phone/$name --no-arm --out data/phone/$name/prescan-splat.json 2>&1 | tail -1"
   say "6/6 대시보드에 놓기"
   rsync -a "$SPARK_SSH:$R/prescan-splat.json" "$SPARK_SSH:$R/align.json" "$SPARK_SSH:$R/train.json" "$SPARK_SSH:$R/arm_fit.json" "$D/"
-  mkdir -p frontend/public/prescan && cp "$D/prescan-splat.json" frontend/public/prescan/splat.json
+  mkdir -p frontend/public/prescan && cp "$D/prescan-splat.json" frontend/public/prescan/splat.json && echo "$name" > frontend/public/prescan/name.txt
   $PY reality/exp/prescan_arm.py summary "$D"
   say "끝 $(( (SECONDS - t0) / 60 ))분 → ./x live 뒤 http://localhost:5174/live?look=splat&view=free&prescan=1  (각재 테두리가 실물 프레임에 겹치는지 본다)"
 }

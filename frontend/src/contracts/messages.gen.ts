@@ -387,7 +387,11 @@ export interface ArmJoints {
    * 모델 관절 각(도): shoulder_pan · shoulder_lift · elbow_flex · wrist_flex · wrist_roll
    */
   joints_deg: {
-    [k: string]: number;
+    shoulder_pan: number;
+    shoulder_lift: number;
+    elbow_flex: number;
+    wrist_flex: number;
+    wrist_roll: number;
   };
   /**
    * servo 실물 서보를 읽은 값 · replay 녹화를 다시 흘린 것 · sim 가상 팔

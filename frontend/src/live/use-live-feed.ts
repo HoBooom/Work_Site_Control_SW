@@ -107,7 +107,8 @@ export function useLiveFeed() {
   const [now, setNow] = useState(Date.now());
   const rate = useRef<number[]>([]);
   const lastUrl = useRef<string | null>(null);
-  const brokerUrl = useMemo(defaultBrokerUrl, []);
+  // 주소의 ?broker= 가 먼저다(관제 화면과 같은 브로커에 붙는다)
+  const brokerUrl = useMemo(() => new URLSearchParams(window.location.search).get("broker") ?? defaultBrokerUrl(), []);
 
   useEffect(() => {
     if (!cell) return;

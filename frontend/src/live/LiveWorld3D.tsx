@@ -761,7 +761,7 @@ function Base({ at }: { at: [number, number, number] }) {
  * 프레임(ADR 0037): 지도 점에 맞춘 각재를 굵기 그대로의 네모 막대로 그린다. 높이 격자로는 기둥 사이 창과 위 가로대를 그릴 수 없다.
  * 마디(연결부 후보)는 파란 점으로
  */
-function FrameBars({ frame, wire = false }: { frame: NonNullable<LiveWorld["frame"]>; wire?: boolean }) {
+export function FrameBars({ frame, wire = false }: { frame: NonNullable<LiveWorld["frame"]>; wire?: boolean }) {
   const w = frame.profile;
   return (
     <group>

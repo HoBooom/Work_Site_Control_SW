@@ -12,6 +12,7 @@
 ./x map <scan> [옵션]    # Spark에서 지도 다시 계산(저장해 둔 모델 결과 사용) → 요약 + data/rebuild/<scan>.npz
 ./x map <scan> --publish # 위 + 화면(world·world/photo·world/splat)에 낸다. world/look·weld는 내지 않는다
 ./x frame [scan…]        # 지도 점을 프레임 실측과 견준다(표 + data/rebuild/frame-map.png). 화면의 각재는 지도 계산이 스스로 낸다(world.frame)
+# 화면: http://localhost:5174/ = 작업 화면 · 로봇 트윈(왼쪽 패널에 인지 맵, ADR 0042) · /admin?view=prescan = 폰 영상 올려 사전 스캔 다시 만들기
 ./x prescan <영상> [--name 이름] [--scan latest] [--local-only]   # 폰 영상 → 사전 스캔 바탕(팔 지움, 우리 좌표). 현장 절차 docs/prescan-site.md
 ./x joints <녹화> [--loop]   # 녹화된 관절 기록을 화면에만 흘린다(팔 모델이 따라 움직이는지)
 ./x orbit [scan]         # 네 방법을 같은 둘러보기·같은 서라운드 길로 견주는 영상 셋(완성본 · 만들어지는 과정 · Ours 스플랫) → data/wm/orbit/

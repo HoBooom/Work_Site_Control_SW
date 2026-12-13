@@ -1,0 +1,373 @@
+{
+ "peak": {
+  "fp32_4096": 18.1,
+  "tf32_4096": 40.2,
+  "fp16_4096": 90.3,
+  "bf16_4096": 90.5,
+  "int8_4096": 99.2,
+  "fp8_4096": 182.5,
+  "nvfp4_4096": 317.7,
+  "fp32_8192": 19.0,
+  "tf32_8192": 37.5,
+  "fp16_8192": 96.4,
+  "bf16_8192": 97.2,
+  "int8_8192": 117.4,
+  "fp8_8192": 193.6,
+  "nvfp4_8192": 349.3,
+  "copy_GBps": 226.9
+ },
+ "profile": {
+  "mono": {
+   "units": 8,
+   "wall_s_per_unit": 0.196,
+   "wall_s_per_unit_profiled": 0.302,
+   "gpu_kernel_s_per_unit": 0.203,
+   "gpu_busy_pct": 103.6,
+   "share_pct": {
+    "copy_cast": 25.1,
+    "gemm": 24.8,
+    "other": 21.8,
+    "elementwise": 14.9,
+    "attention": 7.0,
+    "sample": 4.1,
+    "norm_softmax": 2.4
+   },
+   "matmul_precision_pct": {
+    "gemm:fp16": 24.2,
+    "attention:fp16": 7.0,
+    "gemm:?": 0.6,
+    "gemm:fp32": 0.1
+   },
+   "gflop_per_unit": 4018.9,
+   "matmul_tflops": 62.1,
+   "kernels_per_unit": 1322
+  },
+  "det": {
+   "units": 8,
+   "wall_s_per_unit": 0.633,
+   "wall_s_per_unit_profiled": 0.785,
+   "gpu_kernel_s_per_unit": 0.611,
+   "gpu_busy_pct": 96.5,
+   "share_pct": {
+    "copy_cast": 58.7,
+    "elementwise": 14.4,
+    "gemm": 13.6,
+    "sample": 7.5,
+    "norm_softmax": 3.4,
+    "other": 1.4,
+    "attention": 1.0
+   },
+   "matmul_precision_pct": {
+    "gemm:fp16": 13.6,
+    "attention:fp16": 1.0,
+    "gemm:?": 0.0
+   },
+   "gflop_per_unit": 2668.9,
+   "matmul_tflops": 30.0,
+   "kernels_per_unit": 4521
+  },
+  "seg": {
+   "units": 8,
+   "wall_s_per_unit": 0.128,
+   "wall_s_per_unit_profiled": 0.193,
+   "gpu_kernel_s_per_unit": 0.11,
+   "gpu_busy_pct": 86.4,
+   "share_pct": {
+    "copy_cast": 34.0,
+    "gemm": 30.7,
+    "elementwise": 15.3,
+    "norm_softmax": 7.7,
+    "attention": 6.9,
+    "other": 5.1,
+    "sample": 0.3
+   },
+   "matmul_precision_pct": {
+    "gemm:fp16": 30.7,
+    "attention:fp16": 6.9,
+    "gemm:?": 0.0
+   },
+   "gflop_per_unit": 1648.6,
+   "matmul_tflops": 39.7,
+   "kernels_per_unit": 1886
+  },
+  "roma": {
+   "units": 8,
+   "wall_s_per_unit": 0.27,
+   "wall_s_per_unit_profiled": 0.386,
+   "gpu_kernel_s_per_unit": 0.261,
+   "gpu_busy_pct": 96.8,
+   "share_pct": {
+    "gemm": 34.0,
+    "copy_cast": 29.7,
+    "elementwise": 9.4,
+    "conv": 7.5,
+    "norm_softmax": 6.6,
+    "sample": 4.5,
+    "other": 4.3,
+    "attention": 4.0
+   },
+   "matmul_precision_pct": {
+    "gemm:bf16": 31.5,
+    "conv:bf16": 7.5,
+    "attention:bf16": 4.0,
+    "gemm:fp32": 1.3,
+    "gemm:?": 0.7,
+    "gemm:tf32": 0.5
+   },
+   "gflop_per_unit": 4231.6,
+   "matmul_tflops": 35.6,
+   "kernels_per_unit": 3864
+  }
+ },
+ "models": {
+  "mono": {
+   "지금": {
+    "per_unit_s": 0.2034,
+    "build_s": 3.3,
+    "peak_mem_gb": 2.27
+   },
+   "PyTorch 최선 (fp16 무게+복사 줄임)": {
+    "per_unit_s": 0.1505,
+    "build_s": 2.7,
+    "peak_mem_gb": 1.32,
+    "depth_rel_err_pct": 0.04,
+    "normal_deg": 0.26,
+    "speedup": 1.35
+   },
+   "TensorRT fp16": {
+    "per_unit_s": 0.2187,
+    "build_s": 35.8,
+    "peak_mem_gb": 0.7,
+    "first_call_s": 30.1,
+    "depth_rel_err_pct": 0.05,
+    "normal_deg": 0.27,
+    "speedup": 0.93
+   },
+   "TensorRT fp8": {
+    "per_unit_s": 0.1807,
+    "build_s": 48.0,
+    "peak_mem_gb": 1.32,
+    "calib_s": 1.5,
+    "quantized_layers": 150,
+    "first_call_s": 40.7,
+    "depth_rel_err_pct": 0.57,
+    "normal_deg": 0.88,
+    "speedup": 1.13
+   },
+   "TensorRT NVFP4": {
+    "per_unit_s": 0.1788,
+    "build_s": 18.0,
+    "peak_mem_gb": 1.95,
+    "calib_s": 0.9,
+    "quantized_layers": 150,
+    "first_call_s": 14.4,
+    "depth_rel_err_pct": 2.35,
+    "normal_deg": 3.34,
+    "speedup": 1.14
+   },
+   "작은 입력(res5)": {
+    "per_unit_s": 0.1037,
+    "build_s": 2.6,
+    "peak_mem_gb": 1.14,
+    "depth_rel_err_pct": 0.91,
+    "normal_deg": 1.74,
+    "speedup": 1.96
+   }
+  },
+  "det": {
+   "지금": {
+    "per_unit_s": 0.6312,
+    "build_s": 11.0,
+    "peak_mem_gb": 5.95
+   },
+   "PyTorch 최선 (어텐션 고침+compile)": {
+    "per_unit_s": 0.3191,
+    "build_s": 11.2,
+    "peak_mem_gb": 2.32,
+    "ref_boxes_found_pct": 98.5,
+    "boxes_ref": 340,
+    "boxes": 340,
+    "speedup": 1.98
+   },
+   "TensorRT": null,
+   "TensorRT fp8": null,
+   "TensorRT NVFP4": null,
+   "작은 모델(base)": {
+    "per_unit_s": 0.1298,
+    "build_s": 3.1,
+    "peak_mem_gb": 0.79,
+    "ref_boxes_found_pct": 59.1,
+    "boxes_ref": 340,
+    "boxes": 399,
+    "speedup": 4.86
+   }
+  },
+  "seg": {
+   "지금": {
+    "per_unit_s": 0.1633,
+    "build_s": 6.2,
+    "peak_mem_gb": 2.07
+   },
+   "PyTorch 최선 (fp16 무게)": {
+    "per_unit_s": 0.1493,
+    "build_s": 4.6,
+    "peak_mem_gb": 1.2,
+    "mask_iou_mean": 0.9996,
+    "mask_iou_min": 0.994,
+    "masks": 340,
+    "speedup": 1.09
+   },
+   "TensorRT fp16": {
+    "per_unit_s": 0.1644,
+    "build_s": 67.7,
+    "peak_mem_gb": 1.14,
+    "first_call_s": 60.1,
+    "mask_iou_mean": 0.9994,
+    "mask_iou_min": 0.993,
+    "masks": 340,
+    "speedup": 0.99
+   },
+   "TensorRT fp8": {
+    "per_unit_s": 0.1819,
+    "build_s": 86.9,
+    "peak_mem_gb": 1.65,
+    "calib_s": 1.1,
+    "quantized_layers": 344,
+    "first_call_s": 81.1,
+    "mask_iou_mean": 0.9292,
+    "mask_iou_min": 0.319,
+    "masks": 340,
+    "speedup": 0.9
+   },
+   "TensorRT NVFP4": {
+    "per_unit_s": 0.2017,
+    "build_s": 35.2,
+    "peak_mem_gb": 1.73,
+    "calib_s": 1.3,
+    "quantized_layers": 344,
+    "first_call_s": 29.2,
+    "mask_iou_mean": 0.7991,
+    "mask_iou_min": 0.043,
+    "masks": 340,
+    "speedup": 0.81
+   },
+   "작은 모델(tiny)": {
+    "per_unit_s": 0.0767,
+    "build_s": 0.4,
+    "peak_mem_gb": 0.85,
+    "mask_iou_mean": 0.876,
+    "mask_iou_min": 0.113,
+    "masks": 340,
+    "speedup": 2.13
+   }
+  },
+  "roma": {
+   "지금": {
+    "per_unit_s": 0.2704,
+    "build_s": 4.5,
+    "peak_mem_gb": 3.23
+   },
+   "PyTorch 최선 (compile)": {
+    "per_unit_s": 0.1429,
+    "build_s": 4.2,
+    "peak_mem_gb": 2.16,
+    "endpoint_px_median": 0.073,
+    "endpoint_px_p90": 0.57,
+    "matches_ref": 349366,
+    "matches": 349677,
+    "speedup": 1.89
+   },
+   "TensorRT bf16": {
+    "per_unit_s": 0.2862,
+    "build_s": 24.9,
+    "peak_mem_gb": 3.13,
+    "first_call_s": 18.1,
+    "endpoint_px_median": 0.0,
+    "endpoint_px_p90": 0.0,
+    "matches_ref": 349366,
+    "matches": 349366,
+    "speedup": 0.94
+   },
+   "TensorRT fp8": {
+    "per_unit_s": 0.3631,
+    "build_s": 78.3,
+    "peak_mem_gb": 4.16,
+    "calib_s": 1.9,
+    "quantized_layers": 342,
+    "first_call_s": 72.7,
+    "endpoint_px_median": 3.527,
+    "endpoint_px_p90": 11.5,
+    "matches_ref": 349366,
+    "matches": 359293,
+    "speedup": 0.74
+   },
+   "TensorRT NVFP4": {
+    "per_unit_s": 0.3604,
+    "build_s": 48.7,
+    "peak_mem_gb": 4.16,
+    "calib_s": 1.9,
+    "quantized_layers": 342,
+    "first_call_s": 43.1,
+    "endpoint_px_median": 38.235,
+    "endpoint_px_p90": 83.19,
+    "matches_ref": 349366,
+    "matches": 309376,
+    "speedup": 0.75
+   },
+   "빠른 설정+compile": {
+    "per_unit_s": 0.074,
+    "build_s": 5.0,
+    "peak_mem_gb": 1.76,
+    "endpoint_px_median": 0.44,
+    "endpoint_px_p90": 2.72,
+    "matches_ref": 349366,
+    "matches": 225993,
+    "speedup": 3.65
+   }
+  }
+ },
+ "vit": {
+  "input_shape": [
+   1,
+   3,
+   658,
+   1064
+  ],
+  "pytorch fp32": {
+   "ms": 298.59,
+   "rel_err_vs_fp32": 0.0
+  },
+  "pytorch fp16": {
+   "ms": 56.43,
+   "rel_err_vs_fp32": 0.00246
+  },
+  "inductor fp16": {
+   "ms": 52.54,
+   "rel_err_vs_fp32": 0.00209,
+   "build_s": 10.2
+  },
+  "tensorrt fp16": {
+   "ms": 50.88,
+   "rel_err_vs_fp32": 0.01094,
+   "build_s": 32.7
+  },
+  "tensorrt bf16": {
+   "ms": 58.17,
+   "rel_err_vs_fp32": 0.02184,
+   "build_s": 13.4
+  },
+  "tensorrt fp8": {
+   "ms": 43.68,
+   "rel_err_vs_fp32": 0.12758,
+   "build_s": 15.5
+  },
+  "tensorrt nvfp4": {
+   "error": "AttributeError('\\'NoneType\\' object has no attribute \\'axis\\'\\n\\nWhile executing %dynamic_block_quantize_op : [num_users=1] = call_function[target=torch.ops.tensorrt.dynamic_block_quantize_op.default](args = (%x, 16, %bb_patch_embed_proj_input_quantizer__amax, 4, 2, 8, 4, Float), kwargs = {})\\nOrigi"
+  },
+  "tensorrt int8": {
+   "ms": 39.1,
+   "rel_err_vs_fp32": 1.22376,
+   "build_s": 99.4
+  }
+ }
+}

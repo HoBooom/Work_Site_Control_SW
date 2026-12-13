@@ -37,7 +37,7 @@
 ./x status           # MIC 팔 브리지 · Spark 서비스 · 최근 둘러보기
 ./x map latest       # Spark에서 지도 다시 계산(--publish로 화면에)
 ./x frame            # 지도를 프레임 실측과 견준 표
-./x live             # 실물 화면 http://localhost:5174/live · /field
+./x live             # 실물 화면 http://localhost:5174/ (작업 화면 · 로봇 트윈) · /admin · /live
 ./x test reality     # 단위 검사(sim · server · lab · all)
 digital-twin/harness/check.sh   # 트윈·관제 검사 L0~L4
 ```

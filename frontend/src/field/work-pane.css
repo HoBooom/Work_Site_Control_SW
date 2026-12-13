@@ -1,0 +1,33 @@
+/* 관제 화면 왼쪽 패널의 작업 화면(인지 맵, ADR 0042) */
+.work-pane { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 340px; }
+.work-stage { position: relative; flex: 1; min-height: 260px; border-radius: 12px; overflow: hidden; background: #e9ebee; }
+.work-stage canvas { touch-action: none; }
+.work-badge { position: absolute; left: 10px; top: 10px; padding: 4px 10px; border-radius: 999px; font-size: 13px; background: rgba(23, 26, 32, 0.82); color: #fff; }
+.work-badge[data-stale='1'] { background: rgba(255, 255, 255, 0.9); color: #5c5e62; }
+.work-inset { position: absolute; top: 10px; right: 10px; width: 34%; max-width: 200px; border-radius: 8px; overflow: hidden; background: #171a20; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12); }
+.work-inset img { display: block; width: 100%; aspect-ratio: 960 / 600; object-fit: cover; }
+.work-inset div { aspect-ratio: 960 / 600; display: grid; place-items: center; color: #8e8e8e; font-size: 12px; }
+.work-inset span { position: absolute; left: 6px; bottom: 4px; font-size: 11px; color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
+.work-tools { position: absolute; left: 10px; right: 10px; bottom: 10px; display: flex; gap: 8px; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; }
+.work-seg { display: flex; border-radius: 10px; overflow: hidden; background: rgba(255, 255, 255, 0.94); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12); }
+.work-seg button, .work-toggle { min-height: 40px; padding: 0 12px; border: 0; background: transparent; font: inherit; font-size: 14px; color: #393c41; cursor: pointer; }
+.work-seg button[aria-pressed='true'], .work-toggle[aria-pressed='true'] { background: #3e6ae1; color: #fff; }
+.work-toggle { border-radius: 10px; background: rgba(255, 255, 255, 0.94); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12); }
+.work-toggle:disabled { color: #8e8e8e; cursor: default; }
+.work-tip { position: absolute; left: 50%; bottom: 58px; transform: translateX(-50%); padding: 3px 10px; border-radius: 999px; font-size: 12px; color: #5c5e62; background: rgba(255, 255, 255, 0.8); white-space: nowrap; pointer-events: none; }
+.work-foot { flex: none; display: flex; flex-direction: column; gap: 8px; }
+.work-steps { list-style: none; margin: 0; padding: 0; display: flex; gap: 4px; }
+.work-steps li { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 2px; border-radius: 8px; background: #fff; font-size: 12px; color: #8e8e8e; text-align: center; line-height: 1.2; }
+.work-steps li i { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 12px; background: #e9ebee; color: #5c5e62; }
+.work-steps li[data-status='active'] { color: #171a20; font-weight: 500; box-shadow: inset 0 0 0 2px #3e6ae1; }
+.work-steps li[data-status='active'] i { background: #3e6ae1; color: #fff; }
+.work-steps li[data-status='done'] { color: #393c41; }
+.work-steps li[data-status='done'] i { background: #171a20; color: #fff; }
+.work-now { display: flex; align-items: center; gap: 10px; }
+.work-now-text { flex: 1; min-width: 0; font-size: 16px; font-weight: 500; }
+.work-now-text[data-halted]:not([data-halted='']) { color: #c2261c; }
+.work-now .btn { flex: none; min-height: 44px; }
+.work-switch { display: flex; border-radius: 10px; overflow: hidden; background: #fff; flex: none; }
+.work-switch button { flex: 1; min-height: 44px; border: 0; background: transparent; font: inherit; font-size: 15px; color: #393c41; cursor: pointer; }
+.work-switch button[aria-pressed='true'] { background: #171a20; color: #fff; }
+.panel-live-head { font-size: 15px; color: var(--pewter); padding: 6px 4px 0; flex: none; }
