@@ -367,9 +367,11 @@ class Bridge:
                     self.servo_health()
                 for name, msg in self.inbox():
                     if name == "scan":
+                        self.jog_q = None
                         self.scan(msg, read)
                         continue
                     if name == "look":
+                        self.jog_q = None
                         self.look(msg, read)
                         continue
                     if name == "servo":  # 서보 하나만 힘 빼기·주기(손으로 줄 풀기, 2026-12-11). 팔은 움직이지 않는다
@@ -379,6 +381,7 @@ class Bridge:
                         self.camera_cmd(msg, read)
                         continue
                     if name == "decision" and msg.get("trace"):  # 지도로 낸 이음선 경로(ADR 0030): follow5 대신 우리 서보 드라이버로
+                        self.jog_q = None
                         self.weld(msg, read)
                         continue
                     if not self.a.camera_only and self.on_message(name, msg):
@@ -803,7 +806,8 @@ class Bridge:
         q_read = cal.to_deg(bus.positions())
         base = getattr(self, "jog_q", None)
         # 위팔은 무게로 목표보다 1~2° 덜 가 있다(닿으면 더): 위팔만 문턱을 넓혀 버튼이 계속 먹게(2026-12-12 사용자: 너무 제한됨)
-        lim = [3.0, 8.0, 3.0, 3.0]
+        # 팔꿈치도 무게로 3°쯤 처진다(A 자리, 2026-12-13): 3°로 두면 읽은 각에서 다시 시작해 누를 때마다 내려갔다. 다른 동작 뒤에는 look·weld가 jog_q를 지운다
+        lim = [8.0, 8.0, 8.0, 8.0]
         if base is None or any(abs(a - b) > m for a, b, m in zip(base[:4], q_read[:4], lim)):
             base = list(q_read)
         cal.allow(q_read)
