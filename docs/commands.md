@@ -14,6 +14,7 @@
 ./x frame [scan…]        # 지도 점을 프레임 실측과 견준다(표 + data/rebuild/frame-map.png). 화면의 각재는 지도 계산이 스스로 낸다(world.frame)
 # 화면: http://localhost:5174/ = 작업 화면 · 로봇 트윈(왼쪽 패널에 인지 맵, ADR 0042) · /admin?view=prescan = 폰 영상 올려 사전 스캔 다시 만들기
 ./x demo [떠 둔 화면]   # 시연: 연결부 A·B·C 중 C 제안 → 승인 → 스파이더 용접 → 완료 알림(이 맥만으로, http://localhost:5173/?snap=frame-demo, ADR 0043)
+node tools/mock/record_demo.mjs   # ./x demo가 떠 있을 때: 제안 → 승인 → 용접 → 완료 → 합격을 1920×1080으로 녹화(data/demo/joint-demo.mp4)
 ./x prescan <영상> [--name 이름] [--scan latest] [--local-only]   # 폰 영상 → 사전 스캔 바탕(팔 지움, 우리 좌표). 현장 절차 docs/prescan-site.md
 ./x joints <녹화> [--loop]   # 녹화된 관절 기록을 화면에만 흘린다(팔 모델이 따라 움직이는지)
 ./x orbit [scan]         # 네 방법을 같은 둘러보기·같은 서라운드 길로 견주는 영상 셋(완성본 · 만들어지는 과정 · Ours 스플랫) → data/wm/orbit/
