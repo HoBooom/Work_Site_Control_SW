@@ -274,35 +274,6 @@ cmd_thin() {  # 시점을 덜어 내며 지도가 버티는지(ADR 0038)
   say "표 원본 data/rebuild/thin-$scan.json"
 }
 
-cmd_orbit() {  # 네 방법을 같은 서라운드 길로 견주는 2×2 영상(ADR 0039)
-  need SPARK_SSH
-  local scan="${1:-latest}"
-  [ "$scan" = latest ] && scan="$(latest_scan)"
-  scan="${scan##*/}"
-  local O=data/wm/orbit E=reality/exp/orbit_compare.py
-  [ -f "data/rebuild/$scan.npz" ] || cmd_map "$scan"
-  mkdir -p data/scans
-  rsync -a --exclude cache --exclude matches.npz --exclude map_v2.npz "$SPARK_SSH:$SPARK_DIR/data/scans/$scan/" "data/scans/$scan/"
-  say "서라운드 길 내보내기"
-  $PY $E export "data/scans/$scan" "data/rebuild/$scan.npz" $O
-  cmd_sync >/dev/null
-  $SSH "$SPARK_SSH" "mkdir -p $SPARK_DIR/$O"
-  rsync -a --delete $O/cosmos_in $O/neo_in $O/path.json "$SPARK_SSH:$SPARK_DIR/$O/"
-  say "Spark: 깊이 모델 하나(1판) → Cosmos3 → NeoVerse (NeoVerse 동안 지도·실시간 서비스를 내렸다가 다시 띄운다, 약 6분)"
-  $SSH "$SPARK_SSH" "cd $SPARK_DIR && R=\$HOME/$SPARK_DIR/$O && rm -rf \$R/cosmos_out \$R/neo_out && \
-    HF_HUB_OFFLINE=1 PATH=$SPARK_ENV:\$PATH python -u reality/world.py --replay data/scans/$scan --site $SITE --cell $CELL --depth mapanything-mv --out data/rebuild/v1-$scan.json > data/rebuild/v1-$scan.log 2>&1; \
-    HF_HUB_OFFLINE=1 \$HOME/env_cosmos/bin/python reality/exp/wm_cosmos.py \$R/cosmos_in \$R/cosmos_out --rings orbit --variants true > \$R/cosmos.log 2>&1; \
-    export BROKER=$BROKER:1883 LIVE_ENV=\$HOME/env_dp2 DEPTH=depthpro2-b LIVE_FOV=50.8 RATE=10; \
-    bash reality/spark.sh stop live; bash reality/spark.sh stop world; \
-    (cd \$HOME/src/wm/NeoVerse && HF_HUB_OFFLINE=1 \$HOME/env_neo/bin/python \$HOME/$SPARK_DIR/reality/exp/wm_neoverse.py \$R/neo_in \$R/neo_out --chase \$R/neo_in --context 16 --prior > \$R/neo.log 2>&1); \
-    bash reality/spark.sh start world; bash reality/spark.sh start live" | tail -4
-  rsync -a "$SPARK_SSH:$SPARK_DIR/$O/cosmos_out" "$SPARK_SSH:$SPARK_DIR/$O/neo_out" $O/
-  rsync -a "$SPARK_SSH:$SPARK_DIR/data/rebuild/v1-$scan.json" data/rebuild/
-  $PY $E render $O --ours "data/rebuild/$scan.npz" --v1 "data/rebuild/v1-$scan.json"
-  $PY $E grid $O --out $O/orbit-compare.mp4
-  say "영상 $O/orbit-compare.mp4"
-}
-
 cmd_video() {
   need SPARK_SSH
   local rec="${1:?./x video <녹화 이름 또는 경로> [도]}" deg="${2:-6}"

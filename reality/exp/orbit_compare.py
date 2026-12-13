@@ -255,12 +255,17 @@ def _fonts():
     return ImageFont.truetype(FONT, 29), ImageFont.truetype(FONT, 20), ImageFont.truetype(FONT, 24)
 
 
+CLEAN = False  # 글씨 없는 판(--clean): 머리띠·딱지·시계·발 글씨를 그리지 않는다. 편집 프로그램에서 직접 얹을 때
+
+
 def _panel(canvas, dr, q: int, img, line2: str, chip: tuple[str, tuple] | None, fonts) -> None:
     """한 칸: 그림 + 머리띠(이름, 둘째 줄: 입력·시간) + 오른쪽 상태 딱지"""
     big, small, mid = fonts
     x, y = WHERE[q]
     if img is not None:
         canvas.paste(img, (x, y))
+    if CLEAN:
+        return
     dr.rectangle([x, y, x + W, y + HEAD], fill=(255, 244, 214) if q == 4 else (255, 255, 255))
     dr.text((x + 16, y + 5), LABELS[q], font=big, fill=(20, 30, 60))
     dr.text((x + 18, y + 44), line2, font=small, fill=(70, 76, 88))
@@ -271,7 +276,7 @@ def _panel(canvas, dr, q: int, img, line2: str, chip: tuple[str, tuple] | None, 
         dr.text((x + W - tw - 27, y + 22), text, font=mid, fill=(255, 255, 255))
 
 
-def _encode(tmp: Path, order: list[int], fps: float, dst: str) -> None:
+def _encode(tmp: Path, order: list[int], fps: float, dst: str, crop: str = "") -> None:
     import subprocess  # noqa: PLC0415
 
     lst = tmp / "list.txt"
@@ -279,8 +284,15 @@ def _encode(tmp: Path, order: list[int], fps: float, dst: str) -> None:
     # H.264: libx264가 있으면 그것, 없으면 맥의 하드웨어 인코더(anaconda의 ffmpeg에는 libx264가 없다)
     enc = subprocess.run(["ffmpeg", "-hide_banner", "-encoders"], capture_output=True, text=True).stdout
     codec = ["-c:v", "libx264", "-crf", "18"] if "libx264" in enc else ["-c:v", "h264_videotoolbox", "-b:v", "14M"]
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(lst), "-vf", f"fps={fps},format=yuv420p",
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(lst), "-vf", (crop + "," if crop else "") + f"fps={fps},format=yuv420p",
                     *codec, "-movflags", "+faststart", str(dst)], check=True)
+
+
+def _encode_cells(tmp: Path, order: list[int], fps: float, dst: str) -> None:
+    """글씨 없는 판: 네 칸을 방법마다 파일 하나씩으로도 낸다(편집에서 배치를 직접 정할 때)"""
+    names = {1: "1-depth-only", 2: "2-cosmos3", 3: "3-neoverse", 4: "4-ours"}
+    for q, (x, y) in WHERE.items():
+        _encode(tmp, order, fps, str(Path(dst).with_name(f"{Path(dst).stem}-{names[q]}.mp4")), crop=f"crop={W}:{H}:{x}:{y}")
 
 
 def load_times(out: Path) -> dict:
@@ -320,7 +332,7 @@ def cmd_final(a) -> None:
     n = len(path["path_world_to_cam"])
     cells = {1: frames_of(out, "v1", n), 2: frames_of(out, "cosmos", n), 3: frames_of(out, "neo", n), 4: frames_of(out, "ours", n)}
     fonts = _fonts()
-    tmp = out / "grid"
+    tmp = out / ("grid_clean" if CLEAN else "grid")
     tmp.mkdir(exist_ok=True)
     last = {}
     for k in range(n):
@@ -332,6 +344,9 @@ def cmd_final(a) -> None:
                 last[q] = Image.open(f).convert("RGB").resize((W, H), Image.BICUBIC)
             m = T[str(q)]
             _panel(canvas, dr, q, last.get(q), f"입력 {m['input']}", (f"{m['seconds']:.0f}초", (40, 60, 110) if q != 4 else (190, 120, 20)), fonts)
+        if CLEAN:
+            canvas.save(tmp / f"{k:04d}.jpg", quality=95)
+            continue
         dr.line([(W, 0), (W, 2 * H)], fill=(20, 22, 26), width=4)
         dr.line([(0, H), (2 * W, H)], fill=(20, 22, 26), width=4)
         ang = 0 if k < N_IN else round(360 * (k - N_IN) / (N_ORBIT - 1))
@@ -343,6 +358,8 @@ def cmd_final(a) -> None:
         canvas.save(tmp / f"{k:04d}.jpg", quality=93)
     order = list(range(n)) + [k for _ in range(a.loops - 1) for k in range(N_IN, n)]
     _encode(tmp, order, a.fps, a.out)
+    if CLEAN:
+        _encode_cells(tmp, order, a.fps, a.out)
     print(f"완성본 {a.out}: {len(order) / a.fps:.1f}초 · {2 * W}×{2 * H}")
 
 
@@ -407,7 +424,7 @@ def cmd_progress(a) -> None:
     t_neo = arm_end + float(neo["seconds"])
     files = {2: frames_of(out, "cosmos", n), 3: frames_of(out, "neo", n)}
     t_end = max(maps[1]["t_final"], maps[4]["t_final"], t_neo, cos_ready[-1]) + a.tail
-    tmp = out / "progress"
+    tmp = out / ("progress_clean" if CLEAN else "progress")
     tmp.mkdir(exist_ok=True)
     total = int(math.ceil(t_end / a.speed * a.fps))
     cache: dict = {}
@@ -449,6 +466,9 @@ def cmd_progress(a) -> None:
             seen = sum(1 for v in arrive.values() if v <= t)
             chip = (f"영상 받는 중 {seen}/{len(views)}" if t < arm_end else "재구성 · 생성 중", (120, 124, 134))
         _panel(canvas, dr, 3, img, f"입력 {neo['input']}", chip, fonts)
+        if CLEAN:
+            canvas.save(tmp / f"{i:04d}.jpg", quality=95)
+            continue
         dr.line([(W, 0), (W, 2 * H)], fill=(20, 22, 26), width=4)
         dr.line([(0, H), (2 * W, H)], fill=(20, 22, 26), width=4)
         # 가운데 시계와 팔 진행 띠
@@ -464,6 +484,8 @@ def cmd_progress(a) -> None:
         dr.text((16, 2 * H - 27), foot, font=fonts[1], fill=(210, 214, 222))
         canvas.save(tmp / f"{i:04d}.jpg", quality=92)
     _encode(tmp, list(range(total)), a.fps, a.out)
+    if CLEAN:
+        _encode_cells(tmp, list(range(total)), a.fps, a.out)
     print(f"과정 {a.out}: {total / a.fps:.1f}초(실제 {t_end:.0f}초 · {a.speed:.0f}배속). 완성 시각: 1판 {maps[1]['t_final']:.0f} · Cosmos {cos_ready[-1]:.0f} · NeoVerse {t_neo:.0f} · Ours {maps[4]['t_final']:.0f}초")
 
 
@@ -476,6 +498,12 @@ def cmd_splat(a) -> None:
     tj = json.loads((out / "splat_full" / "timing.json").read_text())
     n, (SW, SH) = len(pj["path_world_to_cam"]), pj["size"]
     big, small = ImageFont.truetype(FONT, 40), ImageFont.truetype(FONT, 26)
+    n_in = int(pj.get("n_in", 0))
+    order = list(range(n)) + [k for _ in range(a.loops - 1) for k in range(n_in, n)]
+    if CLEAN:                                   # 그린 장면 그대로(글씨 없음)
+        _encode(out / "splat_full", order, pj.get("fps", 24), a.out)
+        print(f"스플랫(글씨 없음) {a.out}: {len(order) / pj.get('fps', 24):.1f}초 · {SW}×{SH} · {a.loops}바퀴")
+        return
     tmp = out / "splat_video"
     tmp.mkdir(exist_ok=True)
     for k in range(n):
@@ -485,8 +513,8 @@ def cmd_splat(a) -> None:
         dr.text((44, 34), "Ours: 지도 + 가우시안 스플랫", font=big, fill=(20, 30, 60))
         dr.text((46, 88), f"가우시안 {tj['count']:,}개 · 배우기 {tj['train_s']:.0f}초 · 지도의 점과 자세에서 시작", font=small, fill=(70, 76, 88))
         im.save(tmp / f"{k:04d}.jpg", quality=93)
-    _encode(tmp, list(range(n)), pj.get("fps", 24), a.out)
-    print(f"스플랫 {a.out}: {n / pj.get('fps', 24):.1f}초 · {SW}×{SH}")
+    _encode(tmp, order, pj.get("fps", 24), a.out)
+    print(f"스플랫 {a.out}: {len(order) / pj.get('fps', 24):.1f}초 · {SW}×{SH}")
 
 
 def main() -> None:
@@ -525,7 +553,12 @@ def main() -> None:
     sp = sub.add_parser("splat")
     sp.add_argument("root")
     sp.add_argument("--out", required=True)
+    sp.add_argument("--loops", type=int, default=1, help="둘레를 몇 바퀴")
+    for q_ in (g, pr, sp):
+        q_.add_argument("--clean", action="store_true", help="글씨 없이 그림만(완성본·과정은 방법마다 파일 하나씩도 낸다)")
     a = ap.parse_args()
+    global CLEAN
+    CLEAN = bool(getattr(a, "clean", False))
     {"export": cmd_export, "render": cmd_render, "times": cmd_times, "final": cmd_final, "progress": cmd_progress, "splat": cmd_splat}[a.cmd](a)
 
 

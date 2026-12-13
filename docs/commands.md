@@ -15,6 +15,7 @@
 ./x prescan <영상> [--name 이름] [--scan latest] [--local-only]   # 폰 영상 → 사전 스캔 바탕(팔 지움, 우리 좌표). 현장 절차 docs/prescan-site.md
 ./x joints <녹화> [--loop]   # 녹화된 관절 기록을 화면에만 흘린다(팔 모델이 따라 움직이는지)
 ./x orbit [scan]         # 네 방법을 같은 둘러보기·같은 서라운드 길로 견주는 영상 셋(완성본 · 만들어지는 과정 · Ours 스플랫) → data/wm/orbit/
+#   글씨 없는 판(편집용): orbit_compare.py final|progress|splat ... --clean [--loops 2] → data/wm/orbit/clean/ (방법마다 파일 하나씩도)
 ./x thin [scan] [몫,…]   # 시점을 덜어 내며(100,75,…,15%) 지도·프레임이 버티는지와 시간(ADR 0038)
 ./x video <녹화> [도]    # 둘러보기 녹화 → 다시 돌리기 형식(기본 6°마다 = 약 108시점) → Spark로
 ./x scan [preset] [--record] [--stop]   # 실물 팔 둘러보기 신호(arm/scan). 팔이 움직인다: 물어본 뒤 보낸다
