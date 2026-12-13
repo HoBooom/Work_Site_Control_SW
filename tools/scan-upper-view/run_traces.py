@@ -153,7 +153,7 @@ for corner in a.order.split(","):
         pid = "frame-%s-all-%d" % (corner, int(time.time()) % 100000)
         msg = {"v": 1, "ts": int(time.time() * 1000), "plan_id": pid, "task_id": "frame-trace", "approve": True,
                "trace": {"label": "%s 모서리" % corner, "joints_path": [[round(x, 2) for x in q] for q in path],
-                         "return_deg": tr[corner]["look_deg"], "step_ms": a.step_ms, "dwell_ms": 1200,
+                         "return_deg": cp.get("return_deg") or tr[corner]["look_deg"], "step_ms": a.step_ms, "dwell_ms": 1200,
                          "laser_px": cp.get("laser_px"), "max_laser_miss": a.max_laser_miss, "smooth": a.smooth, "waypoint": a.waypoint, "vis": cp.get("vis"), "dwell_s": cp.get("dwell_s"), "descend": cp.get("descend"), "glide": cp.get("glide"), "arc": cp.get("arc"), "glide_lead": cp.get("glide_lead"), "live_interp": cp.get("live_interp"), "beam_px": tr[corner].get("beam_px"),
                          **({"exposure": float(a.exposure)} if a.exposure and float(a.exposure) > 0 else {})}}
         log("  레이저 이어 가기", corner, " → ".join(cp["order"]), "점", len(cp["joints_path"]))
