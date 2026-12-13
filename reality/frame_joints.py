@@ -159,7 +159,7 @@ def find_joints(rig: recon.Rig, frames: list[dict], dets: list[dict], tol_mm: fl
     return joints
 
 
-def group_corners(joints: list[dict], link_mm: float = 80.0) -> list[dict]:
+def group_corners(joints: list[dict], link_mm: float = 40.0) -> list[dict]:
     """이음부(브래킷 하나하나)를 프레임 모서리로 묶는다: link_mm 안으로 이어지는 것끼리 한 모서리.
     모서리 자리 = 본 시점 수로 무게를 준 평균. 실물(2026-12-11 frame): 브래킷 11개 → 오른쪽·왼쪽 위 모서리 둘(+ 외톨이)"""
     n = len(joints)

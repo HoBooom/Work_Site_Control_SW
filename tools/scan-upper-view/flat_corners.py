@@ -10,7 +10,7 @@ for rings in (["near"], ["mid"], ["near", "mid"]):
     print(rings, len(frames))
 rig = recon.real_rig(D)
 frames = [{"joints_deg": v["joints_deg"]} for v in views if v.get("ring") in ("near", "mid")]
-corners = FJ.group_corners([j for j in joints if j["n_views"] >= 8], 80)
+corners = FJ.group_corners([j for j in joints if j["n_views"] >= 8], 40)
 for c in corners:
     c["look"] = FJ.corner_look(rig, c["xyz_mm"], frames)
     print(c["id"], [round(v) for v in c["xyz_mm"]], {k: c[k] for k in c if k not in ("xyz_mm", "look", "members")}, c["look"])

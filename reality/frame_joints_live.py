@@ -117,7 +117,7 @@ def main() -> None:
     ap.add_argument("--radius-mm", type=float, default=35.0)
     ap.add_argument("--min-views", type=int, default=3)
     ap.add_argument("--rings", default="up,up2,up3")
-    ap.add_argument("--corner-mm", type=float, default=80.0, help="이음부를 한 모서리로 묶는 거리")
+    ap.add_argument("--corner-mm", type=float, default=40.0, help="이음부를 한 모서리로 묶는 거리")
     ap.add_argument("--corner-min-views", type=int, default=8, help="모서리로 내려면 본 시점 수 합")
     ap.add_argument("--save-dir", default="data/scans")
     a = ap.parse_args()
