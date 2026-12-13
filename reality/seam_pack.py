@@ -27,15 +27,16 @@ def main():
         for c in it["corners"]:
             r = R.get(it["image"] + "/" + c["id"], {"corner": "ok", "seams": {}})
             ok = r["corner"] != "bad"
-            corners.append({"id": c["id"], "node_px": c["node_px"], "visible": ok, "dist_mm": c["dist_mm"]})
+            corners.append({"id": c["id"], "node_px": c["node_px"], "visible": ok, "dist_mm": c["dist_mm"], "complete": True})
             if not ok:
                 continue
             cv2.circle(img, tuple(int(v) for v in c["node_px"]), 6, (0, 0, 255), -1)
             cv2.putText(img, c["id"], (int(c["node_px"][0]) + 8, int(c["node_px"][1]) + 22), 0, 0.7, (0, 0, 255), 2)
             for s in c["seams"]:
                 v = r["seams"].get(s["id"])
-                if not v:
+                if not v:  # 손대지 않은 밑그림: 그 코너 둘레만 학습에서 뺀다(2026-12-13, 사진 전체를 빼면 같은 사진의 다른 코너 선도 잃는다)
                     complete = False
+                    corners[-1]["complete"] = False
                     continue
                 if v["state"] == "none":
                     seams.append({"corner": c["id"], "name": s["id"], "present": False})

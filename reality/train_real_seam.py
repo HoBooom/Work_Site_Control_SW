@@ -47,7 +47,8 @@ def load(d: Path, line_w: int = 3):
                 cv2.line(y, tuple(p0), tuple(p1), 1, line_w, cv2.LINE_AA)
         if not it["complete"]:
             for c in it["corners"]:
-                cv2.circle(v, tuple((np.array(c["node_px"]) * S).astype(int)), 40, 0, -1)
+                if not c.get("complete", False):  # 코너마다 표시가 있으면 안 끝낸 코너만(2026-12-13)
+                    cv2.circle(v, tuple((np.array(c["node_px"]) * S).astype(int)), 40, 0, -1)
         for c in it["corners"]:
             if not c["visible"]:
                 cv2.circle(v, tuple((np.array(c["node_px"]) * S).astype(int)), 30, 0, -1)
