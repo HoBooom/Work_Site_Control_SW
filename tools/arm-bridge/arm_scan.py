@@ -880,6 +880,8 @@ class Scanner:
                         self.bus.set_speed(min(self.speed, TRACE_SPEED), accel=10)
                         self._gliding = True
                         self._g0k = k
+                        if not self.contact:  # 닿음을 찾으며 내려가지 않은 획(가르친 자세로 바로 짚기, B·C)도 미끄러지는 동안은 닿은 것으로(아크광, 2026-12-13)
+                            self.contact, self.contact_air, self._gl = True, 0.0, []
                     qc = list(path[k])
                     if glide_lead and self._qr_prev is not None:  # 늦게 따라오는 밑동·팔꿈치를 늦은 만큼 미리 더 보낸다(2026-12-12: 2→1에서 밑동 0.4~0.7°·팔꿈치 2° 늦어 옆으로 밀렸다)
                         for j in (0, 2):
