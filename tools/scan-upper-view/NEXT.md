@@ -1,3 +1,15 @@
+# 2026-12-13 밤: A·B·C 연속 용접 시연 + 새 T자 이음(D·E) 인식 (최신)
+
+- 용접(막대기 짚기): `jogdab-20261212/ABC_final.json`(A = A_final: 아래쪽 미끄러지기 끝을 조이스틱으로 다시 가르침, B = B_final, C = C_final2). MIC `python3 -u run_traces.py ABC_final.json --order A,B,C --no-align --exposure 0 --max-laser-miss 0 --waypoint`.
+  - 미끄러지는 동안은 늘 아크광(arm_scan: 닿음을 찾지 않은 획도), 여섯 획 모두 실시간 보간(가르친 끝 사진을 획 시작 영상에 맞대 잰 화면 벡터).
+  - 전체 녹화: `abc_run.sh`(rec_frames.py로 arm/frame 전부) → PC `python tools/scan-upper-view/split_views.py data/abc-runs/<시각>` = 일반 뷰·아크광 뷰.
+  - 조이스틱(tip_jog): 브리지 jog 재시작 문턱 8°(팔꿈치 처짐 3°로 계속 내려가던 것).
+- 인식: 새로 붙인 T자 이음 D(307,−40,7)·E(273,99,8). 이음부 묶는 거리 40mm(80이면 B·E가 합쳐짐).
+  - 이음새 모델 `data/seam-dataset/merged-1213/model/real_seam_unet.pt`(Spark): 예전 33장에서 세로(기둥) 선을 빼고(seam_drop_vertical.py) + 19:06 둘러보기 38장(사용자 라벨, D·E 포함).
+  - 여러 시점 3D 맞추기 `reality/corner_fit3d.py`: A·B·D·E는 두 갈래 20~34mm. B 마디는 가르친 것과 3~5mm.
+  - **C는 자동 인식이 22mm·20~27° 틀림**(보이는 시점 7, 둘째 가지 2시점). 가까이 찍기(close_shots.py)를 더하니 38mm로 더 나빠짐(스냅 사진 자세 보정 없음) → **C는 가르친 경로를 쓰기로(사용자, 2026-12-13)**.
+- 다음: D·E 용접 경로(자동 인식 → 짚기) 시험, 교차 검증 숫자(`merged-1213/cv.log`), 가까운 사진 자세 보정은 보류.
+
 # 2026-12-12 낮: 막대기로 손으로 가르치고 되짚기 (최신)
 
 - 레이저 대신 막대기. 큰 틀을 눕혔다(`flat-20261212/`). 쉬는 자세는 사용자가 손으로 잡은 [-4.9, -114.0, 25.8, 111.0, -7.3](MIC `~/data/robot/rest_q.json`, 옛 값 `rest_q-20261211.json`).

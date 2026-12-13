@@ -146,10 +146,18 @@ def main():
     ap.add_argument("--search", type=float, default=10.0)
     ap.add_argument("--search-z", type=float, default=5.0)
     ap.add_argument("--peak-frac", type=float, default=0.45)
+    ap.add_argument("--extra", default="", help="더 찍은 사진 폴더(camera-snaps의 jpg + json joints_deg). 코너 둘레를 가까이서 찍은 것(close_shots.py)")
     a = ap.parse_args()
     scan, out = Path(a.scan), Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     frames = [f for f in recon.load_frames(scan) if f["ring"] in set(a.rings.split(","))]
+    if a.extra:  # 가까이서 더 찍은 사진(2026-12-13): 둘러보기 사진과 같은 꼴(원래 방향 RGB, 관절 각 dict)
+        for k, js in enumerate(sorted(Path(a.extra).glob("*.json"))):
+            m = json.load(open(js))
+            img = cv2.imread(str(js.with_suffix(".jpg")))
+            if img is None or not m.get("joints_deg"):
+                continue
+            frames.append({"rgb": cv2.cvtColor(img, cv2.COLOR_BGR2RGB), "joints_deg": m["joints_deg"], "seq": 900 + k, "ring": "close"})
     rig = recon.real_rig(scan)
     h, w = frames[0]["rgb"].shape[:2]
     dev = "cuda" if torch.cuda.is_available() else "cpu"
