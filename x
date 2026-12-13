@@ -212,7 +212,9 @@ cmd_demo() {  # 시연: 프레임 연결부 A·B·C 중 하나를 제안 → 승
   local snap="${1:-frame-demo}"
   [ -d "data/snaps/$snap" ] || { echo "떠 둔 화면이 없다: data/snaps/$snap (실물 지도가 브로커에 있을 때: uv run --project sim --with paho-mqtt python reality/snap_export.py --broker <MIC>:1883 --name $snap)"; exit 1; }
   say "http://localhost:5173/?snap=$snap   (왼쪽: 로봇이 본 지도와 연결부 A·B·C · 오른쪽: 트윈의 스파이더 1 · 승인은 패널에서)"
-  DEMO=frame-joints RUN_MS="${RUN_MS:-20000}" infra/dev.sh server ship-block
+  # 용접 한 번 = 현장 영상 길이(팔 카메라 영상이 제 속도로 흐른다)
+  local run; run="$(python3 -c 'import json;d=json.load(open("digital-twin/demo/frame-joints.json"));print(int((d.get("video") or {}).get("duration_s",20)*1000))')"
+  DEMO=frame-joints RUN_MS="${RUN_MS:-$run}" infra/dev.sh server ship-block
 }
 
 cmd_joints() {  # 녹화된 관절 기록을 화면에 다시 흘린다(팔은 움직이지 않는다). 화면의 팔 모델이 따라 움직이는지 볼 때

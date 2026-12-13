@@ -1736,7 +1736,7 @@ export interface TaskProposal {
    */
   live_overlay?: boolean;
   /**
-   * 프레임 연결부 작업(ADR 0043): 후보 연결부 가운데 AI가 고른 것. 화면이 지도·트윈의 그 연결부에 이름표와 용접 진행을 그린다. 연결부 id는 지도 world.frame.joints의 '<id>-top'과 같은 글자
+   * 프레임 연결부 작업(ADR 0043): 후보 연결부 가운데 AI가 고른 것. 화면이 지도·트윈의 그 연결부에 이름표와 용접 진행을 그린다. 연결부 id는 지도 world.frame.joints의 '<id>-top'·'<id>-bottom'의 <id>와 같은 글자
    */
   joint?: {
     /**
@@ -1753,6 +1753,10 @@ export interface TaskProposal {
      * 고른 까닭 한 줄(화면에 그대로 낸다)
      */
     reason?: string;
+    /**
+     * 연결부의 어느 마디: top 기둥 위끝(가로대와 만나는 곳) · bottom 아래(기둥·아래 가로대·다리가 만나는 모서리). 없으면 top
+     */
+    at?: 'top' | 'bottom';
   };
 }
 

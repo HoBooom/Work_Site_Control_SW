@@ -13,8 +13,10 @@ import { jointDemoFor } from './joint-demo';
 
 /** 뒤따라 보기(Reality View, ADR 0017) 프리셋 id. site-config 프리셋이 아니라 지도 메시지의 카메라 자세를 따라간다 */
 export const CHASE_PRESET = 'chase';
-/** 프레임 연결부 작업을 볼 때(ADR 0043): 고른 연결부 용접선에서 눈까지(사이트 m). 격벽에 가리지 않게 위에서, 스파이더가 함께 보이게 */
-const JOINT_EYE_M: V3 = [-0.45, -1.15, 3.2];
+/** 프레임 연결부 작업을 볼 때(ADR 0043): 보는 곳에서 눈까지(사이트 m). 격벽에 가리지 않게 위에서, 안쪽 모서리와 스파이더가 함께 보이게 */
+const JOINT_EYE_M: V3 = [-1.0, -1.2, 2.6];
+/** 보는 곳: 고른 모서리에서 스파이더 쪽으로 조금 */
+const JOINT_LOOK_M: V3 = [-0.2, 0.15, 0.05];
 /** 손목 카메라 뒤로 물러날 거리, 위로 올릴 높이, 앞으로 볼 거리(m) */
 const CHASE_BACK_M = 0.3;
 const CHASE_UP_M = 0.26;
@@ -101,8 +103,8 @@ export function CameraControls({ config, preset }: Props) {
     const c = controls.current;
     if (!p || !c) return;
     // 그 로봇이 프레임 연결부 작업 중이면(제안을 받았으면) 고른 연결부를 본다
-    const seam = jointPick ? jointDemoFor(config.site, preset)?.targets.find((t) => t.id === jointPick)?.seam : null;
-    const look: V3 | null = seam ? [(seam[0][0] + seam[1][0]) / 2 - 0.25, (seam[0][1] + seam[1][1]) / 2 + 0.05, (seam[0][2] + seam[1][2]) / 2 - 0.3] : null;
+    const corner = jointPick ? jointDemoFor(config.site, preset)?.targets.find((t) => t.id === jointPick)?.strokes[0]?.[0] : null;
+    const look: V3 | null = corner ? [corner[0] + JOINT_LOOK_M[0], corner[1] + JOINT_LOOK_M[1], corner[2] + JOINT_LOOK_M[2]] : null;
     const toPos = new Vector3(...siteToScene(look ? [look[0] + JOINT_EYE_M[0], look[1] + JOINT_EYE_M[1], look[2] + JOINT_EYE_M[2]] : p.eye_m));
     const toTarget = new Vector3(...siteToScene(look ?? p.target_m));
     if (first.current) {

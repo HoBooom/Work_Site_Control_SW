@@ -32,7 +32,7 @@
 .work-switch button[aria-pressed='true'] { background: #171a20; color: #fff; }
 .panel-live-head { font-size: 15px; color: var(--pewter); padding: 6px 4px 0; flex: none; }
 /* 프레임 연결부 작업(ADR 0043) */
-.work-job { position: absolute; left: 10px; top: 44px; max-width: 58%; display: grid; gap: 3px; padding: 8px 12px; border-radius: 10px; background: rgba(255, 255, 255, 0.95); box-shadow: 0 1px 6px rgba(0, 0, 0, 0.14); border-left: 4px solid #ff7a1a; }
+.work-job { position: absolute; left: 10px; top: 44px; max-width: 44%; display: grid; gap: 3px; padding: 8px 12px; border-radius: 10px; background: rgba(255, 255, 255, 0.95); box-shadow: 0 1px 6px rgba(0, 0, 0, 0.14); border-left: 4px solid #ff7a1a; }
 .work-job[data-phase='done'] { border-left-color: #2a9d5c; }
 .work-job[data-phase='paused'] { border-left-color: #c2261c; }
 .work-job b { font-size: 16px; font-weight: 500; }
@@ -42,3 +42,5 @@
 .work-job-cands i { font-style: normal; width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; font-size: 12px; background: #e9ebee; color: #5c5e62; }
 .work-job-cands i[data-on='1'] { background: #ff7a1a; color: #fff; }
 .work-job[data-phase='done'] .work-job-cands i[data-on='1'] { background: #2a9d5c; }
+.work-inset[data-video='1'] { width: 46%; max-width: 300px; }
+.work-inset video { display: block; width: 100%; aspect-ratio: 750 / 470; object-fit: cover; background: #171a20; }

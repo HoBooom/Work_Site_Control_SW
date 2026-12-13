@@ -21,7 +21,7 @@ def test_proposal_carries_the_chosen_joint():
     r = m.propose(u, SEAM, 0.9, joint=DEMO["pick"])
     assert_contract(r.out)
     body = next(x["payload"] for x in r.out if x["suffix"] == "task/proposal")
-    assert body["joint"]["id"] == "C" and body["joint"]["candidates"] == ["A", "B", "C"]
+    assert body["joint"]["id"] == "C" and body["joint"]["at"] == "bottom" and body["joint"]["candidates"] == ["A", "B", "C"]
     plain = new_unit()
     r2 = m.propose(plain, SEAM, 0.9)
     assert "joint" not in next(x["payload"] for x in r2.out if x["suffix"] == "task/proposal"), "연결부 작업이 아니면 싣지 않는다"
@@ -43,7 +43,8 @@ def test_demo_robot_stays_put_and_reaches_the_joint():
     r = MockRobot("ship-block", ["spider-1", "spider-2"], run_ms=1000, tracks=d["tracks"])
     idle = r.get_state("spider-1")
     r.execute("spider-1", [[0, 0], [1, 1]], "bottom-shell")
-    r.units["spider-1"]["start"] -= 550  # 용접 구간 가운데쯤
+    w0, w1 = DEMO["weld_windows"][0]
+    r.units["spider-1"]["start"] -= 1000 * (w0 + w1) / 2  # 첫 용접선 가운데
     mid = r.get_state("spider-1")
     assert mid["base"] == idle["base"], "몸통은 제자리"
     assert any(abs(mid["joints"][f"arm_{k}"] - idle["joints"][f"arm_{k}"]) > 5 for k in range(1, 7)), "팔은 움직인다"
@@ -73,11 +74,12 @@ def test_ik_in_the_demo_file_matches_the_urdf():
                 R = R @ rot([float(v) for v in j.find("axis").get("xyz").split()], math.radians(q[n]))
         return p + R @ np.array([0.1795, 0.0, -0.1379])
 
-    seam = np.array(next(t["seam"] for t in DEMO["targets"] if t["id"] == DEMO["pick"]["id"]))
-    weld = [p for t, p in DEMO["motion"]["track"] if 3600 <= t <= 7200]
-    assert len(weld) >= 5
-    for p in weld:
-        x = tip(p["base"]["position_m"], p["joints"])
-        a, b = seam
-        k = np.clip((x - a) @ (b - a) / ((b - a) @ (b - a)), 0, 1)
-        assert np.linalg.norm(x - (a + k * (b - a))) < 0.003, "토치 끝이 용접선에서 3mm 안"
+    strokes = [np.array(st) for st in next(t["strokes"] for t in DEMO["targets"] if t["id"] == DEMO["pick"]["id"])]
+    span = 8000 - 2000
+    for (w0, w1), (a, b) in zip(DEMO["weld_windows"], strokes):
+        weld = [p for t, p in DEMO["motion"]["track"] if 2000 + span * w0 - 1 <= t <= 2000 + span * w1 + 1]
+        assert len(weld) >= 5, "용접선마다 여러 점"
+        for p in weld:
+            x = tip(p["base"]["position_m"], p["joints"])
+            k = np.clip((x - a) @ (b - a) / ((b - a) @ (b - a)), 0, 1)
+            assert np.linalg.norm(x - (a + k * (b - a))) < 0.003, "토치 끝이 용접선에서 3mm 안"

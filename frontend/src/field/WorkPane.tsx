@@ -1,5 +1,5 @@
 import { Canvas } from "@react-three/fiber";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { VIEW_KO, type Look, type ViewMode } from "../live/live-look";
 import { LiveWorld3D } from "../live/LiveWorld3D";
 import { useLiveStore } from "../live/live-store";
@@ -7,25 +7,41 @@ import { prescanArm, usePrescan } from "../live/use-prescan";
 import { cellVisualState } from "../scene/cell-view";
 import { cellKey, useTwinStore } from "../store/twin-store";
 import { stepView } from "./field-steps";
-import { jointDemoFor, jointWork, JOINT_PHASE_KO } from "../scene/joint-demo";
+import { AT_KO, jointDemoFor, jointStrokes, jointWork, JOINT_PHASE_KO, type JointPhase, type JointWork } from "../scene/joint-demo";
+import type { LiveWorld } from "../live/live-world";
 import { approachPose, ARM_REST } from "../live/live-arm";
-import type { V3 } from "../scene/frame";
 import "./work-pane.css";
-
-/** 다가가기·물러나기 구간(작업 진행률): 이 앞은 쉬는 자세 → 연결부, 뒤는 연결부 → 쉬는 자세 */
-const REACH = [0.27, 0.87] as const;
 
 /**
  * 실물 팔의 관절 각이 오지 않을 때(떠 둔 화면으로 하는 시연) 화면의 팔을 고른 연결부로 보낸다. 실물 관절 각이 오면 늘 그것을 쓴다.
- * 손목 카메라가 연결부 위에서 내려다보는 자세(approachPose)로 갔다가 돌아온다
+ * 첫 용접선 조금 앞까지 다가가고(손목 카메라가 모서리를 내려다보는 자세, approachPose), 마지막 용접선 뒤에 돌아온다
  */
-function demoArm(around: { base: V3 | null; frame: { joints: { id: string; at: V3 }[] } | null } | null, yawDeg: number, pick: string | null, p: number): number[] | null {
-  const at = pick ? around?.frame?.joints.find((j) => j.id === `${pick}-top`)?.at : null;
-  if (!around?.base || !at || p <= 0) return null;
-  const goal = approachPose(around.base, yawDeg, at).q;
+function demoArm(around: LiveWorld | null, yawDeg: number, work: JointWork | null, p: number, windows: [number, number][]): number[] | null {
+  const corner = work && around?.frame ? jointStrokes(around.frame, work.id, work.at, around.base)?.[0]?.[0] : null;
+  if (!around?.base || !corner || p <= 0 || !windows.length) return null;
+  const goal = approachPose(around.base, yawDeg, corner).q;
   const s = (x: number) => x * x * (3 - 2 * x);
-  const k = p < REACH[0] ? s(p / REACH[0]) : p > REACH[1] ? s(Math.max(0, 1 - (p - REACH[1]) / (1 - REACH[1]))) : 1;
+  const r0 = Math.max(0.05, windows[0][0] - 0.06);
+  const r1 = Math.min(0.97, windows[windows.length - 1][1] + 0.04);
+  const k = p < r0 ? s(p / r0) : p > r1 ? s(Math.max(0, 1 - (p - r1) / (1 - r1))) : 1;
   return ARM_REST.map((r, i) => r + (goal[i] - r) * k);
+}
+
+/**
+ * 현장 용접 영상의 팔 카메라 쪽(make_joint_demo.py가 잘라 둔 것)을 작업 진행에 맞춰 튼다: 제안 = 첫 장면, 용접 중 = 진행률 × 길이, 끝 = 마지막 장면.
+ * 진행률은 서버가 보낸 값이다(0.5초쯤마다): 그 사이는 영상이 제 속도로 흐르고, 0.8초 넘게 어긋나면 맞춘다
+ */
+function DemoVideo({ url, duration, phase, progress }: { url: string; duration: number; phase: JointPhase; progress: number }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const v = ref.current;
+    if (!v) return;
+    const want = phase === "done" ? duration - 0.05 : phase === "running" || phase === "paused" ? progress * duration : 0;
+    if (Math.abs(v.currentTime - want) > 0.8) v.currentTime = want;
+    if (phase === "running" && v.paused) void v.play().catch(() => undefined);
+    if (phase !== "running" && !v.paused) v.pause();
+  }, [phase, progress, duration]);
+  return <video ref={ref} src={url} muted playsInline preload="auto" data-testid="work-video" />;
 }
 
 /** 패널 안에서 고르는 보는 방향: 돌려 보기(마우스로 돌리고 확대, 기본) · 위에서 · 뒤 위에서 */
@@ -46,8 +62,10 @@ export function WorkPane({ steps = true }: { steps?: boolean }) {
   const task = cellVisualState(c);
   // 프레임 연결부 작업(ADR 0043): 서버가 고른 연결부와 용접 진행
   const progress = c?.progress?.task_id === c?.task?.task_id ? (c?.progress?.progress ?? 0) : 0;
-  const work = jointWork(c?.proposal, c?.task, progress, jointDemoFor(feed.site, feed.cell ?? "")?.weld_window);
-  const armJoints = feed.armJoints ?? demoArm(feed.around, feed.yawDeg, work?.id ?? null, work?.phase === "running" ? progress : work?.phase === "done" ? 1 : 0);
+  const demo = jointDemoFor(feed.site, feed.cell ?? "");
+  const work = jointWork(c?.proposal, c?.task, progress, demo?.weld_windows);
+  const armJoints = feed.armJoints ?? demoArm(feed.around, feed.yawDeg, work, work?.phase === "running" ? progress : work?.phase === "done" ? 1 : 0, demo?.weld_windows ?? []);
+  const video = work && demo?.video ? demo.video : null;
   const target = feed.objs.find((o) => o.kind === "target") ?? null;
   const sv = stepView({
     task,
@@ -86,9 +104,15 @@ export function WorkPane({ steps = true }: { steps?: boolean }) {
         <div className="work-badge" data-stale={stale ? "1" : "0"}>
           {stale ? "지도만 · 지금 화면 없음" : `실시간 · ${feed.fps ? feed.fps.toFixed(1) + "장/초" : "받는 중"}`}
         </div>
-        <aside className="work-inset">
-          {feed.frameUrl ? <img src={feed.frameUrl} alt="팔 카메라 영상" /> : <div>카메라 영상 없음</div>}
-          <span>팔 카메라</span>
+        <aside className="work-inset" data-video={video ? "1" : "0"}>
+          {video && work ? (
+            <DemoVideo url={video.url} duration={video.duration_s} phase={work.phase} progress={progress} />
+          ) : feed.frameUrl ? (
+            <img src={feed.frameUrl} alt="팔 카메라 영상" />
+          ) : (
+            <div>카메라 영상 없음</div>
+          )}
+          <span>{video ? "팔 카메라 · 현장 녹화" : "팔 카메라"}</span>
         </aside>
         <div className="work-tools">
           <div className="work-seg" role="group" aria-label="보는 방향">
@@ -113,7 +137,7 @@ export function WorkPane({ steps = true }: { steps?: boolean }) {
         {view === "free" && <div className="work-tip">끌어서 돌리기 · 휠로 확대 · 오른쪽 단추로 옮기기</div>}
         {work && (
           <div className="work-job" data-phase={work.phase} data-testid="work-job">
-            <b>연결부 {work.id}</b>
+            <b>연결부 {work.id} · {AT_KO[work.at]}</b>
             <span>{JOINT_PHASE_KO[work.phase]}{work.phase === "running" ? ` · ${Math.round(work.seam * 100)}%` : ""}</span>
             {work.phase === "proposed" && work.reason && <small>{work.reason}</small>}
             <span className="work-job-cands">{work.candidates.map((x) => <i key={x} data-on={x === work.id ? "1" : "0"}>{x}</i>)}</span>
