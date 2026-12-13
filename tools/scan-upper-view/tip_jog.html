@@ -1,0 +1,180 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>막대기 끝 조이스틱</title>
+<style>
+  body { margin: 0; background: #111; color: #ddd; font: 14px sans-serif; user-select: none; }
+  #top { display: flex; gap: 14px; padding: 8px; flex-wrap: wrap; align-items: flex-start; }
+  #wrap { position: relative; width: 720px; max-width: 100%; }
+  img { width: 100%; display: block; transform: rotate(180deg); }
+  #cross { position: absolute; width: 24px; height: 24px; margin: -12px 0 0 -12px; border: 2px solid #0ff; border-radius: 50%; pointer-events: none; }
+  #arrows { position: absolute; left: 8px; bottom: 8px; color: #0ff; font: 12px monospace; background: #0008; padding: 4px 6px; border-radius: 4px; }
+  button { background: #2a2a2a; color: #eee; border: 1px solid #555; border-radius: 6px; padding: 9px 12px; font-size: 14px; cursor: pointer; }
+  button:active, button.on { background: #446; border-color: #88c; }
+  .save { background: #264; border-color: #4a8; }
+  .k { color: #888; } .v { font: 13px monospace; color: #9cf; }
+  #stick { width: 180px; height: 180px; border-radius: 50%; background: #1d1d1d; border: 2px solid #444; position: relative; touch-action: none; }
+  #knob { width: 60px; height: 60px; border-radius: 50%; background: #3a5a8a; position: absolute; left: 60px; top: 60px; }
+  #zcol { display: flex; flex-direction: column; gap: 8px; }
+  #zcol button { width: 80px; height: 82px; font-size: 15px; }
+  #log { padding: 4px 10px; font: 12px monospace; white-space: pre; color: #9c9; max-height: 22vh; overflow: auto; }
+</style>
+<div id="top">
+  <div id="wrap"><img id="img"><div id="cross"></div><div id="arrows">화면 오른쪽 = → · 화면 위 = ↑</div></div>
+  <div>
+    <div style="margin-bottom:8px"><span class="k">연결</span> <b id="conn">…</b> · <span class="k">단계</span> <b id="phase">-</b> · <span class="k">게임패드</span> <b id="gp">없음</b></div>
+    <div style="display:flex; gap:14px; align-items:center">
+      <div id="stick"><div id="knob"></div></div>
+      <div id="zcol"><button id="zup">▲ 올리기</button><button id="zdn">▼ 내리기</button></div>
+    </div>
+    <div style="margin-top:10px"><span class="k">한 번에</span>
+      <button class="mm" data-mm="0.5">0.5mm</button><button class="mm" data-mm="1">1mm</button><button class="mm on" data-mm="2">2mm</button><button class="mm" data-mm="4">4mm</button>
+    </div>
+    <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap">
+      <span class="k">코너</span> <button class="cn" data-c="B">B</button><button class="cn on" data-c="C">C</button>
+      <button id="hover">C 위로</button>
+      <button id="rest">쉬는 자세로</button>
+    </div>
+    <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap">
+      <button class="save" data-name="left">저장: 왼쪽 끝</button>
+      <button class="save" data-name="right">저장: 오른쪽 끝</button>
+      <button class="save" data-name="node">저장: 중간 지점</button>
+    </div>
+    <div style="margin-top:10px"><span class="k">읽음</span> <span class="v" id="read">-</span><br><span class="k">저장</span> <span class="v" id="saved">-</span></div>
+    <div style="margin-top:10px; color:#aaa; font-size:12px; line-height:1.6">
+      막대기 끝이 <b>화면에서 보이는 방향</b>으로 움직입니다(관절은 알아서).<br>
+      키보드: 방향키 또는 WASD = 화면 방향 · R/F = 올리기/내리기 · 누르고 있으면 계속 · Shift = 2배 · Space = 멈춤<br>
+      조이스틱: 가운데 원을 끌기 · 게임패드: 왼쪽 스틱 = 화면 방향, 오른쪽 스틱 위아래(또는 LB/RB) = 높이, A = 중간 지점 저장
+    </div>
+  </div>
+</div>
+<div id="log"></div>
+<script>
+const HOST = "ws://192.168.0.72:9001", B = "innoworks/ship-block/spider-up/";
+const HOVER = { B: [-39.61, -51.6, 37.82, 66.68, -6.15], C: [29.85, -15.33, 35.3, 17.18, -6.15] };
+let corner = "C";
+const REST = [-11.25, -113.91, 23.12, 111.18, -6.15];
+const NAMES = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll"];
+const $ = (id) => document.getElementById(id);
+const enc = new TextEncoder(), dec = new TextDecoder();
+function str(s) { const b = enc.encode(s); return [b.length >> 8, b.length & 255, ...b]; }
+function rl(n) { const o = []; do { let d = n % 128; n = Math.floor(n / 128); if (n > 0) d |= 128; o.push(d); } while (n > 0); return o; }
+function pkt(type, body) { return new Uint8Array([type, ...rl(body.length), ...body]); }
+function pub(t, obj) { if (ws && ws.readyState === 1) ws.send(pkt(0x30, [...str(B + t), ...enc.encode(JSON.stringify(obj))])); }
+function log(s) { const l = $("log"); l.textContent += new Date().toLocaleTimeString() + "  " + s + "\n"; l.scrollTop = 1e9; }
+let ws, buf = new Uint8Array(0), lastUrl = null, mm = 2, readQ = null;
+function connect() {
+  ws = new WebSocket(HOST, "mqtt"); ws.binaryType = "arraybuffer";
+  ws.onopen = () => {
+    ws.send(pkt(0x10, [...str("MQTT"), 4, 2, 0, 60, ...str("tipjog-web-" + Math.floor(Math.random() * 1e6))]));
+    ["arm/frame", "arm/status", "arm/servo_state"].forEach((t, i) => ws.send(pkt(0x82, [0, i + 1, ...str(B + t), 0])));
+    $("conn").textContent = "연결됨";
+  };
+  ws.onclose = () => { $("conn").textContent = "끊김, 다시"; setTimeout(connect, 1500); };
+  ws.onmessage = (e) => { const d = new Uint8Array(e.data), n = new Uint8Array(buf.length + d.length); n.set(buf); n.set(d, buf.length); buf = n; parse(); };
+}
+function parse() {
+  while (buf.length >= 2) {
+    let mul = 1, len = 0, i = 1, b;
+    do { if (i >= buf.length) return; b = buf[i++]; len += (b & 127) * mul; mul *= 128; } while (b & 128);
+    if (buf.length < i + len) return;
+    const type = buf[0], body = buf.subarray(i, i + len);
+    if ((type >> 4) === 3) {
+      const tl = (body[0] << 8) | body[1], topic = dec.decode(body.subarray(2, 2 + tl));
+      let p = 2 + tl; if (type & 6) p += 2;
+      onMsg(topic, body.slice(p));
+    }
+    buf = buf.slice(i + len);
+  }
+}
+const f1 = (a) => a.slice(0, 4).map((v) => v.toFixed(1)).join(", ");
+function onMsg(topic, payload) {
+  if (topic.endsWith("arm/frame")) {
+    const url = URL.createObjectURL(new Blob([payload], { type: "image/jpeg" }));
+    $("img").src = url; if (lastUrl) URL.revokeObjectURL(lastUrl); lastUrl = url; return;
+  }
+  let s; try { s = JSON.parse(dec.decode(payload)); } catch (_) { return; }
+  if (topic.endsWith("arm/status")) {
+    $("phase").textContent = s.phase + (s.step ? " · " + s.step : "");
+    if (s.joints_deg) { readQ = NAMES.map((n) => s.joints_deg[n]); $("read").textContent = f1(readQ); }
+  } else if (topic.endsWith("arm/servo_state") && s.joints_deg) { readQ = s.joints_deg; $("read").textContent = f1(readQ); }
+}
+// 움직임: dir = [오른쪽, 위, 높이]. 누르고 있는 동안 0.15초마다 보낸다(MIC가 밀린 것은 마지막만 쓴다)
+let held = [0, 0, 0], shift = false, lastSend = 0;
+function send(dir, scale) {
+  if (!dir.some((v) => Math.abs(v) > 0.05)) return;
+  pub("arm/tipjog", { dir, mm: mm * (scale || 1) * (shift ? 2 : 1) });
+}
+setInterval(() => {
+  const g = gamepadDir();
+  const d = [held[0] + stickDir[0] + g[0], held[1] + stickDir[1] + g[1], held[2] + g[2]].map((v) => Math.max(-1, Math.min(1, v)));
+  if (d.some((v) => Math.abs(v) > 0.05) && performance.now() - lastSend > 150) { lastSend = performance.now(); send(d); }
+}, 50);
+const KEY = { ArrowRight: [0, 1], d: [0, 1], ArrowLeft: [0, -1], a: [0, -1], ArrowUp: [1, 1], w: [1, 1], ArrowDown: [1, -1], s: [1, -1], r: [2, 1], f: [2, -1] };
+const down = {};
+document.addEventListener("keydown", (e) => {
+  shift = e.shiftKey;
+  if (e.key === " ") { held = [0, 0, 0]; e.preventDefault(); return; }
+  const k = KEY[e.key] || KEY[e.key.toLowerCase()]; if (!k) return;
+  e.preventDefault(); if (down[e.key]) return; down[e.key] = 1;
+  held[k[0]] = k[1]; lastSend = 0;
+});
+document.addEventListener("keyup", (e) => {
+  shift = e.shiftKey; const k = KEY[e.key] || KEY[e.key.toLowerCase()]; if (!k) return;
+  delete down[e.key]; held[k[0]] = 0;
+});
+// 화면 조이스틱
+let stickDir = [0, 0], dragging = false;
+const stick = $("stick"), knob = $("knob");
+function stickAt(e) {
+  const r = stick.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  let x = (e.clientX - cx) / (r.width / 2 - 30), y = -(e.clientY - cy) / (r.height / 2 - 30);
+  const n = Math.hypot(x, y); if (n > 1) { x /= n; y /= n; }
+  stickDir = [Math.abs(x) < 0.15 ? 0 : x, Math.abs(y) < 0.15 ? 0 : y];
+  knob.style.left = (60 + x * 60) + "px"; knob.style.top = (60 - y * 60) + "px";
+}
+stick.addEventListener("pointerdown", (e) => { dragging = true; stick.setPointerCapture(e.pointerId); stickAt(e); lastSend = 0; });
+stick.addEventListener("pointermove", (e) => { if (dragging) stickAt(e); });
+const release = () => { dragging = false; stickDir = [0, 0]; knob.style.left = "60px"; knob.style.top = "60px"; };
+stick.addEventListener("pointerup", release); stick.addEventListener("pointercancel", release);
+function holdBtn(el, z) {
+  el.addEventListener("pointerdown", () => { held[2] = z; lastSend = 0; });
+  ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => el.addEventListener(ev, () => { held[2] = 0; }));
+}
+holdBtn($("zup"), 1); holdBtn($("zdn"), -1);
+// 게임패드
+let gpA = false;
+function gamepadDir() {
+  const gp = (navigator.getGamepads ? [...navigator.getGamepads()] : []).find((g) => g);
+  if (!gp) { $("gp").textContent = "없음"; return [0, 0, 0]; }
+  $("gp").textContent = gp.id.slice(0, 24);
+  const dz = (v) => (Math.abs(v) < 0.18 ? 0 : v);
+  let z = -dz(gp.axes[3] || 0);
+  if (gp.buttons[5] && gp.buttons[5].pressed) z = 1;
+  if (gp.buttons[4] && gp.buttons[4].pressed) z = -1;
+  const a = gp.buttons[0] && gp.buttons[0].pressed;
+  if (a && !gpA) save("node"); gpA = a;
+  return [dz(gp.axes[0] || 0), -dz(gp.axes[1] || 0), z];
+}
+document.querySelectorAll(".mm").forEach((b) => b.onclick = () => {
+  document.querySelectorAll(".mm").forEach((x) => x.classList.remove("on")); b.classList.add("on"); mm = +b.dataset.mm;
+});
+function look(q, label) { pub("arm/look", { scan_id: "tipjog-" + label, joints_deg: Object.fromEntries(NAMES.map((n, i) => [n, q[i]])), label }); log(label + " 자세로"); }
+$("hover").onclick = () => look(HOVER[corner], corner + " 위");
+document.querySelectorAll(".cn").forEach((b) => b.onclick = () => {
+  document.querySelectorAll(".cn").forEach((x) => x.classList.remove("on")); b.classList.add("on");
+  corner = b.dataset.c; $("hover").textContent = corner + " 위로"; log("코너 " + corner);
+});
+$("rest").onclick = () => look(REST, "쉬는 자세");
+const saved = {};
+function save(name) {
+  pub("arm/camera", { snap_id: "tipjog-" + corner + "-" + name, settle_s: 0.4 });
+  saved[name] = readQ ? f1(readQ) : "?";
+  $("saved").textContent = Object.entries(saved).map(([k, v]) => k + " [" + v + "]").join("  ");
+  log("저장 " + name + " (읽음 " + saved[name] + ")");
+}
+document.querySelectorAll(".save").forEach((b) => b.onclick = () => save(b.dataset.name));
+function placeCross() { const w = $("wrap").clientWidth, h = w * 600 / 960; $("cross").style.left = (372 / 960 * w) + "px"; $("cross").style.top = (219 / 600 * h) + "px"; }
+window.addEventListener("resize", placeCross); placeCross();
+setInterval(() => { if (ws && ws.readyState === 1) ws.send(new Uint8Array([0xc0, 0])); }, 30000);
+connect();
+</script>
