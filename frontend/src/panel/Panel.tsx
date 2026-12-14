@@ -10,6 +10,7 @@ import { jobName, showsProgress, uiState } from './ui-state';
 import { useSelection } from '../scene/selection';
 import { cellKey, useTwinStore } from '../store/twin-store';
 import { WorkPane } from '../field/WorkPane';
+import { FieldLive } from '../field/FieldLive';
 import { useLiveStore } from '../live/live-store';
 
 /**
@@ -28,8 +29,8 @@ function RobotList({ config }: { config: SiteConfig }) {
   const states = useTwinStore(useShallow((s) => config.cells.map((c) => cellVisualState(s.cells[cellKey(config.site, c.id)]))));
   const jobs = useTwinStore(useShallow((s) => config.cells.map((c) => s.cells[cellKey(config.site, c.id)]?.proposal?.surface ?? null)));
   const joints = useTwinStore(useShallow((s) => config.cells.map((c) => s.cells[cellKey(config.site, c.id)]?.proposal?.joint?.id ?? null)));
-  // 실물 팔의 인지 맵(ADR 0042): 받은 것이 있으면 로봇 목록 아래에 바로 띄운다
-  const liveName = useLiveStore((s) => (s.feed?.scene ? (config.cells.find((c) => c.id === s.feed?.cell)?.name ?? null) : null));
+  // 실물 팔 흐름(ADR 0042·0044): 로봇 목록 아래에 ① 주변 인지(3D 지도) · ② 로봇이 보는 화면(손목 카메라 · 용접 구역 · 승인)
+  const liveName = useLiveStore((s) => (s.feed?.cell ? (config.cells.find((c) => c.id === s.feed?.cell)?.name ?? null) : null));
   return (
     <div className="panel-list" data-testid="robot-list">
       <div className="panel-list-head">
@@ -56,12 +57,7 @@ function RobotList({ config }: { config: SiteConfig }) {
             </button>
           );
         })}
-        {liveName && (
-          <>
-            <div className="panel-live-head">{liveName} · 로봇이 본 작업 화면</div>
-            <WorkPane />
-          </>
-        )}
+        {liveName && <FieldLive cellName={liveName} />}
       </div>
     </div>
   );

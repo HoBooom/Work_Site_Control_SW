@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import Ajv from 'ajv';
 import { apply, homography, snapToSeam } from './geometry.mjs';
-import { RUN_MS, command, createUnit, pause, propose, tick } from './machine.mjs';
+import { RUN_MS, command, createUnit, pause, propose, proposeCorners, tick } from './machine.mjs';
 
 const root = new URL('../../', import.meta.url);
 const ajv = new Ajv({ strict: true });
@@ -202,5 +202,28 @@ describe('작업 상태 머신 @L2', () => {
     assert.ok(rejected(command(u, 'approve', { ...op, task_id: 't-old' }, 0)));
     command(u, 'edit_start', { ...op, task_id: u.taskId }, 0);
     assert.ok(rejected(command(u, 'drag', { ...op, task_id: u.taskId, frame_id: 'f-old', path_px: [[0, 0], [1, 1]] }, 1)));
+  });
+});
+
+describe('코너 용접 시연(ADR 0044)', () => {
+  const corners = [
+    { id: 'A', found: true, ready: true },
+    { id: 'B', found: true, ready: false },
+  ];
+  it('찾은 코너를 고를 수 있는 제안으로 내고, 계약을 지킨다', () => {
+    const u = createUnit({ cell: 'spider-1', frame });
+    const out = proposeCorners(u, corners);
+    assertContract(out);
+    assert.equal(u.state, 'proposed');
+    assert.deepEqual(out.find((m) => m.suffix === 'task/proposal').payload.corners, corners);
+  });
+  it('승인에는 고를 수 있는 코너가 실려야 한다', () => {
+    const u = createUnit({ cell: 'spider-1', frame });
+    proposeCorners(u, corners);
+    const base = { task_id: u.taskId, cmd_id: 'c1', operator: 'op' };
+    assert.equal(command(u, 'approve', base, 0).accepted, false);
+    assert.equal(command(u, 'approve', { ...base, corner: 'B' }, 0).accepted, false);
+    assert.equal(command(u, 'approve', { ...base, corner: 'A' }, 0).accepted, true);
+    assert.equal(u.state, 'running');
   });
 });

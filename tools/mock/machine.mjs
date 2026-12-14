@@ -45,6 +45,7 @@ const proposalMsg = (u) => ({
     frame_id: u.frameId,
     frame_size: u.frame.size,
     path_px: u.proposal.path_px,
+    ...(u.proposal.corners ? { corners: u.proposal.corners } : {}),
   },
 });
 const alarm = (u, severity, code, message, active = true, extra = {}) => ({
@@ -66,6 +67,20 @@ export function propose(u, now, confidence = 0.88) {
   newFrame(u);
   const path_px = u.frame.seam_px.map((p) => [...p]);
   u.proposal = { path_px, path: toMm(u.frame.H, path_px), confidence };
+  u.state = 'proposed';
+  return [stateMsg(u), proposalMsg(u)];
+}
+
+/**
+ * 코너 용접 시연(ADR 0044): 둘러보기로 찾은 코너 가운데 고를 수 있는 것을 제안한다. 승인할 때 corner를 꼭 싣는다
+ * @param {{ id: string, found: boolean, ready?: boolean }[]} corners
+ */
+export function proposeCorners(u, corners) {
+  if (u.state !== 'idle' && u.state !== 'completed') return [];
+  u.taskId = `t-${u.cell}-${String(++u.taskSeq).padStart(4, '0')}`;
+  newFrame(u);
+  const path_px = u.frame.seam_px.map((p) => [...p]);
+  u.proposal = { path_px, path: toMm(u.frame.H, path_px), confidence: 0.8, corners };
   u.state = 'proposed';
   return [stateMsg(u), proposalMsg(u)];
 }
@@ -104,6 +119,11 @@ export function command(u, name, payload, now) {
     }
     case 'approve': {
       if (u.state !== 'proposed') return reject(u, name, payload, `${u.state} 상태`);
+      if (u.proposal?.corners) {
+        const c = u.proposal.corners.find((x) => x.id === payload.corner);
+        if (!c) return reject(u, name, payload, '고른 코너가 없다(corner를 싣는다)');
+        if (!c.ready) return reject(u, name, payload, `코너 ${c.id}는 용접할 수 없다`);
+      }
       u.state = 'running';
       u.startedAt = now;
       u.progress = 0;

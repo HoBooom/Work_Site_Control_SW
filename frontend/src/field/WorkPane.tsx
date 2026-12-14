@@ -44,6 +44,9 @@ function DemoVideo({ url, duration, phase, progress }: { url: string; duration: 
   return <video ref={ref} src={url} muted playsInline preload="auto" data-testid="work-video" />;
 }
 
+/** 사전 스캔 바탕이 없어도 팔이 관절 각을 보내면 팔 모델을 그린다(밑동 원판 대신). 색은 실물 팔의 흰 몸통 */
+const ARM_SHAPE = { rgb: [0.9, 0.9, 0.92] as [number, number, number] };
+
 /** 패널 안에서 고르는 보는 방향: 돌려 보기(마우스로 돌리고 확대, 기본) · 위에서 · 뒤 위에서 */
 const VIEWS: ViewMode[] = ["free", "top", "chase"];
 
@@ -93,7 +96,7 @@ export function WorkPane({ steps = true, inset = true }: { steps?: boolean; inse
             splat={splat}
             seen={pre.splat ? 0 : undefined}
             frameStyle={pre.splat ? "wire" : "solid"}
-            prescanArm={prescanArm(pre.splat)}
+            prescanArm={prescanArm(pre.splat) ?? (feed.armJoints ? ARM_SHAPE : null)}
             armYawDeg={feed.yawDeg}
             armJoints={armJoints}
             jointWork={work}
