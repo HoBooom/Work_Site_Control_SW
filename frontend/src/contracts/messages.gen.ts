@@ -442,6 +442,31 @@ export interface ArmDepth {
 }
 
 /**
+ * 팔의 지금 관절 각(ADR 0041). 브리지가 서보를 읽을 때마다 초당 10번까지 낸다. 화면의 팔 모델이 이 값으로 움직인다. QoS 0, retained 아님. 상태(arm/status)와 달리 단계가 없고 가볍다
+ */
+export interface ArmJoints {
+  v: 1;
+  /**
+   * 서보를 읽은 시각(epoch ms)
+   */
+  ts: number;
+  /**
+   * 모델 관절 각(도): shoulder_pan · shoulder_lift · elbow_flex · wrist_flex · wrist_roll
+   */
+  joints_deg: {
+    shoulder_pan: number;
+    shoulder_lift: number;
+    elbow_flex: number;
+    wrist_flex: number;
+    wrist_roll: number;
+  };
+  /**
+   * servo 실물 서보를 읽은 값 · replay 녹화를 다시 흘린 것 · sim 가상 팔
+   */
+  source?: 'servo' | 'replay' | 'sim';
+}
+
+/**
  * innoworks/{site}/{cell}/arm/look. 서버→팔, QoS 1, retained 금지. 둘러보기 뒤 대상(연결핀)을 바라보는 자세로 간다(ADR 0029). 팔은 둘러보기와 같은 길(둘러보기 자세로 서서 → 밑동을 돌리고 → 그 자세)로 10°씩 움직이며 부하를 본다. 움직이는 동안 arm/status phase=scanning, step=look. 닿으면 searching으로 돌아와 그 자리에 선다(joints_deg = 모델 관절 이름)
  */
 export interface ArmLook {
@@ -558,9 +583,18 @@ export interface ArmScan {
    */
   scan_id: string;
   /**
-   * around 기본(밑동 ±90°, 세 줄 57곳), chase = around + 높은 줄 10곳(뒤 위에서 보는 화면용, ADR 0024), refind = 가까운·가운데 줄을 20°마다 20곳(대상이 사라져 스스로 다시 둘러볼 때, ADR 0031), quick 시험용(가운데 줄 3곳), upper = around + 위를 올려다보는 세 줄(up·up2·up3, 손목 25·0·−25°, 밑동 15°마다 39곳: 팔보다 높은 프레임의 이음선), upper_quick = 위를 보는 세 줄만 밑동 −30·0·+30°(9곳, 실물 시험), frame = 프레임 이음부 보기: 어깨를 든 자세에서 15·30·40° 위 세 줄, 밑동 −90~+90° 15°마다(39곳)
+   * frame_top = around + 프레임 상단 줄 19곳(막대 끝단·프레임 과제, ADR 0035), upper·upper_quick·frame = 위를 올려다보는 줄(2026-12-11 실험, 카메라가 프레임보다 높아 천장을 본다), sparse = 예전 19곳. around 기본(밑동 ±90°, 세 줄 57곳), chase = around + 높은 줄 10곳(뒤 위에서 보는 화면용, ADR 0024), refind = 가까운·가운데 줄을 20°마다 20곳(대상이 사라져 스스로 다시 둘러볼 때, ADR 0031), quick 시험용(가운데 줄 3곳)
    */
-  preset?: 'around' | 'chase' | 'refind' | 'quick' | 'upper' | 'upper_quick' | 'frame';
+  preset?:
+    | 'around'
+    | 'chase'
+    | 'refind'
+    | 'quick'
+    | 'frame_top'
+    | 'upper'
+    | 'upper_quick'
+    | 'frame'
+    | 'sparse';
   message?: string;
   /**
    * 바깥 줄(far)과 높은 줄(high)에서 밑동을 돌릴 범위 [작은 각, 큰 각](deg). 한쪽에 가까운 물체(의자 등)가 있어 레이저 근접 감시가 멈출 때 그쪽을 뺀다. 없으면 전부(−90~+90). near·mid 줄은 그대로 돈다
@@ -581,6 +615,10 @@ export interface ArmScan {
    * sweep일 때 밑동이 도는 빠르기(deg/s). 없으면 팔이 정한 값(15)
    */
   sweep_deg_s?: number;
+  /**
+   * true면 브리지가 둘러보기 내내 카메라 영상 모두와 서보에서 읽은 관절 각 모두를 받은 시각과 함께 MIC data/robot/scan-videos/<scan_id>/에 남긴다(ADR 0035). 월드 모델을 같은 둘러보기로 되풀이해 다시 만드는 데 쓴다. 없으면 false
+   */
+  record?: boolean;
 }
 
 /**
@@ -624,9 +662,9 @@ export interface ArmStatus {
   };
   message?: string;
   /**
-   * 레이저 상태: on 켬(용접 실행 중·그 밖), off 끔(둘러보기 중: 인식 모델이 붉은 점을 보지 않게), always_on 스위치가 없어 늘 켜져 있다(상시 전원: 둘러보기 영상에서 점을 지워 쓴다)
+   * 레이저 상태: on 켬(용접 실행 중·그 밖), off 끔(둘러보기 중: 인식 모델이 붉은 점을 보지 않게), always_on 스위치가 없어 늘 켜져 있다(상시 전원: 둘러보기 영상에서 점을 지워 쓴다) none: 레이저가 달려 있지 않다(막대 끝단, ADR 0034)
    */
-  laser?: 'on' | 'off' | 'always_on';
+  laser?: 'on' | 'off' | 'always_on' | 'none';
 }
 
 /**
@@ -726,9 +764,9 @@ export interface ArmView {
     fov_deg?: number;
   };
   /**
-   * 찍을 때 레이저 상태(arm/status의 laser와 같다). off가 기본이다: 둘러보기는 레이저를 끄고 찍는다
+   * 찍을 때 레이저 상태(arm/status의 laser와 같다). off가 기본이다: 둘러보기는 레이저를 끄고 찍는다 none: 레이저가 달려 있지 않다(막대 끝단, ADR 0034)
    */
-  laser?: 'on' | 'off' | 'always_on';
+  laser?: 'on' | 'off' | 'always_on' | 'none';
   /**
    * 이 시점을 서서 찍었나(stop, 없으면 stop), 움직이는 중에 찍었나(sweep, ADR 0032)
    */
@@ -1772,6 +1810,29 @@ export interface TaskProposal {
    * false면 카메라가 로봇 팔에 달려 함께 움직인다. 실행 중(running·paused·estopped) 영상 위에는 path_px를 그리지 않는다. 없으면 true
    */
   live_overlay?: boolean;
+  /**
+   * 프레임 연결부 작업(ADR 0043): 후보 연결부 가운데 AI가 고른 것. 화면이 지도·트윈의 그 연결부에 이름표와 용접 진행을 그린다. 연결부 id는 지도 world.frame.joints의 '<id>-top'·'<id>-bottom'의 <id>와 같은 글자
+   */
+  joint?: {
+    /**
+     * 고른 연결부(예: C)
+     */
+    id: string;
+    /**
+     * 후보 연결부(예: A·B·C). id가 들어 있다
+     *
+     * @minItems 1
+     */
+    candidates: [string, ...string[]];
+    /**
+     * 고른 까닭 한 줄(화면에 그대로 낸다)
+     */
+    reason?: string;
+    /**
+     * 연결부의 어느 마디: top 기둥 위끝(가로대와 만나는 곳) · bottom 아래(기둥·아래 가로대·다리가 만나는 모서리). 없으면 top
+     */
+    at?: 'top' | 'bottom';
+  };
   /**
    * 고를 수 있는 프레임 코너(ADR 0044, world/corners에서 찾고 가르친 경로가 있는 것). 있으면 cmd/approve에 corner를 꼭 싣는다
    *

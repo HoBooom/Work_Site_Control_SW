@@ -23,6 +23,8 @@ React + three.js(R3F) 웹 · MQTT · Python FastAPI 서버 · USD 3D 원본. 실
 | [아키텍처 위키](docs/architecture.md) | 개발자, 검수자 | 구성도, 원칙, 계약, 상태 머신, 메시지 흐름, 구획별 구조, 하네스, 확장, ADR 요약 |
 | [팀원 실험 안내](docs/team.md) | 팀원(처음 받았을 때) | 맥·MIC·Spark에 무엇이 있나, 브랜치, 장비 없이 해 볼 것, 검사, 실물 실험, 주제별 시작점 |
 
+전체 문서 지도는 [docs/INDEX.md](docs/INDEX.md), 주제마다 된 것·남은 것은 [docs/status](docs/status/README.md), 실험 명령은 `./x help`([명령 모음](docs/commands.md)).
+
 구획별 상세: [contracts](contracts/docs/README.md) · [digital-twin](digital-twin/docs/README.md) · [server](server/docs/README.md) · [frontend](frontend/docs/README.md) · 설계 결정 [docs/adr](docs/adr/)
 
 ## 상태 (2026-12-11)

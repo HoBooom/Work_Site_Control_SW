@@ -1,0 +1,376 @@
+{
+ "scan": {
+  "작업대만/가상 쉬는 자세/around": {
+   "poses": 422,
+   "collisions": 2,
+   "rings": [
+    "home",
+    "transit"
+   ],
+   "pairs": [
+    [
+     "bench",
+     "rod"
+    ]
+   ],
+   "min_tip_z_mm": -26.1,
+   "lowest": [
+    "home",
+    [
+     0.0,
+     -95.0,
+     85.0,
+     60.0,
+     0.0
+    ]
+   ]
+  },
+  "작업대만/가상 쉬는 자세/refind": {
+   "poses": 324,
+   "collisions": 2,
+   "rings": [
+    "home",
+    "transit"
+   ],
+   "pairs": [
+    [
+     "bench",
+     "rod"
+    ]
+   ],
+   "min_tip_z_mm": -26.1,
+   "lowest": [
+    "home",
+    [
+     0.0,
+     -95.0,
+     85.0,
+     60.0,
+     0.0
+    ]
+   ]
+  },
+  "작업대만/가상 쉬는 자세/chase": {
+   "poses": 568,
+   "collisions": 2,
+   "rings": [
+    "home",
+    "transit"
+   ],
+   "pairs": [
+    [
+     "bench",
+     "rod"
+    ]
+   ],
+   "min_tip_z_mm": -26.1,
+   "lowest": [
+    "home",
+    [
+     0.0,
+     -95.0,
+     85.0,
+     60.0,
+     0.0
+    ]
+   ]
+  },
+  "작업대만/가상 쉬는 자세/sparse": {
+   "poses": 440,
+   "collisions": 2,
+   "rings": [
+    "home",
+    "transit"
+   ],
+   "pairs": [
+    [
+     "bench",
+     "rod"
+    ]
+   ],
+   "min_tip_z_mm": -26.1,
+   "lowest": [
+    "home",
+    [
+     0.0,
+     -95.0,
+     85.0,
+     60.0,
+     0.0
+    ]
+   ]
+  },
+  "작업대만/실물 시작 자세/around": {
+   "poses": 385,
+   "collisions": 0,
+   "rings": [],
+   "pairs": [],
+   "min_tip_z_mm": 21.6,
+   "lowest": [
+    "home",
+    [
+     -27.7,
+     -73.5,
+     43.6,
+     92.1,
+     2.6
+    ]
+   ]
+  },
+  "작업대만/실물 시작 자세/refind": {
+   "poses": 260,
+   "collisions": 0,
+   "rings": [],
+   "pairs": [],
+   "min_tip_z_mm": 21.6,
+   "lowest": [
+    "home",
+    [
+     -27.7,
+     -73.5,
+     43.6,
+     92.1,
+     2.6
+    ]
+   ]
+  },
+  "작업대만/실물 시작 자세/chase": {
+   "poses": 504,
+   "collisions": 0,
+   "rings": [],
+   "pairs": [],
+   "min_tip_z_mm": 21.6,
+   "lowest": [
+    "home",
+    [
+     -27.7,
+     -73.5,
+     43.6,
+     92.1,
+     2.6
+    ]
+   ]
+  },
+  "작업대만/실물 시작 자세/sparse": {
+   "poses": 403,
+   "collisions": 0,
+   "rings": [],
+   "pairs": [],
+   "min_tip_z_mm": 21.6,
+   "lowest": [
+    "home",
+    [
+     -27.7,
+     -73.5,
+     43.6,
+     92.1,
+     2.6
+    ]
+   ]
+  },
+  "프레임/가상 쉬는 자세/around": {
+   "poses": 422,
+   "collisions": 3,
+   "rings": [
+    "far",
+    "home",
+    "transit"
+   ],
+   "pairs": [
+    [
+     "bench",
+     "rod"
+    ],
+    [
+     "frame_post_B",
+     "rod"
+    ]
+   ],
+   "min_tip_z_mm": -26.1,
+   "lowest": [
+    "home",
+    [
+     0.0,
+     -95.0,
+     85.0,
+     60.0,
+     0.0
+    ]
+   ]
+  },
+  "프레임/가상 쉬는 자세/refind": {
+   "poses": 324,
+   "collisions": 2,
+   "rings": [
+    "home",
+    "transit"
+   ],
+   "pairs": [
+    [
+     "bench",
+     "rod"
+    ]
+   ],
+   "min_tip_z_mm": -26.1,
+   "lowest": [
+    "home",
+    [
+     0.0,
+     -95.0,
+     85.0,
+     60.0,
+     0.0
+    ]
+   ]
+  },
+  "프레임/가상 쉬는 자세/chase": {
+   "poses": 568,
+   "collisions": 3,
+   "rings": [
+    "far",
+    "home",
+    "transit"
+   ],
+   "pairs": [
+    [
+     "bench",
+     "rod"
+    ],
+    [
+     "frame_post_B",
+     "rod"
+    ]
+   ],
+   "min_tip_z_mm": -26.1,
+   "lowest": [
+    "home",
+    [
+     0.0,
+     -95.0,
+     85.0,
+     60.0,
+     0.0
+    ]
+   ]
+  },
+  "프레임/가상 쉬는 자세/sparse": {
+   "poses": 440,
+   "collisions": 3,
+   "rings": [
+    "far",
+    "home",
+    "transit"
+   ],
+   "pairs": [
+    [
+     "bench",
+     "rod"
+    ],
+    [
+     "frame_post_B",
+     "rod"
+    ]
+   ],
+   "min_tip_z_mm": -26.1,
+   "lowest": [
+    "home",
+    [
+     0.0,
+     -95.0,
+     85.0,
+     60.0,
+     0.0
+    ]
+   ]
+  },
+  "프레임/실물 시작 자세/around": {
+   "poses": 385,
+   "collisions": 1,
+   "rings": [
+    "far"
+   ],
+   "pairs": [
+    [
+     "frame_post_B",
+     "rod"
+    ]
+   ],
+   "min_tip_z_mm": 21.6,
+   "lowest": [
+    "home",
+    [
+     -27.7,
+     -73.5,
+     43.6,
+     92.1,
+     2.6
+    ]
+   ]
+  },
+  "프레임/실물 시작 자세/refind": {
+   "poses": 260,
+   "collisions": 0,
+   "rings": [],
+   "pairs": [],
+   "min_tip_z_mm": 21.6,
+   "lowest": [
+    "home",
+    [
+     -27.7,
+     -73.5,
+     43.6,
+     92.1,
+     2.6
+    ]
+   ]
+  },
+  "프레임/실물 시작 자세/chase": {
+   "poses": 504,
+   "collisions": 1,
+   "rings": [
+    "far"
+   ],
+   "pairs": [
+    [
+     "frame_post_B",
+     "rod"
+    ]
+   ],
+   "min_tip_z_mm": 21.6,
+   "lowest": [
+    "home",
+    [
+     -27.7,
+     -73.5,
+     43.6,
+     92.1,
+     2.6
+    ]
+   ]
+  },
+  "프레임/실물 시작 자세/sparse": {
+   "poses": 403,
+   "collisions": 1,
+   "rings": [
+    "far"
+   ],
+   "pairs": [
+    [
+     "frame_post_B",
+     "rod"
+    ]
+   ],
+   "min_tip_z_mm": 21.6,
+   "lowest": [
+    "home",
+    [
+     -27.7,
+     -73.5,
+     43.6,
+     92.1,
+     2.6
+    ]
+   ]
+  }
+ }
+}

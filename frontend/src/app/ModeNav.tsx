@@ -7,7 +7,7 @@ import './mode-nav.css';
  * 모든 화면 위의 탭 줄(ADR 0026). 큰 탭 둘(현장 대시보드 · 연구자 대시보드)과 그 안의 작은 탭.
  * 탭은 주소의 site·cell·broker·lab·media를 들고 간다. 같은 페이지 안의 탭은 onPick이 true를 돌려주면 다시 불러오지 않는다.
  */
-export type NavKey = 'field' | 'corner' | 'twin' | 'debug' | 'records' | 'analysis' | 'devlog' | 'weldfx' | 'compare' | 'live';
+export type NavKey = 'field' | 'corner' | 'twin' | 'debug' | 'records' | 'analysis' | 'devlog' | 'weldfx' | 'compare' | 'prescan' | 'live';
 
 interface Tab {
   key: NavKey;
@@ -29,12 +29,7 @@ export const AREAS: {
     label: '현장 대시보드',
     device: '태블릿',
     tabs: [
-      {
-        key: 'field',
-        label: '작업 화면',
-        path: '/field',
-        tip: '실제 주변 인식 위에서 둘러보기 → 승인 → 용접 → 결과 확인',
-      },
+      // 작업 화면과 로봇 트윈을 한 화면으로 합쳤다(ADR 0042). 예전 작업 화면(/field)은 주소로만 연다
       {
         key: 'corner',
         label: '코너 용접',
@@ -43,9 +38,9 @@ export const AREAS: {
       },
       {
         key: 'twin',
-        label: '로봇 트윈',
+        label: '작업 화면 · 로봇 트윈',
         path: '/',
-        tip: '여러 로봇의 3D 트윈과 경로 수정(시연·가상 팔도 여기)',
+        tip: '왼쪽: 로봇이 본 인지 맵과 작업 단계 · 오른쪽: 여러 로봇의 3D 트윈',
       },
     ],
   },
@@ -98,6 +93,13 @@ export const AREAS: {
         tip: '떠 둔 화면 둘을 현장 대시보드 그대로 나란히, 정확도·시간 표',
       },
       {
+        key: 'prescan',
+        label: '사전 스캔',
+        path: '/admin',
+        view: 'prescan',
+        tip: '폰으로 돌며 찍은 영상을 올려 현장 화면의 사진 같은 바탕을 다시 만든다',
+      },
+      {
         key: 'live',
         label: '인식 실험',
         path: '/live',
@@ -123,7 +125,8 @@ export function tabHref(t: Pick<Tab, 'path' | 'view'>, search = window.location.
 }
 
 export function areaOf(key: NavKey) {
-  return AREAS.find((a) => a.tabs.some((t) => t.key === key))!;
+  // 탭에 없는 화면(예전 작업 화면 /field)은 현장 대시보드에 속한다
+  return AREAS.find((a) => a.tabs.some((t) => t.key === key)) ?? AREAS[0];
 }
 
 export function ModeNav(props: { current: NavKey; right?: ReactNode; onPick?: (key: NavKey) => boolean }) {

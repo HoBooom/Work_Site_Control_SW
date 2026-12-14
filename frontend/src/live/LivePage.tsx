@@ -14,6 +14,8 @@ import {
   VIEW_KO,
   type ViewMode,
 } from "./live-look";
+import { armTool } from "./live-arm";
+import { prescanArm, usePrescan } from "./use-prescan";
 import { useLiveFeed } from "./use-live-feed";
 import { ModeNav } from "../app/ModeNav";
 import { CHANGE_COLORS, COLORS, LiveWorld3D } from "./LiveWorld3D";
@@ -120,7 +122,11 @@ export default function LivePage() {
     const q = new URLSearchParams(window.location.search);
     return parseView(q.get("view"), parseLook(q.get("look")));
   });
-  const shownLook = pickLook(look, { photo: !!photo, splat: !!splat });
+  // 사전 스캔 바탕(ADR 0040): 켜면 로봇의 스플랫 대신 바깥에서 찍어 만든 스플랫을 그린다. 주소 ?prescan=1
+  const [prescanOn, setPrescanOn] = useState(() => new URLSearchParams(window.location.search).get("prescan") === "1");
+  const pre = usePrescan(prescanOn);
+  const shownSplat = pre.splat ?? splat;
+  const shownLook = pickLook(look, { photo: !!photo, splat: !!shownSplat });
 
   return (
     <>
@@ -150,7 +156,10 @@ export default function LivePage() {
                 showLive={!!world}
                 look={shownLook}
                 photo={photo}
-                splat={splat}
+                splat={shownSplat}
+                seen={pre.splat ? 0 : undefined}
+                frameStyle={pre.splat ? "wire" : "solid"}
+                prescanArm={prescanArm(pre.splat)}
                 armYawDeg={yawDeg}
                 armJoints={armJoints}
                 trust={trust}
@@ -301,10 +310,18 @@ export default function LivePage() {
               주변 물체 {others}
               {namedText ? ` (${namedText})` : ""}
             </span>
-            <span>
-              <i style={{ background: COLORS.laser }} />
-              레이저{world?.laser ? "" : " (안 보임)"}
-            </span>
+            {/* 실물 팔은 막대 끝단이다(ADR 0034): 레이저는 가상 팔 시연이거나 레이저 점이 보일 때만 알린다 */}
+            {armTool(around ?? world ?? null, new URLSearchParams(window.location.search).get("tool")) === "laser" || world?.laser ? (
+              <span>
+                <i style={{ background: COLORS.laser }} />
+                레이저{world?.laser ? "" : " (안 보임)"}
+              </span>
+            ) : (
+              <span data-testid="live-tool-rod">
+                <i style={{ background: COLORS.laser }} />
+                막대 끝
+              </span>
+            )}
             {rw && (
               <>
                 <span>
@@ -361,7 +378,7 @@ export default function LivePage() {
                 const ready =
                   l === "shape" ||
                   l === "hybrid" ||
-                  (l === "photo" ? !!photo : !!splat);
+                  (l === "photo" ? !!photo : !!shownSplat);
                 return (
                   <button
                     key={l}
@@ -375,6 +392,23 @@ export default function LivePage() {
                   </button>
                 );
               })}
+            </div>
+          )}
+          {around && (
+            <div className="live-modes" role="group" aria-label="바탕">
+              <button
+                type="button"
+                className={prescanOn ? "on" : ""}
+                data-testid="live-prescan"
+                onClick={() => {
+                  // 스플랫을 그리는 모습이 아니면 스플랫으로 바꿔 준다(인식 그대로·사진 입히기는 스플랫을 그리지 않는다)
+                  if (!prescanOn && (shownLook === "shape" || shownLook === "photo")) setLook("splat");
+                  setPrescanOn(!prescanOn);
+                }}
+                title="바깥에서 폰으로 한 번 돌며 찍어 만든 스플랫을 바탕으로 깐다(ADR 0040). 각재·마디·숫자는 로봇 지도의 값 그대로다"
+              >
+                {pre.state === "loading" ? "사전 스캔 읽는 중…" : pre.state === "missing" ? "사전 스캔 없음" : "사전 스캔"}
+              </button>
             </div>
           )}
           {around && shownLook === "hybrid" && targets > 0 && (

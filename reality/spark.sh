@@ -29,6 +29,8 @@ running() { [ -f "$(pidf "$1")" ] && kill -0 "$(cat "$(pidf "$1")")" 2>/dev/null
 
 start_one() {
   local s="$1"
+  # 받아 둔 모델만 쓴다: 온라인 확인이 MoGe-2 캐시의 refs/main을 model.pt가 없는 새 커밋으로 바꿔 404가 났다(2026-12-12)
+  export HF_HUB_OFFLINE="${HF_HUB_OFFLINE:-1}"
   if running "$s"; then echo "$s: 이미 돈다(pid $(cat "$(pidf "$s")")). 다시 띄우려면 stop $s 먼저"; return 0; fi
   case "$s" in
     live)  nohup "$LIVE_ENV/bin/python" -u reality/live.py --broker "$BROKER" --depth "$DEPTH" --site "$SITE" --cell "$CELL" --rate "$RATE" ${LIVE_FOV:+--fov "$LIVE_FOV"} >>"$(logf live)" 2>&1 & ;;

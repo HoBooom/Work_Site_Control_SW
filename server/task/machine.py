@@ -27,6 +27,7 @@ class Proposal:
     confidence: float
     edited: bool = False
     corners: list[dict] | None = None  # 고를 수 있는 프레임 코너(task/proposal.corners, ADR 0044)
+    joint: dict | None = None  # 프레임 연결부 작업(ADR 0043): {id, candidates, reason}
 
 
 @dataclass
@@ -70,6 +71,8 @@ def proposal_msg(u: Unit) -> Msg:
     body = {"task_id": u.task_id, "path": p.path, "confidence": p.confidence, "frame_id": u.frame_id, "frame_size": u.frame_size, "path_px": p.path_px}
     if u.surface:
         body["surface"] = u.surface
+    if p.joint:
+        body["joint"] = p.joint
     if not u.live_overlay:
         body["live_overlay"] = False
     if p.corners:
@@ -138,14 +141,14 @@ def _new_frame(u: Unit) -> str:
     return u.frame_id
 
 
-def propose(u: Unit, path_px: list[Pt], confidence: float, corners: list[dict] | None = None) -> Result:
+def propose(u: Unit, path_px: list[Pt], confidence: float, joint: dict | None = None, corners: list[dict] | None = None) -> Result:
     """비전 제안: 대기 중인 로봇에 새 작업을 연다"""
     if u.state != "idle":
         return Result(False)
     u.task_seq += 1
     u.task_id = f"t-{u.cell}-{u.task_seq:04d}"
     frame = _new_frame(u)
-    u.proposal = Proposal([list(map(float, q)) for q in path_px], to_mm(u.H, path_px), round(float(confidence), 4), corners=corners or None)
+    u.proposal = Proposal([list(map(float, q)) for q in path_px], to_mm(u.H, path_px), round(float(confidence), 4), joint=joint, corners=corners or None)
     u.progress = u.done = 0.0
     u.corner = None
     u.state = "proposed"

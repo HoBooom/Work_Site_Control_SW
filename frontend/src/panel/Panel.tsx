@@ -9,6 +9,8 @@ import { cellVisualState } from '../scene/cell-view';
 import { jobName, showsProgress, uiState } from './ui-state';
 import { useSelection } from '../scene/selection';
 import { cellKey, useTwinStore } from '../store/twin-store';
+import { WorkPane } from '../field/WorkPane';
+import { useLiveStore } from '../live/live-store';
 
 /**
  * 사이드 패널(UI-01, UI-02). 로봇을 고르지 않았으면 로봇 목록, 고르면 그 로봇의 영상·작업·메트릭.
@@ -25,6 +27,9 @@ function RobotList({ config }: { config: SiteConfig }) {
   const select = useSelection((s) => s.select);
   const states = useTwinStore(useShallow((s) => config.cells.map((c) => cellVisualState(s.cells[cellKey(config.site, c.id)]))));
   const jobs = useTwinStore(useShallow((s) => config.cells.map((c) => s.cells[cellKey(config.site, c.id)]?.proposal?.surface ?? null)));
+  const joints = useTwinStore(useShallow((s) => config.cells.map((c) => s.cells[cellKey(config.site, c.id)]?.proposal?.joint?.id ?? null)));
+  // 실물 팔의 인지 맵(ADR 0042): 받은 것이 있으면 로봇 목록 아래에 바로 띄운다
+  const liveName = useLiveStore((s) => (s.feed?.scene ? (config.cells.find((c) => c.id === s.feed?.cell)?.name ?? null) : null));
   return (
     <div className="panel-list" data-testid="robot-list">
       <div className="panel-list-head">
@@ -45,12 +50,18 @@ function RobotList({ config }: { config: SiteConfig }) {
               <span className="dot dot-lg" style={{ background: st.dot }} />
               <span className="robot-card-text">
                 <span className="robot-card-name">{c.name}</span>
-                <span className="panel-sub">{jobName(config, jobs[i])}</span>
+                <span className="panel-sub">{jobName(config, jobs[i], joints[i])}</span>
               </span>
               <span className="robot-card-state">{st.label}</span>
             </button>
           );
         })}
+        {liveName && (
+          <>
+            <div className="panel-live-head">{liveName} · 로봇이 본 작업 화면</div>
+            <WorkPane />
+          </>
+        )}
       </div>
     </div>
   );
@@ -68,6 +79,9 @@ function UnitPanel({ config, cellId, name }: { config: SiteConfig; cellId: strin
   const st = uiState(state);
   const progress = c?.progress?.task_id === c?.task?.task_id ? (c?.progress?.progress ?? 0) : 0;
   const [pending, setPending] = useState<{ cmdId: string; task: unknown; snap: unknown; kind: 'cmd' | 'drag' } | null>(null);
+  // 실물 팔이면 인지 맵이 먼저 보인다. 경로를 고칠 때(그리기)는 카메라 영상으로 바꾼다
+  const live = useLiveStore((s) => s.feed?.cell === cellId && !!s.feed.scene);
+  const [media, setMedia] = useState<'map' | 'camera'>('map');
 
   // 서버 응답: 작업 상태가 바뀌었거나, 수렴 결과(task/snap)가 왔거나, 이 명령의 거부 알람이 왔으면 기다림을 끝낸다
   useEffect(() => {
@@ -139,6 +153,7 @@ function UnitPanel({ config, cellId, name }: { config: SiteConfig; cellId: strin
     estop: 'btn btn-stop',
   };
   const progressShown = showsProgress(state);
+  const showMap = live && media === 'map' && state !== 'editing';
   const confidence = c?.proposal ? Math.round((c.proposal.confidence ?? 0) * 100) : null;
   const hint = !connected
     ? '서버와 연결이 끊겼다'
@@ -146,7 +161,9 @@ function UnitPanel({ config, cellId, name }: { config: SiteConfig; cellId: strin
       ? '서버 응답을 기다리는 중…'
       : state === 'editing' && c?.snap?.ok === false && c.snap.task_id === c.task?.task_id
         ? '수렴 실패: 그린 선이 용접선에서 멀다. 빨간 점선 가까이 다시 그린다'
-        : (HINT[state] ?? '');
+        : c?.proposal?.joint && state === 'proposed'
+          ? `AI가 연결부 ${c.proposal.joint.candidates.join('·')} 가운데 ${c.proposal.joint.id}를 골랐다. 확인하고 승인한다`
+          : (HINT[state] ?? '');
   return (
     <div className="unit" data-testid="unit-panel" data-cell={cellId} data-state={state} data-pending={pending ? '1' : '0'}>
       <div className="unit-head">
@@ -155,7 +172,7 @@ function UnitPanel({ config, cellId, name }: { config: SiteConfig; cellId: strin
         </button>
         <div className="unit-title">
           <div className="panel-h1 ellipsis">{name}</div>
-          <div className="panel-sub ellipsis">{jobName(config, c?.proposal?.surface)}</div>
+          <div className="panel-sub ellipsis">{jobName(config, c?.proposal?.surface, c?.proposal?.joint?.id)}</div>
         </div>
         {stop && (
           <button className={CLASS.estop} data-testid="btn-estop" disabled={!stop.enabled} onClick={() => send('estop')}>
@@ -186,7 +203,17 @@ function UnitPanel({ config, cellId, name }: { config: SiteConfig; cellId: strin
           </div>
         </div>
 
-        <CameraView site={site} cellId={cellId} name={name} onDraw={sendDrag} drawPending={pending?.kind === 'drag'} />
+        {live && (
+          <div className="work-switch" role="group" aria-label="보는 것">
+            <button type="button" aria-pressed={showMap} onClick={() => setMedia('map')} data-testid="unit-media-map">
+              인지 맵
+            </button>
+            <button type="button" aria-pressed={!showMap} onClick={() => setMedia('camera')} data-testid="unit-media-camera">
+              카메라 · 경로 수정
+            </button>
+          </div>
+        )}
+        {showMap ? <WorkPane /> : <CameraView site={site} cellId={cellId} name={name} onDraw={sendDrag} drawPending={pending?.kind === 'drag'} />}
 
         <MetricTiles cell={c} />
       </div>

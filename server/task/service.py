@@ -223,7 +223,7 @@ class Runtime:
                 u.frame_size = frame.size
                 u.H = self.camera.calibration(cell)["H"]
             corners = getattr(self.vision, "corners", None)  # 프레임 코너 제안(ADR 0044): 사람이 코너를 골라 승인한다
-            r = m.propose(u, vr.path_px, vr.confidence, corners=corners(cell, frame) if corners else None)
+            r = m.propose(u, vr.path_px, vr.confidence, getattr(vr, "joint", None), corners=corners(cell, frame) if corners else None)
             log.info("%s 제안 %s (신뢰도 %.2f)", cell, u.task_id, vr.confidence)
             if r.accepted:
                 hook = getattr(self.vision, "proposed", None)  # 젯슨 팔: 이 작업이 어느 plan_id인지 적어 둔다

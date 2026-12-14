@@ -1,0 +1,252 @@
+{
+ "scan": "scan-spider-1-20261212-214747-rec-top-video",
+ "per_view_s": 1.93,
+ "per_pair_s": 0.35,
+ "rows": {
+  "100": {
+   "views": 215,
+   "pairs": 2612,
+   "points": 325974,
+   "tri_points": 21529624,
+   "desk_cells_8mm": 6564,
+   "sampson_px": 1.63,
+   "refined_px": 0.75,
+   "table_tilt_deg": 0.53,
+   "table_rms_mm": 1.31,
+   "time_offset_ms": -31.0,
+   "objects": 19,
+   "geometry_s": 130.9,
+   "frame": {
+    "top_mm": 293.2,
+    "bar_len_mm": 533.6,
+    "post_gaps_mm": [
+     413.6,
+     100.0
+    ],
+    "legs": 3,
+    "bars": 8,
+    "dist_mm": 319.1,
+    "yaw_deg": 104.6
+   },
+   "scratch_est_s": 1274.0,
+   "wall_s": 142.7
+  },
+  "75": {
+   "views": 162,
+   "pairs": 1444,
+   "points": 272656,
+   "tri_points": 12090025,
+   "desk_cells_8mm": 6456,
+   "sampson_px": 1.68,
+   "refined_px": 0.72,
+   "table_tilt_deg": 0.74,
+   "table_rms_mm": 1.29,
+   "time_offset_ms": -32.0,
+   "objects": 18,
+   "geometry_s": 74.3,
+   "frame": {
+    "top_mm": 290.0,
+    "bar_len_mm": 522.4,
+    "post_gaps_mm": [
+     401.9,
+     100.5
+    ],
+    "legs": 3,
+    "bars": 8,
+    "dist_mm": 310.6,
+    "yaw_deg": 103.1,
+    "joint_shift_mm": [
+     9.7,
+     19.5
+    ]
+   },
+   "scratch_est_s": 778.0,
+   "wall_s": 82.3
+  },
+  "60": {
+   "views": 129,
+   "pairs": 907,
+   "points": 230075,
+   "tri_points": 7645357,
+   "desk_cells_8mm": 6395,
+   "sampson_px": 1.72,
+   "refined_px": 0.73,
+   "table_tilt_deg": 0.74,
+   "table_rms_mm": 1.29,
+   "time_offset_ms": -31.0,
+   "objects": 20,
+   "geometry_s": 52.0,
+   "frame": {
+    "top_mm": 292.4,
+    "bar_len_mm": 530.9,
+    "post_gaps_mm": [
+     403.7,
+     107.2
+    ],
+    "legs": 3,
+    "bars": 8,
+    "dist_mm": 310.8,
+    "yaw_deg": 104.0,
+    "joint_shift_mm": [
+     9.8,
+     13.6
+    ]
+   },
+   "scratch_est_s": 539.0,
+   "wall_s": 58.0
+  },
+  "50": {
+   "views": 107,
+   "pairs": 618,
+   "points": 194974,
+   "tri_points": 5387909,
+   "desk_cells_8mm": 6338,
+   "sampson_px": 1.72,
+   "refined_px": 0.7,
+   "table_tilt_deg": 0.87,
+   "table_rms_mm": 1.26,
+   "time_offset_ms": -30.0,
+   "objects": 16,
+   "geometry_s": 36.3,
+   "frame": {
+    "top_mm": 295.5,
+    "bar_len_mm": 537.5,
+    "post_gaps_mm": [
+     413.8,
+     103.7
+    ],
+    "legs": 3,
+    "bars": 8,
+    "dist_mm": 314.6,
+    "yaw_deg": 103.2,
+    "joint_shift_mm": [
+     6.6,
+     11.8
+    ]
+   },
+   "scratch_est_s": 400.0,
+   "wall_s": 41.4
+  },
+  "40": {
+   "views": 86,
+   "pairs": 382,
+   "points": 169062,
+   "tri_points": 3204765,
+   "desk_cells_8mm": 6268,
+   "sampson_px": 1.81,
+   "refined_px": 0.75,
+   "table_tilt_deg": 0.66,
+   "table_rms_mm": 1.28,
+   "time_offset_ms": -31.0,
+   "objects": 10,
+   "geometry_s": 25.1,
+   "frame": {
+    "top_mm": 291.3,
+    "bar_len_mm": 535.7,
+    "post_gaps_mm": [
+     398.9,
+     116.8
+    ],
+    "legs": 3,
+    "bars": 8,
+    "dist_mm": 317.8,
+    "yaw_deg": 100.6,
+    "joint_shift_mm": [
+     17.4,
+     24.0
+    ]
+   },
+   "scratch_est_s": 283.0,
+   "wall_s": 29.4
+  },
+  "30": {
+   "views": 65,
+   "pairs": 197,
+   "points": 131469,
+   "tri_points": 1664545,
+   "desk_cells_8mm": 6083,
+   "sampson_px": 2.02,
+   "refined_px": 0.71,
+   "table_tilt_deg": 0.12,
+   "table_rms_mm": 1.29,
+   "time_offset_ms": -32.0,
+   "objects": 17,
+   "geometry_s": 16.9,
+   "frame": null,
+   "scratch_est_s": 184.0,
+   "wall_s": 20.5
+  },
+  "25": {
+   "views": 53,
+   "pairs": 134,
+   "points": 103246,
+   "tri_points": 1150029,
+   "desk_cells_8mm": 5852,
+   "sampson_px": 2.1,
+   "refined_px": 0.74,
+   "table_tilt_deg": 0.34,
+   "table_rms_mm": 1.32,
+   "time_offset_ms": -31.0,
+   "objects": 11,
+   "geometry_s": 12.5,
+   "frame": {
+    "top_mm": 290.6,
+    "bar_len_mm": 526.5,
+    "post_gaps_mm": [
+     411.3,
+     95.2
+    ],
+    "legs": 3,
+    "bars": 8,
+    "dist_mm": 316.3,
+    "yaw_deg": 99.8,
+    "joint_shift_mm": [
+     20.0,
+     29.0
+    ]
+   },
+   "scratch_est_s": 141.0,
+   "wall_s": 15.8
+  },
+  "20": {
+   "views": 43,
+   "pairs": 91,
+   "points": 86723,
+   "tri_points": 797066,
+   "desk_cells_8mm": 5595,
+   "sampson_px": 2.07,
+   "refined_px": 0.61,
+   "table_tilt_deg": 0.11,
+   "table_rms_mm": 1.19,
+   "time_offset_ms": -30.0,
+   "objects": 14,
+   "geometry_s": 9.6,
+   "frame": null,
+   "scratch_est_s": 108.0,
+   "wall_s": 12.7
+  },
+  "15": {
+   "views": 32,
+   "pairs": 31,
+   "points": 62968,
+   "tri_points": 314288,
+   "desk_cells_8mm": 5019,
+   "sampson_px": 2.18,
+   "refined_px": 0.36,
+   "table_tilt_deg": 0.87,
+   "table_rms_mm": 1.09,
+   "time_offset_ms": -32.0,
+   "objects": 10,
+   "geometry_s": 6.1,
+   "frame": null,
+   "scratch_est_s": 69.0,
+   "wall_s": 8.9
+  }
+ },
+ "from_scratch_measured_s": {
+  "100": 1140,
+  "50": 345,
+  "40": 243
+ },
+ "note": "from_scratch_measured_s: 저장해 둔 모델 결과·대응점 없이 world.py --replay로 처음부터(모델 올리기 포함). 100%는 2026-12-12 22:05~22:24의 첫 계산"
+}

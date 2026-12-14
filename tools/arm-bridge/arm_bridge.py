@@ -44,6 +44,7 @@ import arm_preview as AP  # noqa: E402  같은 폴더: 인식·그리기·자세
 import arm_scan as SC  # noqa: E402  같은 폴더: 작업 전 둘러보기(ADR 0019)
 import laser as LZ  # noqa: E402  같은 폴더: 레이저 스위치(둘러보기 때 끄고 용접 때 켠다)
 import sts  # noqa: E402  같은 폴더: 우리 서보 드라이버(STS3215)
+import scan_record as SR  # noqa: E402  같은 폴더: 둘러보기 연속 녹화(영상 모두 + 관절 기록)
 
 STOP = False
 TICKS_PER_REV = 4096
@@ -148,6 +149,35 @@ class Mqtt:
     def close(self):
         self.c.loop_stop()
         self.c.disconnect()
+
+
+def cast_joints(bus, mqtt, to_deg, clock=time.time):
+    """서보 버스가 자리를 읽을 때마다 모델 관절 각을 arm/joints로도 내게 한다(초당 10번까지, ADR 0041). 화면의 팔 모델이 따라 움직인다.
+    읽는 횟수를 늘리지 않는다: 둘러보기·바라보기·따라가기가 이미 읽는 값만 낸다. 내기가 실패해도 팔 동작을 막지 않는다.
+    버스를 감싸지 않고 읽기 함수만 바꿔 끼운다: 버스는 같은 물건이라 다른 코드가 그대로 쓴다"""
+    if mqtt is None:
+        return bus
+    read, last = bus.positions, [0.0]
+
+    def positions(*a, **k):
+        pos = read(*a, **k)
+        t = clock()
+        if t - last[0] >= JOINTS_EVERY_S:
+            last[0] = t
+            try:
+                q = list(to_deg(pos))
+                if abs(q[4]) > 360:  # 손목 돌림이 눈금 이음매 너머로 읽힌 것(2873° = 약 −7°)은 모델 각으로
+                    q[4] = (q[4] + 180.0) % 360.0 - 180.0
+                mqtt.send("joints", {"joints_deg": {n: round(float(v), 2) for n, v in zip(SC.JOINTS, q)}, "source": "servo"})
+            except Exception:  # noqa: BLE001
+                pass
+        return pos
+
+    bus.positions = positions
+    return bus
+
+
+JOINTS_EVERY_S = 0.1
 
 
 class Bridge:
@@ -499,9 +529,11 @@ class Bridge:
                     stop["why"] = "정지 명령(%s)" % m.get("reason")
             return stop["why"]
 
-        ok, why, sc = False, None, None
+        ok, why, sc, rec = False, None, None, None
         try:
             bus = self.servo_bus()
+            if msg.get("record"):
+                rec, bus = self.start_record(scan_id, preset, msg, bus)
             sc = SC.Scanner(bus, SC.Calib(), read, publish, status, stop_requested, log=log, beat=lambda: self.status(),
                             laser_state=lambda: self.laser.state)
             self.rest_q = sc.q_now()  # 쉬는 자세: 바라보기 뒤 돌아올 때 범위를 이 자리까지 넓힌다(Scanner.goto rest)
@@ -518,10 +550,31 @@ class Bridge:
             self.release_servo("둘러보기 중 오류")
         finally:
             self.laser.set(True)
+            if rec:
+                rec.stop(ok, why)
         log("둘러보기 끝:", scan_id, "완료" if ok else why)
         self.posed = False
         self.model_q = getattr(sc, "last_q", None) if ok else None
         self.set_phase("searching", None if ok else (why or "둘러보기 그만둠")[:500])
+
+    def start_record(self, scan_id, preset, msg, bus):
+        """arm/scan.record: 둘러보기 내내 영상 모두 + 관절 기록을 data/robot/scan-videos/<scan_id>/에 남긴다"""
+        latest = getattr(self, "cam_latest", None)
+        if latest is None:
+            log("녹화: 이 카메라는 영상 번호를 주지 않아 녹화하지 않는다")
+            return None, bus
+        cal = SC.Calib()
+        out = os.path.join(self.a.record_dir, scan_id)
+        rec = SR.Recorder(out, latest, cal.to_deg, log=log)
+        try:
+            q0 = [round(v, 2) for v in cal.to_deg(bus.positions())]
+        except Exception:  # noqa: BLE001
+            q0 = None
+        rec.start({"scan_id": scan_id, "preset": preset, "motion": msg.get("motion") or "stop", "sweep_deg_s": msg.get("sweep_deg_s"),
+                   "outer_pan_deg": msg.get("outer_pan_deg"), "cell": self.m.base, "joints": list(SC.JOINTS), "start_joints_deg": q0,
+                   "camera": {"note": "팀원 vision.Camera(config FRAME_W/H/FPS), 받은 영상 그대로(돌림 없음)"}})
+        log("녹화 시작:", out)
+        return rec, SR.JointTap(bus, rec)
 
     # ── 대상 바라보기 자세(ADR 0029): 둘러보기 지도가 정한 자세로, 둘러보기와 같은 길·같은 감시로 ──
     def look(self, msg, read):
@@ -871,14 +924,23 @@ class Bridge:
             import cv2
 
             cap = cv2.VideoCapture(self.a.video)
+            lock, box = threading.Lock(), {"n": 0}
 
             def read():
-                ok, f = cap.read()
-                if not ok:
-                    cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+                with lock:
                     ok, f = cap.read()
+                    if not ok:
+                        cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+                        ok, f = cap.read()
+                    box["n"] += 1
                 return f if ok else None
 
+            def latest(seq, timeout):  # 녹화 시험용: 30장/초로 다음 장
+                time.sleep(1 / 30.0)
+                f = read()
+                return box["n"], f
+
+            self.cam_latest = latest if cap.isOpened() else None
             return (read, cap.release) if cap.isOpened() else None
         AP.use_camera(self.code)
         import vision  # noqa: E402  팀원 카메라
@@ -892,11 +954,17 @@ class Bridge:
 
         def close():
             self.cam_cap = None
+            self.cam_latest = None
             cam.running = False  # 읽기 스레드가 멈춘 뒤에 장치를 놓는다(읽는 중에 놓으면 OpenCV가 죽을 수 있다)
             time.sleep(0.15)
             cam.cap.release()
 
         seen = {"seq": None}
+
+        def latest(seq, timeout):  # 녹화용: 번호가 seq보다 오른 영상(read()의 번호와 따로 센다)
+            return cam.read(newer_than=seq, timeout=timeout)
+
+        self.cam_latest = latest
 
         def read():
             # 팀원 Camera.read()는 읽기 스레드가 멈춰도(V4L2 select() timeout) 마지막 영상을 그대로 돌려준다.
@@ -925,7 +993,7 @@ class Bridge:
             self.msg = "팔을 관측 자세로 못 올렸다(다시 하려면 브리지를 다시 띄운다): %s" % e
             log(self.msg)
 
-    def servo_bus(self):
+    def servo_bus(self):  # noqa: D401
         """우리 서보 드라이버(sts.Bus) 연결. 브리지가 한 번 열고 계속 쥐고 있는다: 이 보드는 닫았다 다시 열면 서보가 답하지 않을 때가 있어
         예전에는 팔을 쓸 때마다 USB를 리셋했는데, 그 리셋이 가끔 130초 걸렸다(2026-12-10, 14번에 6번).
         쥐고 있던 연결이 답하지 않으면(보드가 빠졌다 등) 그때만 놓고 리셋해서 다시 연다"""
@@ -943,7 +1011,7 @@ class Bridge:
             if not self.reset_board():
                 log("서보 보드 리셋 못 함: 그래도 연결해 본다")
             try:
-                b = sts.Bus(ids=SC.Calib().ids)
+                b = cast_joints(sts.Bus(ids=SC.Calib().ids), getattr(self, "m", None), SC.Calib().to_deg)  # 읽을 때마다 arm/joints(ADR 0041)
                 b.open()
             except Exception:
                 self.servo_state = "error"
@@ -1170,8 +1238,11 @@ def main():
     ap.add_argument("--log-dir", default=os.path.join(HERE, "..", "..", "data", "robot"), help="follow5.py 출력을 남길 폴더")
     ap.add_argument("--line-only", action="store_true", help="시작점·끝점이 안 보여도 선만으로 경로를 제안한다(기본: 둘 다 보여야 제안)")
     ap.add_argument("--video", help="카메라 대신 녹화 영상(팔 없이 시험)")
+    ap.add_argument("--record-dir", default=os.path.join(HERE, "..", "..", "data", "robot", "scan-videos"),
+                    help="arm/scan.record일 때 연속 녹화를 둘 곳(둘러보기 id마다 폴더)")
     ap.add_argument("--fake-follow5", action="store_true", help="follow5 대신 가짜(팔 없이 시험)")
-    ap.add_argument("--laser", default="auto", help="레이저 스위치: auto(Mega를 찾아 보고 없으면 상시 켜짐) | mega[:포트] | none | fake (laser.py)")
+    ap.add_argument("--laser", default="absent",
+                    help="레이저: absent(달려 있지 않다 = 막대 끝단, ADR 0034. 기본) | auto(Mega를 찾아 보고 없으면 상시 켜짐) | mega[:포트] | none(스위치 없이 상시 켜짐) | fake (laser.py)")
     ap.add_argument("--model-version", default=os.environ.get("WELD_MODEL_VERSION", "rule-line-1"), help="경로를 낸 모델(정책) 버전. arm/plan에 실어 서버가 작업 기록에 남긴다. 지금은 팀원 규칙 기반 선 인식")
     args = ap.parse_args()
 

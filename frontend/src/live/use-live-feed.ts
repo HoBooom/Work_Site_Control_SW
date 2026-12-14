@@ -87,6 +87,7 @@ export function useLiveFeed() {
   const [lostMap, setLostMap] = useState<string | null>(null);
   // 팔이 알려 준 관절 각(rad). 혼합 모습의 팔 모델에 쓴다. 쓸 수 없는 값이면 null(그러면 손목 카메라 자세에 맞춘다)
   const [armJoints, setArmJoints] = useState<number[] | null>(null);
+  const jointsAt = useRef(0);
   const [armStep, setArmStep] = useState<{
     progress: number | null;
     step: string | null;
@@ -109,7 +110,8 @@ export function useLiveFeed() {
   const [now, setNow] = useState(Date.now());
   const rate = useRef<number[]>([]);
   const lastUrl = useRef<string | null>(null);
-  const brokerUrl = useMemo(defaultBrokerUrl, []);
+  // 주소의 ?broker= 가 먼저다(관제 화면과 같은 브로커에 붙는다)
+  const brokerUrl = useMemo(() => new URLSearchParams(window.location.search).get("broker") ?? defaultBrokerUrl(), []);
 
   useEffect(() => {
     if (!cell) return;
@@ -184,6 +186,13 @@ export function useLiveFeed() {
         }
         rate.current = [...rate.current.filter((t) => at - t < 5000), at];
         setRx({ map: p as LiveMap, at });
+      } else if (name === "arm/joints") {
+        // 서보를 읽을 때마다 오는 관절 각(초당 10번까지, ADR 0041): 화면의 팔이 이 값으로 움직인다
+        const q = statusJoints((p as { joints_deg?: Record<string, number> }).joints_deg, "running");
+        if (q) {
+          jointsAt.current = at;
+          setArmJoints(q);
+        }
       } else if (name === "arm/status") {
         const st = p as {
           phase?: string;
@@ -192,8 +201,8 @@ export function useLiveFeed() {
           joints_deg?: Record<string, number>;
         };
         const q = statusJoints(st.joints_deg, st.phase);
-        // 같은 자세가 0.5초마다 온다: 값이 바뀔 때만 새로 넣는다
-        setArmJoints((prev) =>
+        // 같은 자세가 0.5초마다 온다: 값이 바뀔 때만 새로 넣는다. arm/joints가 방금(1초 안) 왔으면 그쪽이 더 새 값이다
+        if (at - jointsAt.current > 1000) setArmJoints((prev) =>
           q && prev && q.every((v, i) => Math.abs(v - prev[i]) < 1e-4)
             ? prev
             : q,
@@ -244,6 +253,7 @@ export function useLiveFeed() {
           base + "world/corners",
           base + "arm/frame",
           base + "arm/status",
+          base + "arm/joints",
           base + "alarm",
         ],
         {

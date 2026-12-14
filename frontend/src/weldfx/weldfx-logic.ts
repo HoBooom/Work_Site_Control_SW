@@ -1,5 +1,5 @@
 /**
- * 용접 외란 시연(ADR 0027)의 자료와 글. 자료는 reality/weld_fx.py --export가 미리 계산해 frontend/public/weld-fx/에 둔다.
+ * 용접 외란 시연(ADR 0027)의 자료와 글. 자료는 reality/exp/weld_fx.py --export가 미리 계산해 frontend/public/weld-fx/에 둔다.
  * 실물 둘러보기 영상에 가상 아크광·연기·스패터를 3D로 입히고, 영상만 보정한 것과 둘러보기 지도로 되살린 것을 견준다.
  */
 export const LEVELS = ['약', '중', '강'] as const;

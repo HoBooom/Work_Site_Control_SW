@@ -1,4 +1,4 @@
-"""가상 팔 공통 도구: 장면 읽기, 레이저가 닿는 점, 이음선 점을 겨누는 자세 풀기."""
+"""가상 팔 공통 도구: 장면 읽기, 레이저(막대 축)가 닿는 점, 이음선 점을 겨누는 자세 풀기. 막대 끝을 대는 자세는 solve_aim(standoff=Scene.tip_reach())."""
 
 from __future__ import annotations
 
@@ -35,14 +35,38 @@ class Scene:
     laser_site: int
     head_body: int
     spot_mocap: int
+    tip_site: int = -1   # 막대 끝(ADR 0034). 막대 끝단이 아니면 -1
 
     @classmethod
     def load(cls, name: str) -> "Scene":
         model = mujoco.MjModel.from_xml_path(str(MODEL_DIR / f"{name}.xml"))
         data = mujoco.MjData(model)
         seams = json.loads((MODEL_DIR / f"{name}.seam.json").read_text(encoding="utf-8"))
+        tip = next((i for i in range(model.nsite) if model.site(i).name == "tip"), -1)
         return cls(model, data, seams, model.site("laser").id, model.body("tool_head").id,
-                   model.body("laser_spot").mocapid[0])
+                   model.body("laser_spot").mocapid[0], tip)
+
+    def tip_reach(self) -> float:
+        """옛 레이저 출구 → 막대 끝 거리(m). 둘은 같은 축이라 solve_aim(standoff=이 값)이 막대 끝을 목표에 댄다."""
+        if self.tip_site < 0:
+            raise ValueError("막대 끝단 모델이 아니다(사이트 tip 없음)")
+        mujoco.mj_forward(self.model, self.data)
+        return float(np.linalg.norm(self.data.site_xpos[self.tip_site] - self.data.site_xpos[self.laser_site]))
+
+    def sees(self, point, eye, rot, fovy_deg: float, size) -> bool:
+        """세계 점이 (eye, rot = 카메라 축 열)의 카메라 화면 안에 있고 가리는 것이 없나. MuJoCo 카메라 관례(-z를 본다, +y 위)."""
+        point = np.asarray(point, float)
+        rel = np.asarray(rot).T @ (point - eye)
+        if rel[2] >= 0:
+            return False
+        half_v = np.radians(fovy_deg) / 2
+        half_h = np.arctan(np.tan(half_v) * size[0] / size[1])
+        if abs(np.arctan2(rel[1], -rel[2])) > half_v or abs(np.arctan2(rel[0], -rel[2])) > half_h:
+            return False
+        gap = float(np.linalg.norm(point - eye))
+        geom = np.zeros(1, dtype=np.int32)
+        seen = mujoco.mj_ray(self.model, self.data, eye, (point - eye) / gap, RAY_GROUPS, 1, self.head_body, geom)
+        return seen < 0 or seen > gap - 5e-4
 
     def set_pose(self, q) -> None:
         self.data.qpos[:5] = q

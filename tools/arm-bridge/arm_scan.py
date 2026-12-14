@@ -12,6 +12,11 @@
   far           손목 60°: 20° 아래(멀리). 밑동 −90° → +90°
   up            손목 25°: 수평보다 조금 위(sparse만). 밑동 −90°, 0°, +90° 3곳
   high          높은 자세(위팔 −50°, 아래팔 −15°, 손목 92°): 작업판 위 296mm에서 27° 아래를 본다(chase만). 밑동 +90° → −90°, 20°마다
+  top           프레임 상단(frame_top만): 위팔 −75°·아래팔 −7°·손목 98°. 카메라 작업대 위 290mm에서 16° 아래를 본다.
+                화면 위 끝이 밑동에서 300mm 앞 높이 320mm·500mm 앞 353mm(프레임 윗면 302mm 바로 위까지), 아래 끝은 350mm 앞 86mm(far 줄과 겹친다).
+                막대 끝은 밑동에서 246mm·높이 257mm: 첫 녹화(2026-12-12)에서 far 줄 막대 끝이 325mm·175mm를 ±90° 지나도 닿지 않아
+                프레임 기둥은 330mm 너머이고, 윗 가로대(282~302mm) 아래 25mm에 머문다. 카메라가 290mm 위로 서면서 프레임 위를 보려면
+                막대 끝이 카메라보다 117mm 앞이라 이보다 낮게·가깝게 둘 수 없다(sim에서 자세를 다 훑어 고름)
   home          시작 자세 q0(처음과 끝. 같은 자세라 이어 붙이기 검사가 된다)
 
 preset:
@@ -21,6 +26,9 @@ preset:
   quick   가까운 줄 3곳(시험)
   chase   around + high 줄 10곳 = 69. 뒤 위에서 내려다보는 화면(ADR 0024)을 받쳐 줄 높은 시점을 더한다(far보다 71mm 높다).
           팔이 낼 수 있는 가장 높은 카메라 자리다(27° 아래를 볼 때). 시뮬에서 지나는 길 모두 부딪힘 없음
+  frame_top  around + 프레임 상단 줄(top) 밑동 10°마다 19곳 = 78곳(2026-12-12, ADR 0035). upper의 위를 보는 줄은 카메라(390~430mm)가
+          프레임 윗면(302mm)보다 높아 천장만 보였고 far 줄(350mm 앞 231mm까지)과 그 줄(357mm부터) 사이가 비어 프레임 윗부분을 건너뛰었다.
+          top 줄은 far 줄과 겹치며 프레임 윗면 바로 위까지만 본다. far는 −90→+90, top은 +90→−90(줄마다 방향이 반대라 시각 차이가 풀린다)
   refind  대상이 사라졌을 때 스스로 다시 둘러보기(ADR 0031): near·mid 두 줄을 밑동 20°마다 → 20곳 + 시작·끝 = 22.
           지나는 길은 around의 앞 두 줄 그대로다(서는 곳만 줄었다). 실물 59장에서 그 20장만 남겨 다시 계산하면
           대상 자리 0.5mm·이음선 0.6mm 차이로 같다. mid 줄을 빼면 레이저 줄기를 못 맞추고(near만: 대상 자리 10mm 차이), far 줄은 없어도 된다
@@ -43,7 +51,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 JOINTS = ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll")
 STANCE = (-79.0, 41.0)  # 위팔, 아래팔
 STANCE_HIGH = (-50.0, -15.0)  # 높은 줄: 팔을 더 세운다
-WRIST = {"near": 92.0, "mid": 76.0, "far": 60.0, "up": 25.0, "high": 92.0, "up2": 0.0, "up3": -25.0}
+STANCE_TOP = (-75.0, -7.0)  # 프레임 상단 줄(frame_top): 위팔을 세우고 아래팔을 거의 수평으로(막대 끝이 밑동 가까이·윗 가로대 아래에 머문다)
+WRIST = {"near": 92.0, "mid": 76.0, "far": 60.0, "up": 25.0, "high": 92.0, "up2": 0.0, "up3": -25.0, "top": 98.0}
 # upper(2026-12-11): 작업판 위에 알루미늄 프레임을 세웠다. 용접할 선이 팔보다 위(프레임 윗부분)에 있어서
 # 같은 자세(STANCE)에서 손목만 들어 위를 올려다보는 줄 셋을 더한다. 카메라 기울기 = 위팔+아래팔+손목(모델 각)의 반대:
 #   up  손목 25°: 13° 위, 카메라 높이 약 305mm   up2 손목 0°: 38° 위, 약 350mm   up3 손목 −25°: 63° 위, 약 380mm
@@ -110,6 +119,16 @@ def plan(q0, preset="around", outer_pan=None):
         if preset == "chase" and outer(PANS_HIGH):   # far 줄이 끝난 자리에서 팔을 세워 높은 줄을 되짚어 온다
             steps += [("high", [p, STANCE_HIGH[0], STANCE_HIGH[1], WRIST["high"], roll], True) for p in outer(PANS_HIGH)]
             steps.append(("transit", at(outer(PANS_HIGH)[-1], WRIST["far"]), False))
+        steps.append(("transit", at(q0[0], WRIST["near"]), False))
+    elif preset == "frame_top":
+        steps.append(("transit", at(PANS_DENSE[0], WRIST["near"]), False))
+        steps += [("near", at(p, WRIST["near"]), True) for p in PANS_DENSE]
+        steps += [("mid", at(p, WRIST["mid"]), True) for p in reversed(PANS_DENSE)]
+        pans = outer(PANS_DENSE)
+        steps += [("far", at(p, WRIST["far"]), True) for p in pans]
+        top = list(reversed(pans))
+        steps += [("top", [p, STANCE_TOP[0], STANCE_TOP[1], WRIST["top"], roll], True) for p in top]
+        steps.append(("transit", at(top[-1], WRIST["far"]), False))  # 서기 자세로 내려와(그 밑동 각에서) 돌아온다
         steps.append(("transit", at(q0[0], WRIST["near"]), False))
     elif preset in ("upper", "upper_quick", "frame"):
         # upper: around(아래 세 줄, 작업판·배율 기준) 다음에 위를 보는 세 줄(밑동 15°마다, 줄마다 방향을 바꾼다)
@@ -477,7 +496,9 @@ class Scanner:
         if max(abs(v) for v in loads) > LOAD_LIMIT:
             self.bus.hold()
             raise Abort("부하가 커서 멈췄다(무언가에 닿았을 수 있다): %s" % [round(v) for v in loads])
-        if look and self.laser_state() != "off":
+        # 레이저가 꺼졌거나(off) 달려 있지 않으면(none: 막대 끝단) 레이저 근접 감시는 하지 않는다. 부하 감시는 늘 한다.
+        # 2026-12-13 실물: 레이저 없이 always_on으로 두었더니 화면 구석의 빨간 펜치 손잡이를 레이저 점으로 보고 두 번 멈췄다
+        if look and self.laser_state() not in ("off", "none"):
             frame = self.grab() if frame is None else frame
             if frame is None:  # 새 영상이 없으면 앞을 못 본다: 보지 않고 움직이지 않는다
                 self.bus.hold()
@@ -534,7 +555,7 @@ class Scanner:
     def _send_view(self, scan_id, seq, total, ring, last, frame, q, ticks, rate=None):
         import base64
 
-        spot = None if self.laser_state() == "off" else find_laser(frame, line=self.laser_line)
+        spot = None if self.laser_state() in ("off", "none") else find_laser(frame, line=self.laser_line)
         body = {
             "scan_id": scan_id, "seq": seq, "total": total, "last": last, "ring": ring,
             "joints_deg": joints_dict(q), "ticks": [int(t) for t in ticks],

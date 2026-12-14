@@ -179,7 +179,32 @@ class Rewatch:
             depth = np.asarray(Image.open(io.BytesIO(__import__("base64").b64decode(sim["depth_png"]))), np.float32)
             depth[depth <= 0] = np.nan
             return self.lw.step(rgb, depth, cam, T, ts, scaled=True, pose_source=src, depth_source="sim-render", stats=extra)
+        # 실물: 우리 끝단(막대)이 찍힌 픽셀은 깊이에서 뺀다(ADR 0035의 가림판). 그대로 두면 막대가 '새로 생김'이 된다(2026-12-13 실물: 150mm)
+        if depth is not None:
+            tm = self._tool_mask(depth.shape)
+            if tm is not None:
+                depth = depth.copy()
+                depth[tm] = np.nan
         return self.lw.step(rgb, depth, cam, T, ts, pose_source=src, depth_source=depth_source, stats=extra)
+
+    def _tool_mask(self, shape) -> np.ndarray | None:
+        """끝단 가림판(reality/tool_view.json)을 깊이 영상 크기로. 없으면 None. 한 번만 읽는다"""
+        if not hasattr(self, "_tm"):
+            self._tm = {}
+            try:
+                import recon as RC  # noqa: PLC0415
+                tv = RC.load_tool_view()
+                self._tm["src"] = None if tv is None else tv["mask"]
+            except Exception:  # noqa: BLE001  가림판을 못 읽으면 가리지 않는다
+                self._tm["src"] = None
+        src = self._tm.get("src")
+        if src is None:
+            return None
+        key = tuple(shape[:2])
+        if key not in self._tm:
+            m = Image.fromarray(src.astype(np.uint8) * 255).resize((key[1], key[0]), Image.NEAREST)
+            self._tm[key] = np.asarray(m) > 127
+        return self._tm[key]
 
 
 class Live:

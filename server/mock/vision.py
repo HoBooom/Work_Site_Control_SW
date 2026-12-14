@@ -15,9 +15,11 @@ MODEL = "mock-vision-1"  # 작업 기록에 남는 모델 버전(Mock)
 
 
 class MockVision:
-    def __init__(self, confidence: float = 0.88, fixed_metrics: bool = False):
+    def __init__(self, confidence: float = 0.88, fixed_metrics: bool = False, joints: dict[str, dict] | None = None, only: set[str] | None = None):
         self.confidence = confidence
         self.fixed_metrics = fixed_metrics
+        self.joints = joints or {}  # 셀 → 고를 연결부(프레임 연결부 데모, ADR 0043)
+        self.only = only  # 이 셀들만 제안한다(시연에서 다른 로봇은 쉰다). None이면 모두
         self._prob: dict[str, np.ndarray] = {}
 
     def _prob_map(self, frame: Frame) -> np.ndarray:
@@ -32,8 +34,10 @@ class MockVision:
     def infer(self, frame: Frame) -> VisionResult:
         t0 = time.perf_counter()
         prob = self._prob_map(frame)
+        if self.only is not None and frame.cell not in self.only:  # 시연: 이 로봇은 제안하지 않는다(용접선을 못 찾은 것과 같다)
+            return VisionResult([], self.confidence, prob, (time.perf_counter() - t0) * 1000, MODEL)
         path = [list(p) for p in frame.meta["seam_px"]]
-        return VisionResult(path, self.confidence, prob, (time.perf_counter() - t0) * 1000, MODEL)
+        return VisionResult(path, self.confidence, prob, (time.perf_counter() - t0) * 1000, MODEL, joint=self.joints.get(frame.cell))
 
     def metrics(self, cell: str, now_ms: int) -> dict:
         # 모델 추론 지연·외란이 시간에 따라 흔들리는 모양(tools/mock-server.mjs와 같은 식). fixed_metrics면 t=0(70ms, 12%)

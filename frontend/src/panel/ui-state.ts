@@ -50,7 +50,8 @@ export const SEVERITY_UI: Record<Alarm['severity'], { label: string; bg: string;
 };
 
 /** 작업 이름: 제안된 작업판(surface)의 이름. 제안이 없으면 '작업 없음' */
-export function jobName(config: SiteConfig, surface: string | null | undefined): string {
+export function jobName(config: SiteConfig, surface: string | null | undefined, joint?: string | null): string {
+  if (joint) return `프레임 연결부 ${joint}`; // ADR 0043
   if (!surface) return '작업 없음';
   return config.surfaces?.find((x) => x.id === surface)?.name ?? surface;
 }

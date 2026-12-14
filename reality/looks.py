@@ -8,6 +8,8 @@ from __future__ import annotations
 import threading
 import time
 
+import json
+import os
 import numpy as np
 
 import photo as PH
@@ -36,7 +38,11 @@ def make_splat(look: dict, place, steps: int = 2000, cap: int = 150_000, stop=No
     data = SP.prepare(look["rig"], look["frames"], look["Zs"], look["S"], fill_max_mm=look.get("fill_max_mm", 450.0))
     P = np.asarray(look["P"], float).copy()
     P[:, 2] += look["S"](P[:, :2])                       # 지도 점은 휨을 뺀 높이다. 카메라 자세는 휨을 빼기 전 좌표라 도로 더한다
-    out = SP.train(data, P, np.asarray(look["C"]), steps=steps, stop=stop, log=log, **SPLAT_OPTS)
+    opts = dict(SPLAT_OPTS, **json.loads(os.environ.get("SPLAT_OPTS_JSON", "{}")))  # 실험·시연용 덮어쓰기(예: {"cap": 450000})
+    every = int(os.environ.get("SPLAT_HOLD_EVERY", "0"))   # 실험용: 시점을 몇 개마다 하나 남겨 두고 끝에 그 사진과 견준다(보고의 curve)
+    if every > 1:
+        opts.update(hold={i for k, i in enumerate(data["idx"]) if k % every == every // 2}, eval_at=(steps,))
+    out = SP.train(data, P, np.asarray(look["C"]), steps=steps, stop=stop, log=log, **opts)
     if out is None:
         return None
     g, rep = out

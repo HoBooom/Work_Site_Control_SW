@@ -516,3 +516,57 @@ def test_sweep_never_commands_far_ahead_and_falls_back_to_late_frames():
     assert missed == 0 and len(sent) == 10 and sc.late == 8
     for b, q in zip(sent[1:-1], qs[1:-1]):
         assert 0.9 <= b["joints_deg"]["shoulder_pan"] - q[0] < 2.5   # 찍을 각을 1°쯤 지나서 쓴다
+
+
+def test_frame_top_adds_one_row_that_sees_just_over_the_frame_top():
+    """frame_top(2026-12-12): around 세 줄 + 프레임 상단 줄 19곳. top 줄은 far 줄과 반대 방향이라 지나며 찍기 줄로 잡힌다"""
+    q0 = [-12.3, -111.36, 21.53, 110.74, -7.03]
+    steps = S.plan(q0, "frame_top")
+    shots = [r for r, _, s in steps if s]
+    assert len(shots) == 78 and shots.count("top") == 19 and shots.count("far") == 19
+    top = [q for r, q, s in steps if r == "top"]
+    assert all(q[1:4] == [S.STANCE_TOP[0], S.STANCE_TOP[1], S.WRIST["top"]] for q in top)
+    assert top[0][0] == 90.0 and top[-1][0] == -90.0, "far는 −90→+90, top은 +90→−90"
+    assert steps[-1][1] == q0 and steps[0][1] == q0
+    assert len(S.runs(steps)) == 4
+
+
+def test_no_laser_state_skips_the_laser_proximity_guard(monkeypatch):
+    """막대 끝단(레이저 없음, ADR 0034): 상태 none이면 빨간 물건이 화면 구석에 있어도 근접 감시로 멈추지 않는다. 부하 감시는 남는다"""
+    import numpy as np
+    import pytest
+
+    import laser as LZ
+
+    sw = LZ.make("absent")
+    assert sw.state == "none" and sw.set(True) == "none" and sw.set(False) == "none"
+
+    class Bus:
+        def __init__(self, load=0.0):
+            self.load, self.held = load, False
+
+        def loads(self):
+            return [self.load] * 5
+
+        def hold(self):
+            self.held = True
+
+    red = np.zeros((600, 960, 3), np.uint8)
+    red[500:530, 915:945] = (40, 40, 255)  # 화면 오른쪽 아래의 빨간 덩어리(BGR)
+    sc = S.Scanner.__new__(S.Scanner)
+    sc.bus, sc.grab, sc.laser_line, sc.near_limit, sc.near_hits = Bus(), (lambda: red), None, 290.0, 0
+    sc.save_trip = lambda *a, **k: None
+    watch = sc._guard
+    monkeypatch.setattr(S, "find_laser", lambda frame, line=None: (930.0, 515.0))  # 빨간 덩어리를 레이저 점으로 본다(가운데서 499px)
+    sc.laser_state = lambda: "always_on"
+    with pytest.raises(S.Abort):  # 예전처럼 켜져 있다고 두면 두 번 만에 멈춘다
+        for _ in range(4):
+            watch(look=True, frame=red)
+    sc.near_hits = 0
+    sc.laser_state = lambda: "none"
+    for _ in range(4):
+        watch(look=True, frame=red)
+    assert sc.near_hits == 0
+    sc.bus = Bus(load=90.0)
+    with pytest.raises(S.Abort):
+        watch(look=True, frame=red)
