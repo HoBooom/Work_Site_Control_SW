@@ -26,6 +26,9 @@ import numpy as np
 
 from kinematics import Arm
 
+# 모델을 빠르게 돌리는 선택(2026-12-13 실험, reality/exp/opt_bench.py). 쉼표로: half · msda · compile. 비우면 예전 그대로
+RECON_OPT = {x.strip() for x in __import__("os").environ.get("RECON_OPT", "").split(",") if x.strip()}
+
 HERE = Path(__file__).resolve().parent
 ARM_CALIB = HERE / "arm_calib.json"  # 실물에서 맞춘 값(있으면 world·live가 쓴다)
 RINGS = ("near", "mid", "far", "high", "top")  # high: chase 둘러보기의 높은 줄(ADR 0024). top: frame_top의 프레임 상단 줄(ADR 0035)
@@ -198,6 +201,8 @@ class RoMa:
         from romav2 import RoMaV2
         self.torch = torch
         self.m = RoMaV2(RoMaV2.Cfg(setting=setting)).cuda().eval()
+        if RECON_OPT & {"compile", "compile_roma"}:  # 같은 영상 크기만 들어온다: 한 번 컴파일하면 끝(첫 쌍이 수십 초 더 걸린다). 1.89배, 흐름 차이 0.07px
+            self.m.compile(dynamic=False)
 
     def __call__(self, A: np.ndarray, B: np.ndarray, stride: int = 4) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         h, w = A.shape[:2]

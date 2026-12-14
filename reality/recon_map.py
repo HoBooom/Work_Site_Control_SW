@@ -832,14 +832,26 @@ class MoGe2:
         self.torch = torch
         self.m = MoGeModel.from_pretrained(repo).to("cuda").eval()
         self.last_normal = None
+        self.half = "half" in RC.RECON_OPT  # 무게를 fp16으로 들고, 결과를 GPU에서 줄여 옮긴다(1.35배)
+        self.res = int(os.environ.get("RECON_MOGE_RES", "9"))
+        if self.half:
+            self.m.half()
 
     def __call__(self, frame: dict) -> np.ndarray:
         flip = bool(frame.get("flip"))
         rgb = frame["rgb"][::-1, ::-1].copy() if flip else frame["rgb"]
-        o = self.m.infer(self.torch.from_numpy(rgb).permute(2, 0, 1).float().cuda() / 255)
-        d = o["depth"].float().cpu().numpy()
-        d[~o["mask"].cpu().numpy()] = np.nan
-        n = o["normal"].float().cpu().numpy() if "normal" in o else None
+        torch = self.torch
+        x = torch.from_numpy(rgb).cuda().permute(2, 0, 1).float() / 255
+        if self.half:  # 맵은 깊이를 fp16, 법선을 int8로 저장한다: GPU에서 줄여 옮긴다(이 기계는 GPU → CPU 복사가 느리다)
+            with torch.autocast("cuda", dtype=torch.float16):
+                o = self.m.infer(x.half(), resolution_level=self.res)
+            d = o["depth"].masked_fill(~o["mask"], float("nan")).half().cpu().numpy().astype(np.float32)
+            n = (o["normal"].float().clamp(-1, 1) * 127).to(torch.int8).cpu().numpy().astype(np.float32) / 127.0 if "normal" in o else None
+        else:
+            o = self.m.infer(x, resolution_level=self.res)
+            d = o["depth"].float().cpu().numpy()
+            d[~o["mask"].cpu().numpy()] = np.nan
+            n = o["normal"].float().cpu().numpy() if "normal" in o else None
         if flip:
             d = d[::-1, ::-1].copy()
             n = None if n is None else n[::-1, ::-1].copy() * np.array([-1.0, -1.0, 1.0], np.float32)
@@ -865,6 +877,12 @@ class Detector:
         self.half, self.short = half, short_side
         if short_side:
             self.p.image_processor.size = {"shortest_edge": short_side, "longest_edge": int(short_side * 1333 / 800)}
+        if "msda" in RC.RECON_OPT:  # 변형 어텐션을 쌓지 않고 층마다 더한다(fp16). 1.51배, 상자 98.5% 같음
+            patch_msda(fp16=True)
+        if "half" in RC.RECON_OPT:
+            self.m.half()
+        if RC.RECON_OPT & {"compile", "compile_det"}:
+            self.m.model.forward = torch.compile(self.m.model.forward, dynamic=False)
 
     def _spans(self, ids: list[int]) -> list[list[int]]:
         """글 토큰 자리 → 이름(마침표로 끊은 구)마다의 자리"""
@@ -907,6 +925,46 @@ class Detector:
                  labels[int(ix[k, 1])] if ix.shape[1] > 1 else None, float(v[k, 1]) if ix.shape[1] > 1 else 0.0) for k in range(len(keep))]
 
 
+_MSDA_ORIG = None
+
+
+def patch_msda(fp16: bool = True) -> None:
+    """MM-Grounding-DINO 변형 어텐션(전용 커널이 없을 때 쓰는 순수 PyTorch 판)을 같은 계산으로 바꾼다(2026-12-13).
+    원래: 다섯 층(level)을 grid_sample한 뒤 모두 쌓아(8×32×54,560×5×4 fp32 = 1.1GB) 곱하고 더한다 → 물체 찾기 시간의 절반 넘게 메모리를 옮겼다.
+    여기: 층마다 뽑자마자 무게를 곱해 더해 둔다(쌓지 않는다). fp16이면 값·격자도 fp16"""
+    global _MSDA_ORIG
+    import torch
+    import torch.nn.functional as F
+    import transformers.models.mm_grounding_dino.modeling_mm_grounding_dino as M
+    cls = M.MultiScaleDeformableAttention
+    if _MSDA_ORIG is None:
+        _MSDA_ORIG = cls.forward
+    dt = torch.float16 if fp16 else torch.float32
+
+    def forward(self, value, value_spatial_shapes, value_spatial_shapes_list, level_start_index, sampling_locations, attention_weights, im2col_step):
+        B, _, H, D = value.shape
+        _, Q, _, L, P, _ = sampling_locations.shape
+        with torch.autocast("cuda", enabled=False):
+            vals = value.to(dt).split([h * w for h, w in value_spatial_shapes_list], dim=1)
+            grids = (2 * sampling_locations - 1).to(dt)
+            aw = attention_weights.to(dt).transpose(1, 2).reshape(B * H, 1, Q, L, P)
+            out = None
+            for lv, (h, w) in enumerate(value_spatial_shapes_list):
+                v = vals[lv].flatten(2).transpose(1, 2).reshape(B * H, D, h, w)
+                g = grids[:, :, :, lv].transpose(1, 2).flatten(0, 1)
+                s = F.grid_sample(v, g, mode="bilinear", padding_mode="zeros", align_corners=False)  # (BH, D, Q, P)
+                c = (s * aw[:, :, :, lv]).sum(-1)
+                out = c if out is None else out.add_(c)
+        return out.view(B, H * D, Q).transpose(1, 2).contiguous().to(value.dtype)
+    cls.forward = forward
+
+
+def unpatch_msda() -> None:
+    if _MSDA_ORIG is not None:
+        import transformers.models.mm_grounding_dino.modeling_mm_grounding_dino as M
+        M.MultiScaleDeformableAttention.forward = _MSDA_ORIG
+
+
 class Segmenter:
     """SAM 2.1-L(facebook/sam2.1-hiera-large): 상자 → 윤곽. 반정밀(fp16)으로 돌린다(0.46 → 0.19초)"""
 
@@ -917,6 +975,8 @@ class Segmenter:
         self.p = Sam2Processor.from_pretrained(repo)
         self.m = Sam2Model.from_pretrained(repo).cuda().eval()
         self.half = half
+        if "half" in RC.RECON_OPT:  # 무게를 fp16으로(autocast가 부를 때마다 무게를 바꿔 복사하지 않게). 1.09배
+            self.m.half()
 
     def __call__(self, rgb: np.ndarray, boxes: list[list[float]]) -> np.ndarray:
         from PIL import Image
