@@ -1935,6 +1935,10 @@ export interface TaskState {
    * 서버가 발급. idle이면 null
    */
   task_id: string | null;
+  /**
+   * 코너 제안(ADR 0044)을 승인할 때 고른 코너. 그 작업이 끝날 때까지(running·paused·estopped·completed) 싣는다. 웹이 트윈에서 같은 연결부를 칠한다(ADR 0045)
+   */
+  corner?: string;
 }
 
 /**

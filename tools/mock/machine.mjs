@@ -34,7 +34,11 @@ export function createUnit({ cell, frame, runMs = RUN_MS, failStop = FAIL_STOP }
   };
 }
 
-const stateMsg = (u) => ({ suffix: 'task/state', payload: { state: u.state, task_id: u.taskId } });
+const stateMsg = (u) => ({
+  suffix: 'task/state',
+  // 고른 코너(ADR 0045): 그 작업이 끝날 때까지 싣는다. 웹이 트윈에서 같은 연결부를 칠한다
+  payload: { state: u.state, task_id: u.taskId, ...(u.corner && u.taskId && ['running', 'paused', 'estopped', 'completed'].includes(u.state) ? { corner: u.corner } : {}) },
+});
 const proposalMsg = (u) => ({
   suffix: 'task/proposal',
   payload: {
@@ -81,6 +85,7 @@ export function proposeCorners(u, corners) {
   newFrame(u);
   const path_px = u.frame.seam_px.map((p) => [...p]);
   u.proposal = { path_px, path: toMm(u.frame.H, path_px), confidence: 0.8, corners };
+  u.corner = null;
   u.state = 'proposed';
   return [stateMsg(u), proposalMsg(u)];
 }
@@ -123,6 +128,7 @@ export function command(u, name, payload, now) {
         const c = u.proposal.corners.find((x) => x.id === payload.corner);
         if (!c) return reject(u, name, payload, '고른 코너가 없다(corner를 싣는다)');
         if (!c.ready) return reject(u, name, payload, `코너 ${c.id}는 용접할 수 없다`);
+        u.corner = c.id;
       }
       u.state = 'running';
       u.startedAt = now;

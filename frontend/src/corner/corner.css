@@ -580,3 +580,7 @@
   font-size: 12px;
   font-style: normal;
 }
+
+/* 운영자 화면으로 돌아가기(ADR 0045) */
+.cw-back { padding: 6px 12px; border-radius: 999px; background: #eef2fd; color: #3457b8; font-size: 14px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.cw-back:hover { background: #e0e8fb; }

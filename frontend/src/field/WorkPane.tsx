@@ -7,9 +7,10 @@ import { prescanArm, usePrescan } from "../live/use-prescan";
 import { cellVisualState } from "../scene/cell-view";
 import { cellKey, useTwinStore } from "../store/twin-store";
 import { stepView } from "./field-steps";
-import { AT_KO, jointDemoFor, jointStrokes, jointWork, JOINT_PHASE_KO, type JointPhase, type JointWork } from "../scene/joint-demo";
+import { AT_KO, CORNER_PHASE_KO, jointDemoFor, jointStrokes, jointWork, JOINT_PHASE_KO, type JointPhase, type JointWork } from "../scene/joint-demo";
 import type { LiveWorld } from "../live/live-world";
 import { approachPose, ARM_REST } from "../live/live-arm";
+import { pickedFor, useCornerPick } from "./corner-pick";
 import "./work-pane.css";
 
 /**
@@ -66,7 +67,8 @@ export function WorkPane({ steps = true, inset = true }: { steps?: boolean; inse
   // 프레임 연결부 작업(ADR 0043): 서버가 고른 연결부와 용접 진행
   const progress = c?.progress?.task_id === c?.task?.task_id ? (c?.progress?.progress ?? 0) : 0;
   const demo = jointDemoFor(feed.site, feed.cell ?? "");
-  const work = jointWork(c?.proposal, c?.task, progress, demo?.weld_windows);
+  const picked = useCornerPick((s) => pickedFor(s.picks, feed?.cell, c?.task?.task_id));
+  const work = jointWork(c?.proposal, c?.task, progress, demo?.weld_windows, picked);
   const armJoints = feed.armJoints ?? demoArm(feed.around, feed.yawDeg, work, work?.phase === "running" ? progress : work?.phase === "done" ? 1 : 0, demo?.weld_windows ?? []);
   const video = work && demo?.video ? demo.video : null;
   const target = feed.objs.find((o) => o.kind === "target") ?? null;
@@ -140,10 +142,10 @@ export function WorkPane({ steps = true, inset = true }: { steps?: boolean; inse
           </button>
         </div>
         {view === "free" && <div className="work-tip">끌어서 돌리기 · 휠로 확대 · 오른쪽 단추로 옮기기</div>}
-        {work && (
+        {work?.id && (
           <div className="work-job" data-phase={work.phase} data-testid="work-job">
             <b>연결부 {work.id} · {AT_KO[work.at]}</b>
-            <span>{JOINT_PHASE_KO[work.phase]}{work.phase === "running" ? ` · ${Math.round(work.seam * 100)}%` : ""}</span>
+            <span>{(work.by === "operator" ? CORNER_PHASE_KO : JOINT_PHASE_KO)[work.phase]}{work.phase === "running" ? ` · ${Math.round(work.seam * 100)}%` : ""}</span>
             {work.phase === "proposed" && work.reason && <small>{work.reason}</small>}
             <span className="work-job-cands">{work.candidates.map((x) => <i key={x} data-on={x === work.id ? "1" : "0"}>{x}</i>)}</span>
           </div>

@@ -44,6 +44,8 @@ export interface JointWork {
   phase: JointPhase;
   strokes: number[];
   seam: number;
+  /** ai: 서버가 고른 연결부(ADR 0043), operator: 사람이 고른 코너(ADR 0044·0045). 사람이 아직 안 골랐으면 id가 '' */
+  by: 'ai' | 'operator';
 }
 
 const PHASE: Partial<Record<TaskState['state'], JointPhase>> = {
@@ -60,19 +62,38 @@ export function strokeProgress(progress: number, windows: [number, number][]): n
   return windows.map(([a, b]) => Math.max(0, Math.min(1, (progress - a) / Math.max(1e-6, b - a))));
 }
 
+/**
+ * 연결부 작업의 지금. 서버가 고른 연결부(proposal.joint, ADR 0043)가 있으면 그것,
+ * 없고 코너 제안(proposal.corners, ADR 0044)이면 승인한 코너(task/state.corner) → 아직 승인 전이면 화면에서 고른 코너(picked)를 트윈의 같은 이름 연결부(아래 마디)로 칠한다(ADR 0045)
+ */
 export function jointWork(
   proposal: TaskProposal | null | undefined,
   task: TaskState | null | undefined,
   progress: number,
   windows: [number, number][] = [[0.27, 0.87]],
+  picked: string | null = null,
 ): JointWork | null {
-  const j = proposal?.joint;
-  if (!j || !task || task.task_id !== proposal.task_id) return null;
+  if (!proposal || !task || task.task_id !== proposal.task_id) return null;
   const phase = PHASE[task.state] ?? 'idle';
   const strokes = phase === 'done' ? windows.map(() => 1) : phase === 'proposed' ? windows.map(() => 0) : strokeProgress(progress, windows);
   const seam = strokes.reduce((s, x) => s + x, 0) / Math.max(1, strokes.length);
-  return { id: j.id, at: j.at ?? 'top', candidates: j.candidates, reason: j.reason ?? null, phase, strokes, seam };
+  const j = proposal.joint;
+  if (j) return { id: j.id, at: j.at ?? 'top', candidates: j.candidates, reason: j.reason ?? null, phase, strokes, seam, by: 'ai' };
+  const cs = proposal.corners;
+  if (!cs?.length) return null;
+  const candidates = cs.filter((c) => c.found && c.ready).map((c) => c.id);
+  const id = task.corner ?? (picked && candidates.includes(picked) ? picked : '');
+  return { id, at: 'bottom', candidates, reason: null, phase, strokes: id ? strokes : windows.map(() => 0), seam: id ? seam : 0, by: 'operator' };
 }
+
+/** 사람이 고른 코너일 때 단계 글씨(제안 단계는 'AI 제안'이 아니다) */
+export const CORNER_PHASE_KO: Record<JointPhase, string> = {
+  proposed: '선택됨 · 승인 대기',
+  running: '용접 중',
+  paused: '멈춤',
+  done: '용접 완료',
+  idle: '',
+};
 
 export const JOINT_PHASE_KO: Record<JointPhase, string> = {
   proposed: 'AI 제안 · 승인 대기',

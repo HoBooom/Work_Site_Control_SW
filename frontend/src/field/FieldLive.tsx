@@ -6,6 +6,7 @@ import { cellVisualState } from '../scene/cell-view';
 import { cellKey, useTwinStore } from '../store/twin-store';
 import { CORNER_STEPS, cornerSteps } from './corner-steps';
 import { mergeZones, zoneTag, type Zone } from './corner-zones';
+import { pickedFor, useCornerPick } from './corner-pick';
 import { WorkPane } from './WorkPane';
 import './field-live.css';
 
@@ -57,9 +58,10 @@ function CornerStage({ cellName, demo }: { cellName: string; demo: boolean }) {
   const frameSize = (proposal?.frame_size ?? cr?.frame_size ?? [960, 600]) as [number, number];
   const steps = cornerSteps({ task, armPhase: feed.armPhase, worldReady, cornersReady: !!cr });
 
-  // 고른 코너는 화면에만 둔다(승인할 때 명령에 싣는다). 작업이 바뀌면 지운다
-  const [pick, setPick] = useState<{ task: string | null; id: string } | null>(null);
-  const picked = pick && pick.task === taskId ? pick.id : null;
+  // 고른 코너는 화면에만 둔다(승인할 때 명령에 싣는다). 트윈도 같은 것을 칠한다(corner-pick). 승인한 뒤에는 서버가 알린 코너
+  const picks = useCornerPick((s) => s.picks);
+  const setPick = useCornerPick((s) => s.pick);
+  const picked = c?.task?.corner ?? pickedFor(picks, cell, taskId);
   const [pending, setPending] = useState<string | null>(null);
   useEffect(() => setPending(null), [c?.task?.state, taskId]);
   useEffect(() => {
@@ -86,6 +88,9 @@ function CornerStage({ cellName, demo }: { cellName: string; demo: boolean }) {
         <b>② 로봇이 보는 화면</b>
         <span>어디를 용접할지</span>
         {demo && <em className="fl-demo">시연 데이터</em>}
+        <a className="fl-more" href={`${import.meta.env.BASE_URL}corner${window.location.search}`} data-testid="field-live-more" title="관객용 큰 화면 · 경로를 고칠 때">
+          자세히 보기 · 경로 수정 →
+        </a>
       </header>
       <ol className="fl-steps" aria-label="작업 단계" data-testid="field-live-steps">
         {CORNER_STEPS.map((s, k) => (
@@ -126,7 +131,7 @@ function CornerStage({ cellName, demo }: { cellName: string; demo: boolean }) {
               data-doing={doing === z.id ? '1' : '0'}
               data-state={!z.found ? 'miss' : z.ready === false ? 'noway' : 'ok'}
               disabled={!selectable}
-              onClick={() => setPick({ task: taskId, id: z.id })}
+              onClick={() => cell && setPick(cell, taskId, z.id)}
               data-testid={`field-live-zone-${z.id}`}
             >
               <span className="fl-zone-img">

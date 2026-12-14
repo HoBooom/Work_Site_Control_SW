@@ -7,6 +7,7 @@ import { loadSiteConfig } from '../scene/site-configs';
 import { cellKey, useTwinStore } from '../store/twin-store';
 import { useLiveFeed } from '../live/use-live-feed';
 import { CORNER_STEPS, cornerSteps } from '../field/corner-steps';
+import { pickedFor, useCornerPick } from '../field/corner-pick';
 import './corner.css';
 
 /**
@@ -80,8 +81,10 @@ export default function CornerPage() {
 
   const steps = cornerSteps({ task, armPhase: feed.armPhase, worldReady, cornersReady: !!cr });
   // 고른 코너: 화면에만 둔다(승인할 때 명령에 싣는다). 작업이 바뀌면 지운다
-  const [pick, setPick] = useState<{ task: string | null; id: string } | null>(null);
-  const picked = pick && pick.task === taskId ? pick.id : null;
+  // 작업 화면 왼쪽 패널과 같은 선택(corner-pick). 승인한 뒤에는 서버가 알린 코너(task/state.corner)
+  const picks = useCornerPick((s) => s.picks);
+  const setPick = useCornerPick((s) => s.pick);
+  const picked = c?.task?.corner ?? pickedFor(picks, cell, taskId);
   const [pending, setPending] = useState<string | null>(null);
   useEffect(() => setPending(null), [c?.task?.state, taskId]);
   useEffect(() => {
@@ -108,7 +111,7 @@ export default function CornerPage() {
   const running = task === 'running';
   const progress = running ? (feed.armStep.progress ?? c?.progress?.progress ?? 0) : task === 'completed' ? 1 : null;
   const scanPct = feed.scanning && feed.armStep.progress != null ? Math.round(feed.armStep.progress * 100) : null;
-  const doing = running ? (pick?.id ?? '') : '';
+  const doing = running ? (picked ?? '') : '';
 
   return (
     <div className="cw" data-testid="corner-page" data-map={world?.map_id ?? ""} data-corners-map={feed.cornersRx?.map_id ?? ""}>
@@ -116,6 +119,9 @@ export default function CornerPage() {
         current="corner"
         right={
           <>
+            <a className="cw-back" href={`${import.meta.env.BASE_URL}${window.location.search}`} data-testid="corner-back" title="운영자 화면(작업 화면 · 로봇 트윈)으로">
+              ← 작업 화면
+            </a>
             <span className="cw-pill">{cellName} · 실물 팔</span>
             <span className="cw-conn" data-state={stats?.state ?? 'connecting'} title={stats?.url}>
               <i />
@@ -206,7 +212,7 @@ export default function CornerPage() {
                   className={`cw-zc ${z.id === picked ? 'on' : ''} ${doing === z.id ? 'doing' : ''}`}
                   data-state={!z.found ? 'miss' : z.ready === false ? 'noway' : 'ok'}
                   disabled={!selectable}
-                  onClick={() => setPick({ task: taskId, id: z.id })}
+                  onClick={() => cell && setPick(cell, taskId, z.id)}
                   data-testid={`corner-zone-${z.id}`}
                 >
                   <span className="cw-zc-img">

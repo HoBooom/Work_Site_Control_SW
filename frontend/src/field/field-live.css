@@ -4,6 +4,9 @@
 .fl-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .fl-head b { font-size: 17px; font-weight: 600; color: var(--carbon); }
 .fl-head span { font-size: 13px; color: var(--pewter); }
+.fl-more { margin-left: auto; font-size: 13px; font-weight: 600; color: var(--blue); text-decoration: none; white-space: nowrap; }
+.fl-more:hover { text-decoration: underline; }
+.fl-demo + .fl-more { margin-left: 8px; }
 .fl-demo { margin-left: auto; padding: 2px 8px; border-radius: 999px; background: #fff4cc; color: #7a5a00; font-size: 12px; font-style: normal; font-weight: 600; }
 .fl-sec .work-pane { min-height: 340px; }
 .fl-sec .work-stage { min-height: 340px; }

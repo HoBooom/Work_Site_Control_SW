@@ -63,7 +63,10 @@ class Result:
 
 
 def state_msg(u: Unit) -> Msg:
-    return {"suffix": "task/state", "payload": {"state": u.state, "task_id": u.task_id}}
+    body = {"state": u.state, "task_id": u.task_id}
+    if u.corner and u.task_id and u.state in ("running", "paused", "estopped", "completed"):
+        body["corner"] = u.corner  # 고른 코너(ADR 0045): 웹이 트윈에서 같은 연결부를 칠한다
+    return {"suffix": "task/state", "payload": body}
 
 
 def proposal_msg(u: Unit) -> Msg:
