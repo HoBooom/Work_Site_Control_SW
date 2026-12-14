@@ -558,7 +558,7 @@ def s_scan(A, t, T, tg):
 
 
 # ---------------------------------------------------------------- 5b. 용접 구역 확인
-ZONE_ORDER = "ABCDE"
+ZONE_ORDER = "ABC"
 
 
 def zone_info(A, k):
@@ -693,8 +693,8 @@ def mini_map(d, box, a=1.0, hi=None, status=None, tg=0.0):
 def s_zones(A, t, T, tg):
     im, d = shell(1, tg, clock_of(-60 + t))
     main_frame(im, d, "AI 이음새 인식 · 둘러보기 사진 위에 3D로 맞춘 용접 구역", "AI DETECT", GREEN)
-    per = (T - 1.0) / 5
-    i = int(clamp((t - 0.3) / per, 0, 4.999))
+    per = (T - 1.0) / 3
+    i = int(clamp((t - 0.3) / per, 0, 2.999))
     k = ZONE_ORDER[i]
     tl = t - 0.3 - i * per
     prog = ramp(tl, 0.5, 0.9)
@@ -708,7 +708,7 @@ def s_zones(A, t, T, tg):
     od = ImageDraw.Draw(o)
     rrect(od, (VX0 + 20, VY0 + 20, VX0 + 560, VY0 + 148), 14, fill=(0, 0, 0, 190))
     text(od, (VX0 + 44, VY0 + 58), "구역 %s" % k, 32, GREEN, "Black", "lm")
-    text(od, (VX0 + 190, VY0 + 58), "코너 이음 · NEW" if k in "DE" else "코너 이음", 22, WHITE, "Bold", "lm")
+    text(od, (VX0 + 190, VY0 + 58), "코너 이음", 22, WHITE, "Bold", "lm")
     text(od, (VX0 + 44, VY0 + 112), "이음새 %s" % " · ".join("%dmm" % L for L in arms) + ("  |  티칭 경로" if taught else "  |  %d시점 투표" % nv), 19, GREY, "Medium", "lm")
     # 범례
     rrect(od, (VX1 - 380, VY1 - 64, VX1 - 20, VY1 - 20), 12, fill=(0, 0, 0, 190))
@@ -721,9 +721,9 @@ def s_zones(A, t, T, tg):
     shown = {z: ramp(t, 0.3 + j * per + 0.8, 0.4) for j, z in enumerate(ZONE_ORDER)}
     text(d, (PX0 + 4, 200), "찾은 용접 구역", 22, WHITE, "Bold", "lm")
     n_found = sum(1 for v in shown.values() if v > 0)
-    text(d, (PX1 - 4, 200), "%d / 5" % n_found, 22, GREEN, "Black", "rm")
+    text(d, (PX1 - 4, 200), "%d / 3" % n_found, 22, GREEN, "Black", "rm")
     zone_list(d, t, 228, shown, hi=k, tg=tg)
-    mini_map(d, (PX0, 826, PX1, 1040), 1.0, hi=k, status={z: (None if shown[z] > 0 else "queued") for z in ZONE_ORDER}, tg=tg)
+    mini_map(d, (PX0, 600, PX1, 1040), 1.0, hi=k, status={z: (None if shown[z] > 0 else "queued") for z in ZONE_ORDER}, tg=tg)
     return im
 
 
@@ -733,16 +733,15 @@ def s_approve(A, t, T, tg):
     main_frame(im, d, "관리자 승인 · 로봇이 제안한 용접 구역을 사람이 고른다", "HUMAN REVIEW", ORANGE)
     # 다섯 카드(위 셋, 아래 둘)
     gx0, gy0 = VX0, VY0
-    cw, chh = (VX1 - VX0 - 2 * 18) / 3, (VY1 - VY0 - 18) / 2
+    cw, chh = (VX1 - VX0 - 2 * 18) / 3, 600
     boxes = {}
     for i, k in enumerate(ZONE_ORDER):
-        r, c = divmod(i, 3)
-        x = gx0 + c * (cw + 18) + (0 if r == 0 else (cw + 18) / 2)
-        y = gy0 + r * (chh + 18)
+        x = gx0 + i * (cw + 18)
+        y = gy0 + 90
         boxes[k] = (x, y, x + cw, y + chh)
     # 클릭 계획: (시각, 구역, 동작)
-    plan = [(1.2, "A", "approved"), (2.0, "B", "approved"), (2.8, "C", "approved"), (3.7, "D", "hold"), (4.4, "E", "hold")]
-    go_t = 5.6
+    plan = [(1.2, "A", "approved"), (2.0, "B", "approved"), (2.8, "C", "approved")]
+    go_t = 4.0
     status = {}
     for tc, k, st in plan:
         if t >= tc:
@@ -797,10 +796,9 @@ def s_approve(A, t, T, tg):
     rrect(d, (PX0, 826, PX1, 1040), 16, fill=CARD, outline=LINE)
     na = sum(1 for v in status.values() if v == "approved")
     nh = sum(1 for v in status.values() if v == "hold")
-    text(d, (PX0 + 30, 864), "승인 %d" % na, 30, GREEN, "Black", "lm")
-    text(d, (PX0 + 190, 864), "보류 %d" % nh, 30, ORANGE, "Black", "lm")
+    text(d, (PX0 + 30, 864), "승인 %d / 3" % na, 30, GREEN, "Black", "lm")
     text(d, (PX0 + 30, 904), "승인해야만 로봇이 움직입니다", 17, GREY, "Regular", "lm")
-    ready = na == 3 and nh == 2
+    ready = na == 3
     pressed = t >= go_t
     rrect(d, btn, 14, fill=GREEN if ready else (44, 44, 44))
     text(d, ((btn[0] + btn[2]) / 2, (btn[1] + btn[3]) / 2), ("용접 시작 ▶" if not pressed else "로봇에 전송됨"), 24, (0, 0, 0) if ready else DIM, "Black", "mm")
@@ -814,6 +812,7 @@ def s_approve(A, t, T, tg):
 # ---------------------------------------------------------------- 5d. 용접 진행
 # 실제 실행(18:58:46 녹화 시작) 구간: 모서리마다 바라보기 자세 → 미끄러지기
 WELD_SEGS = [("A", 9.0, 42.0), ("B", 49.0, 76.0), ("C", 84.0, 112.0)]
+SKIP = (22.0, 23.2)  # A 첫 미끄러지기 끝: 보간 겹그림이 깨진 1.2초(2026-12-14 사용자 지적)
 FAST = 4.0       # 아크 없는 이동은 4배속, 아크가 켜진 미끄러지기는 실제 속도
 _WMAP = None
 
@@ -828,6 +827,9 @@ def weld_map():
         for k, a, b in WELD_SEGS:
             rt = a
             while rt < b:
+                if SKIP[0] <= rt < SKIP[1]:
+                    rt = SKIP[1]
+                    continue
                 sp = 1.0 if lit(rt) else FAST
                 out.append((k, rt, sp))
                 rt += sp / FPS
@@ -890,20 +892,16 @@ def s_weld(A, t, T, tg):
         text(d, (PX1 - 26, y + 36), st, 18, sc, "Bold", "rm")
         bar(d, PX0 + 26, y + 70, PX1 - PX0 - 140, p, 12, GREEN if p >= 1 else ORANGE)
         text(d, (PX1 - 26, y + 76), "%d%%" % round(p * 100), 18, WHITE, "Bold", "rm")
-    # D·E 보류
-    rrect(d, (PX0, 600, PX1, 660), 14, fill=CARD, outline=LINE)
-    text(d, (PX0 + 26, 630), "D · E", 20, ORANGE, "Black", "lm")
-    text(d, (PX0 + 100, 630), "보류 · 관리자 결정으로 이번 작업에서 제외", 17, GREY, "Regular", "lm")
     # 상태 카드
-    rrect(d, (PX0, 680, PX1, 1040), 16, fill=CARD, outline=LINE)
-    text(d, (PX0 + 26, 714), "실시간 상태", 19, GREY, "Bold", "lm", spacing=1)
-    ring(d, PX0 + 120, 850, 84, tot / 3, 14, GREEN)
-    text(d, (PX0 + 120, 838), "%d%%" % round(tot / 3 * 100), 44, WHITE, "Black", "mm")
-    text(d, (PX0 + 120, 882), "전체", 16, GREY, "Medium", "mm")
+    rrect(d, (PX0, 610, PX1, 1040), 16, fill=CARD, outline=LINE)
+    text(d, (PX0 + 26, 644), "실시간 상태", 19, GREY, "Bold", "lm", spacing=1)
+    ring(d, PX0 + 120, 800, 84, tot / 3, 14, GREEN)
+    text(d, (PX0 + 120, 788), "%d%%" % round(tot / 3 * 100), 44, WHITE, "Black", "mm")
+    text(d, (PX0 + 120, 832), "전체", 16, GREY, "Medium", "mm")
     rows = (("아크", "ON" if arc_on else "OFF", ORANGE if arc_on else DIM), ("경과", "%d초" % max(0, rt - 3), WHITE),
             ("보간", "실시간 · 12걸음", GREEN), ("경로", "승인된 3구역", WHITE))
     for i, (a_, b_, c_) in enumerate(rows):
-        y = 770 + i * 58
+        y = 720 + i * 58
         text(d, (PX0 + 250, y), a_, 17, GREY, "Medium", "lm")
         text(d, (PX0 + 330, y), b_, 21, c_, "Bold", "lm")
     return im
@@ -977,7 +975,7 @@ def s_result(A, t, T, tg):
             im.alpha_composite(o)
     # 오른쪽 패널
     text(d, (PX0 + 4, 200), "구역 상태", 22, WHITE, "Bold", "lm")
-    status = {"A": "done", "B": "done", "C": "done", "D": "hold", "E": "hold"}
+    status = {"A": "done", "B": "done", "C": "done"}
     zone_list(d, t, 228, {k: 1 for k in ZONE_ORDER}, status=status)
     rrect(d, (PX0, 826, PX1, 1040), 16, fill=CARD, outline=LINE)
     a = ramp(t, 5.0, 0.6)
@@ -1013,12 +1011,11 @@ def timeline():
     wl = weld_len()
     return [
         ("cover", 5.5, s_cover, False),
-        ("problem", 5.0, s_problem, False),
         ("solution", 5.0, s_solution, False),
         ("bridge", 3.0, s_bridge, False),
         ("scan", 19.0, s_scan, True),
-        ("zones", 15.0, s_zones, True),
-        ("approve", 8.0, s_approve, True),
+        ("zones", 10.0, s_zones, True),
+        ("approve", 6.5, s_approve, True),
         ("weld", wl, s_weld, True),
         ("result", 8.0, s_result, True),
         ("closing", 6.0, s_closing, False),
