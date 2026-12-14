@@ -11,6 +11,7 @@ import { useSelection } from '../scene/selection';
 import { cellKey, useTwinStore } from '../store/twin-store';
 import { WorkPane } from '../field/WorkPane';
 import { useLiveStore } from '../live/live-store';
+import { CornerFlow, LiveCam } from '../field/CornerFlow';
 
 /**
  * 사이드 패널(UI-01, UI-02). 로봇을 고르지 않았으면 로봇 목록, 고르면 그 로봇의 영상·작업·메트릭.
@@ -59,7 +60,11 @@ function RobotList({ config }: { config: SiteConfig }) {
         {liveName && (
           <>
             <div className="panel-live-head">{liveName} · 로봇이 본 작업 화면</div>
-            <WorkPane />
+            {/* ① 인지 맵(관절값대로 움직이는 팔) ② 손목 카메라 실시간(용접 중이면 아크광). 로봇을 누르면 그 작업 흐름 */}
+            <div className="panel-live" data-testid="robot-list-live">
+              <WorkPane steps={false} inset={false} />
+              <LiveCam />
+            </div>
           </>
         )}
       </div>
@@ -79,9 +84,14 @@ function UnitPanel({ config, cellId, name }: { config: SiteConfig; cellId: strin
   const st = uiState(state);
   const progress = c?.progress?.task_id === c?.task?.task_id ? (c?.progress?.progress ?? 0) : 0;
   const [pending, setPending] = useState<{ cmdId: string; task: unknown; snap: unknown; kind: 'cmd' | 'drag' } | null>(null);
-  // 실물 팔이면 인지 맵이 먼저 보인다. 경로를 고칠 때(그리기)는 카메라 영상으로 바꾼다
+  // 실물 팔이면 코너 용접 흐름(ADR 0044 7절)을 이 패널에서 한다. 경로를 고칠 때(그리기)만 카메라 그리기 화면
   const live = useLiveStore((s) => s.feed?.cell === cellId && !!s.feed.scene);
-  const [media, setMedia] = useState<'map' | 'camera'>('map');
+  // 고른 용접 구역: 화면에만 둔다(승인할 때 cmd/approve.corner로 싣는다). 작업이 바뀌면 지운다
+  const [pick, setPick] = useState<{ task: string | null; id: string } | null>(null);
+  const taskId = c?.task?.task_id ?? null;
+  const picked = pick && pick.task === taskId ? pick.id : null;
+  const corners = c?.proposal?.task_id === taskId ? (c?.proposal?.corners ?? null) : null;
+  const needPick = !!corners?.length;
 
   // 서버 응답: 작업 상태가 바뀌었거나, 수렴 결과(task/snap)가 왔거나, 이 명령의 거부 알람이 왔으면 기다림을 끝낸다
   useEffect(() => {
@@ -101,7 +111,8 @@ function UnitPanel({ config, cellId, name }: { config: SiteConfig; cellId: strin
     let cmdId: string;
     switch (id) {
       case 'approve':
-        cmdId = bus.command(cellId, 'cmd/approve', { task_id });
+        if (needPick && !picked) return; // 구역을 골라야 승인한다
+        cmdId = bus.command(cellId, 'cmd/approve', needPick && picked ? { task_id, corner: picked } : { task_id });
         break;
       case 'reject':
         cmdId = bus.command(cellId, 'cmd/reject', { task_id });
@@ -153,7 +164,7 @@ function UnitPanel({ config, cellId, name }: { config: SiteConfig; cellId: strin
     estop: 'btn btn-stop',
   };
   const progressShown = showsProgress(state);
-  const showMap = live && media === 'map' && state !== 'editing';
+  const showFlow = live && state !== 'editing';
   const confidence = c?.proposal ? Math.round((c.proposal.confidence ?? 0) * 100) : null;
   const hint = !connected
     ? '서버와 연결이 끊겼다'
@@ -161,7 +172,11 @@ function UnitPanel({ config, cellId, name }: { config: SiteConfig; cellId: strin
       ? '서버 응답을 기다리는 중…'
       : state === 'editing' && c?.snap?.ok === false && c.snap.task_id === c.task?.task_id
         ? '수렴 실패: 그린 선이 용접선에서 멀다. 빨간 점선 가까이 다시 그린다'
-        : c?.proposal?.joint && state === 'proposed'
+        : needPick && state === 'proposed'
+          ? picked
+            ? `구역 ${picked}를 골랐다. 승인하면 용접을 시작한다`
+            : '용접할 구역 A·B·C 가운데 하나를 고른다'
+          : c?.proposal?.joint && state === 'proposed'
           ? `AI가 연결부 ${c.proposal.joint.candidates.join('·')} 가운데 ${c.proposal.joint.id}를 골랐다. 확인하고 승인한다`
           : (HINT[state] ?? '');
   return (
@@ -203,17 +218,11 @@ function UnitPanel({ config, cellId, name }: { config: SiteConfig; cellId: strin
           </div>
         </div>
 
-        {live && (
-          <div className="work-switch" role="group" aria-label="보는 것">
-            <button type="button" aria-pressed={showMap} onClick={() => setMedia('map')} data-testid="unit-media-map">
-              인지 맵
-            </button>
-            <button type="button" aria-pressed={!showMap} onClick={() => setMedia('camera')} data-testid="unit-media-camera">
-              카메라 · 경로 수정
-            </button>
-          </div>
+        {showFlow ? (
+          <CornerFlow task={state} c={c} picked={picked} onPick={(id) => setPick({ task: taskId, id })} pending={!!pending} />
+        ) : (
+          <CameraView site={site} cellId={cellId} name={name} onDraw={sendDrag} drawPending={pending?.kind === 'drag'} />
         )}
-        {showMap ? <WorkPane /> : <CameraView site={site} cellId={cellId} name={name} onDraw={sendDrag} drawPending={pending?.kind === 'drag'} />}
 
         <MetricTiles cell={c} />
       </div>
@@ -226,8 +235,14 @@ function UnitPanel({ config, cellId, name }: { config: SiteConfig; cellId: strin
         {controls.length > 0 && (
           <div className="controls">
             {controls.map((b) => (
-              <button key={b.id} className={CLASS[b.id]} data-testid={`btn-${b.id}`} disabled={!b.enabled} onClick={() => send(b.id)}>
-                {b.label}
+              <button
+                key={b.id}
+                className={CLASS[b.id]}
+                data-testid={`btn-${b.id}`}
+                disabled={!b.enabled || (b.id === 'approve' && needPick && !picked)}
+                onClick={() => send(b.id)}
+              >
+                {b.id === 'approve' && needPick ? (picked ? `구역 ${picked} 승인 · 용접 시작` : '구역을 고른다') : b.label}
               </button>
             ))}
           </div>
