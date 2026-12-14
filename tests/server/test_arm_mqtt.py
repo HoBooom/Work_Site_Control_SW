@@ -503,3 +503,60 @@ def test_scan_motion_sweep_is_opt_in(h):
     h.arm("arm/status", status("searching"))
     h.cmd("scan")
     assert h.out("arm/scan")[-1]["motion"] == "sweep"
+
+
+# ── 프레임 코너 고르기(world/corners, ADR 0044) ──
+CORNER_Q = [[-55.7, -32.8, 43.0, 30.1, -6.2], [-55.7, -24.9, 43.2, 30.0, -6.2]]
+
+
+def corners_msg(map_id, found=("A", "B", "C")):
+    body = {"v": 1, "ts": 1, "map_id": map_id, "status": "ok", "frame_size": [960, 600],
+            "corners": [{"id": c, "found": c in found, "score": 1.0, "moved_mm": 3.0, "node_mm": [240.0, 280.0, 18.0],
+                         "arms": [{"dir_deg": 90.0, "length_mm": 30.0}], "path_px": [[-20.0, 300.0], [420.0, 310.0]]} for c in "ABC"]}
+    assert not C.errors("world-corners", body)
+    return body
+
+
+@pytest.fixture
+def corner_files(tmp_path, h):
+    paths = {c: {"look_deg": CORNER_Q[0], "path": {"ok": True, "joints_path": CORNER_Q, "return_deg": CORNER_Q[0]}} for c in "AB"}
+    f = tmp_path / "ABC.json"
+    f.write_text(__import__("json").dumps(paths))
+    r = tmp_path / "rest.json"
+    r.write_text("[-10.6, -112.8, 24.4, 111.1, -4.9]")
+    h.robot.corner_paths, h.robot.rest_q_file, h.robot.link.map_only = str(f), str(r), True
+    return h
+
+
+def test_corners_pick_approve_trace(corner_files):
+    h = corner_files
+    h.arm("arm/status", status("searching"))
+    assert "시킨 둘러보기가 아니다" in h.robot.corners_plan("spider-1", corners_msg("scan-old"), "idle")
+    h.cmd("scan")
+    sid = h.out("arm/scan")[-1]["scan_id"]
+    h.arm("arm/status", status("searching"))
+    h.arm("arm/plan", plan("p-line"))
+    assert h.robot.link.plan is None, "코너 모드에서는 선 찾기 경로를 들지 않는다"
+    assert h.robot.corners_plan("spider-1", corners_msg(sid), "idle") is None
+    h.run(h.rt.propose("spider-1"))
+    prop = h.out("task/proposal")[-1]
+    ready = {c["id"]: c["ready"] for c in prop["corners"]}
+    assert ready == {"A": True, "B": True, "C": False}, "C는 가르친 경로가 없다"
+    assert min(min(p) for p in prop["path_px"]) >= 0
+    tid = h.unit.task_id
+    h.cmd("approve", task_id=tid, corner="C")
+    assert h.unit.state == "proposed", "경로 없는 코너는 승인되지 않는다"
+    h.cmd("approve", task_id=tid)
+    assert h.unit.state == "proposed", "코너를 고르지 않으면 승인되지 않는다"
+    h.cmd("approve", task_id=tid, corner="B")
+    d = h.out("arm/decision")[-1]
+    assert d["approve"] and d["trace"]["corner"] == "B" and d["trace"]["joints_path"] == CORNER_Q
+    assert d["trace"]["look_deg"] == CORNER_Q[0] and d["trace"]["rest_deg"][0] == -10.6
+    assert h.unit.state == "running"
+    assert h.robot.corners_plan("spider-1", corners_msg(sid), "running")
+
+
+def test_corners_contract_routes():
+    assert "innoworks/ship-block/+/world/corners" in C.subscriptions("ship-block")
+    w = C.parse("ship-block", "innoworks/ship-block/spider-1/world/corners")
+    assert w["kind"] == "corners" and w["spec"].schema == "world-corners"

@@ -1,0 +1,25 @@
+import { describe, expect, it } from 'vitest';
+import { cornerSteps } from './corner-steps';
+
+const base = { task: 'idle' as const, armPhase: 'searching', worldReady: false, cornersReady: false };
+
+describe('cornerSteps', () => {
+  it('지도가 없으면 주위 인지', () => {
+    expect(cornerSteps(base).current).toBe(0);
+    expect(cornerSteps({ ...base, armPhase: 'scanning', worldReady: true }).current).toBe(0);
+  });
+  it('지도가 있으면 용접 구역 확인', () => {
+    expect(cornerSteps({ ...base, worldReady: true }).current).toBe(1);
+    expect(cornerSteps({ ...base, worldReady: true, cornersReady: true }).headline).toContain('코너를 찾았다');
+  });
+  it('작업 상태가 단계를 정한다', () => {
+    expect(cornerSteps({ ...base, task: 'proposed' }).current).toBe(2);
+    expect(cornerSteps({ ...base, task: 'running' }).current).toBe(3);
+    expect(cornerSteps({ ...base, task: 'completed' }).current).toBe(4);
+  });
+  it('멈춤은 위에 크게', () => {
+    const v = cornerSteps({ ...base, task: 'estopped' });
+    expect(v.halted).toBe('estopped');
+    expect(v.current).toBe(3);
+  });
+});

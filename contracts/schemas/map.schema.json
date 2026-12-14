@@ -359,6 +359,107 @@
       "minItems": 3,
       "maxItems": 3,
       "description": "팔 밑동(관절 1 축이 작업판과 만나는 점)의 사이트 좌표 mm(world 전용)"
+    },
+    "frame": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "profile_mm",
+        "bars"
+      ],
+      "description": "지도 점에 맞춘 각재 프레임(알루미늄 프로파일 구조물, ADR 0037). 높이 격자(objects[].shape)로는 기둥 사이 창과 위 가로대를 그릴 수 없어 각재의 가운데 선으로 낸다. 둘러보기 지도(world)에만",
+      "properties": {
+        "profile_mm": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "각재 한 변 굵기(mm). 2020 프로파일이면 20"
+        },
+        "bars": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "kind",
+              "a_mm",
+              "b_mm"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "maxLength": 32
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "top",
+                  "bottom",
+                  "post",
+                  "leg"
+                ],
+                "description": "top 위 가로대, bottom 아래 가로대(작업대 위), post 기둥, leg 작업대에 누운 다리"
+              },
+              "a_mm": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3,
+                "description": "각재 가운데 선의 한 끝(사이트 mm)"
+              },
+              "b_mm": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3,
+                "description": "다른 끝(사이트 mm)"
+              }
+            }
+          }
+        },
+        "joints": {
+          "type": "array",
+          "maxItems": 32,
+          "description": "각재가 만나는 마디(연결부 후보)",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "kind",
+              "at_mm"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "maxLength": 32
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "top",
+                  "bottom"
+                ],
+                "description": "top 기둥 ↔ 위 가로대, bottom 기둥 ↔ 아래 가로대 ↔ 다리"
+              },
+              "at_mm": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3,
+                "description": "마디 자리(사이트 mm)"
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

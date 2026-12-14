@@ -1,0 +1,157 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "world-corners",
+  "title": "WorldCorners",
+  "description": "innoworks/{site}/{cell}/world/corners. Spark corner_service.py → 서버(웹도 읽는다), QoS 1, retained. 둘러보기 사진(가까운·가운데 고리)에서 이음새 모델로 프레임 코너(A·B·C …)의 마디와 두 가지를 3D로 맞춘 결과(ADR 0044). 서버는 자기가 시킨 둘러보기이고 팔이 쉬고 있을 때만, 찾은 코너 가운데 가르친 경로가 있는 것을 고를 수 있는 제안(task/proposal.corners)으로 낸다",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "v",
+    "ts",
+    "map_id",
+    "status",
+    "corners"
+  ],
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "ts": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "epoch ms"
+    },
+    "map_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "둘러보기 scan_id"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "ok",
+        "none",
+        "error"
+      ],
+      "description": "ok 하나라도 찾음, none 하나도 못 찾음, error 계산 실패(message)"
+    },
+    "frame_size": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "minItems": 2,
+      "maxItems": 2,
+      "description": "path_px의 원본 영상 크기(팔 카메라, 둘러보기 시작 자세 = 쉬는 자세)"
+    },
+    "corners": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "found"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9]?$",
+            "description": "코너 이름(A·B·C …)"
+          },
+          "found": {
+            "type": "boolean",
+            "description": "마디 점수와 두 가지가 문턱을 넘었다"
+          },
+          "node_mm": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "맞춘 마디(사이트 mm)"
+          },
+          "moved_mm": {
+            "type": "number",
+            "minimum": 0,
+            "description": "기준 자리에서 맞춘 마디까지"
+          },
+          "score": {
+            "type": "number",
+            "minimum": 0,
+            "description": "마디 점수(위 두 봉우리 확률 합, 0~2)"
+          },
+          "views": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "본 시점 수"
+          },
+          "arms": {
+            "type": "array",
+            "maxItems": 64,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "dir_deg",
+                "length_mm"
+              ],
+              "properties": {
+                "dir_deg": {
+                  "type": "number"
+                },
+                "length_mm": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "score": {
+                  "type": "number"
+                },
+                "end_mm": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 3,
+                  "maxItems": 3
+                }
+              }
+            },
+            "description": "마디에서 뻗은 이음새 가지(수평면 위 방위각·길이)"
+          },
+          "path_px": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 64,
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "description": "가지1 끝 → 마디 → 가지2 끝을 쉬는 자세 영상(원본 픽셀)에 투영한 것. 화면 밖이면 음수·크기를 넘을 수 있다"
+          }
+        }
+      }
+    },
+    "weights": {
+      "type": "string",
+      "maxLength": 200,
+      "description": "이음새 모델"
+    },
+    "elapsed_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "message": {
+      "type": "string",
+      "maxLength": 500
+    }
+  }
+}

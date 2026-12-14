@@ -42,7 +42,7 @@ const CONN_KO: Record<string, string> = {
 };
 const PENDING_TIMEOUT_MS = 5000;
 
-function useClock() {
+export function useClock() {
   const fmt = () =>
     new Date().toLocaleTimeString('ko-KR', {
       hour12: false,
@@ -58,7 +58,7 @@ function useClock() {
 }
 
 /** 작업 상태·명령: 관제(/)와 같은 bus. 서버가 retained로 보낸 상태가 twin-store에 쌓인다 */
-function useTaskBus(site: string) {
+export function useTaskBus(site: string) {
   const brokerUrl = useMemo(() => new URLSearchParams(window.location.search).get('broker') ?? defaultBrokerUrl(), []);
   const operator = useMemo(operatorId, []);
   const [bus, setBus] = useState<Bus | null>(null);

@@ -7,7 +7,7 @@ import './mode-nav.css';
  * 모든 화면 위의 탭 줄(ADR 0026). 큰 탭 둘(현장 대시보드 · 연구자 대시보드)과 그 안의 작은 탭.
  * 탭은 주소의 site·cell·broker·lab·media를 들고 간다. 같은 페이지 안의 탭은 onPick이 true를 돌려주면 다시 불러오지 않는다.
  */
-export type NavKey = 'field' | 'twin' | 'debug' | 'records' | 'analysis' | 'devlog' | 'weldfx' | 'compare' | 'live';
+export type NavKey = 'field' | 'corner' | 'twin' | 'debug' | 'records' | 'analysis' | 'devlog' | 'weldfx' | 'compare' | 'live';
 
 interface Tab {
   key: NavKey;
@@ -34,6 +34,12 @@ export const AREAS: {
         label: '작업 화면',
         path: '/field',
         tip: '실제 주변 인식 위에서 둘러보기 → 승인 → 용접 → 결과 확인',
+      },
+      {
+        key: 'corner',
+        label: '코너 용접',
+        path: '/corner',
+        tip: '둘러보기 → 찾은 프레임 코너(A·B·C) 확인 → 골라 승인 → 용접 → 결과(ADR 0044)',
       },
       {
         key: 'twin',

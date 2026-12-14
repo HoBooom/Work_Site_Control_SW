@@ -334,6 +334,73 @@ export interface ArmDecision {
      */
     dwell_ms?: number;
     label?: string;
+    /**
+     * 있으면 첫 점 전에 둘러보기와 같은 길로 이 자세(코너 바라보기 자세)에 먼저 간다(ADR 0044). 그동안 phase running, step look
+     *
+     * @minItems 5
+     * @maxItems 5
+     */
+    look_deg?: [number, number, number, number, number];
+    /**
+     * 있으면 끝난 뒤 return_deg에서 이 자세(쉬는 자세)로 돌아간다(ADR 0044)
+     *
+     * @minItems 5
+     * @maxItems 5
+     */
+    rest_deg?: [number, number, number, number, number];
+    /**
+     * 코너 이름(기록용)
+     */
+    corner?: string;
+    /**
+     * 따라가는 동안 카메라 노출(100µs 단위)
+     */
+    exposure?: number;
+    /**
+     * 레이저 점 기준 픽셀
+     */
+    laser_px?: {
+      [k: string]: unknown;
+    };
+    /**
+     * 사진 보정 기준(가르친 사진)
+     */
+    vis?: {
+      [k: string]: unknown;
+    };
+    /**
+     * 레이저 줄기 꺾은선
+     */
+    beam_px?: {
+      [k: string]: unknown;
+    };
+    /**
+     * 실시간 보간(화면 벡터·비율)
+     */
+    live_interp?: {
+      [k: string]: unknown;
+    };
+    smooth?: boolean;
+    waypoint?: boolean;
+    max_laser_miss?: number;
+    rec_every?: number;
+    /**
+     * 가짜 아크광 세기(weak·medium·strong)
+     */
+    arc?: string | null;
+    glide_lead?: number | null;
+    /**
+     * 점마다 머무는 초
+     */
+    dwell_s?: unknown[] | null;
+    /**
+     * 점마다 내려 짚기
+     */
+    descend?: unknown[] | null;
+    /**
+     * 점마다 미끄러지는 초(이음선 구간)
+     */
+    glide?: unknown[] | null;
   };
 }
 
@@ -491,9 +558,9 @@ export interface ArmScan {
    */
   scan_id: string;
   /**
-   * around 기본(밑동 ±90°, 세 줄 57곳), chase = around + 높은 줄 10곳(뒤 위에서 보는 화면용, ADR 0024), refind = 가까운·가운데 줄을 20°마다 20곳(대상이 사라져 스스로 다시 둘러볼 때, ADR 0031), quick 시험용(가운데 줄 3곳)
+   * around 기본(밑동 ±90°, 세 줄 57곳), chase = around + 높은 줄 10곳(뒤 위에서 보는 화면용, ADR 0024), refind = 가까운·가운데 줄을 20°마다 20곳(대상이 사라져 스스로 다시 둘러볼 때, ADR 0031), quick 시험용(가운데 줄 3곳), upper = around + 위를 올려다보는 세 줄(up·up2·up3, 손목 25·0·−25°, 밑동 15°마다 39곳: 팔보다 높은 프레임의 이음선), upper_quick = 위를 보는 세 줄만 밑동 −30·0·+30°(9곳, 실물 시험), frame = 프레임 이음부 보기: 어깨를 든 자세에서 15·30·40° 위 세 줄, 밑동 −90~+90° 15°마다(39곳)
    */
-  preset?: 'around' | 'chase' | 'refind' | 'quick';
+  preset?: 'around' | 'chase' | 'refind' | 'quick' | 'upper' | 'upper_quick' | 'frame';
   message?: string;
   /**
    * 바깥 줄(far)과 높은 줄(high)에서 밑동을 돌릴 범위 [작은 각, 큰 각](deg). 한쪽에 가까운 물체(의자 등)가 있어 레이저 근접 감시가 멈출 때 그쪽을 뺀다. 없으면 전부(−90~+90). near·mid 줄은 그대로 돈다
@@ -520,6 +587,10 @@ export interface ArmScan {
  * innoworks/{site}/{cell}/arm/status. 젯슨 팔→서버, QoS 0, retained 금지. 0.5초마다와 단계가 바뀔 때. 5초 넘게 없으면 서버는 팔이 꺼진 것으로 본다(실행 중이면 일시정지).
  */
 export interface ArmStatus {
+  /**
+   * 우리 서보 드라이버 연결(브리지 --warm-servo). ready면 누르는 즉시 움직인다. connecting은 서보 보드 리셋 중(가끔 1~2분)
+   */
+  servo?: 'none' | 'connecting' | 'ready' | 'error';
   v: 1;
   /**
    * epoch ms
@@ -598,9 +669,9 @@ export interface ArmView {
    */
   last?: boolean;
   /**
-   * 어느 줄의 시점인가: home 시작 자세, near 아래·가까이, mid 그 사이, far 멀리, up 수평·위, high 팔을 세워 더 높이서(chase 둘러보기). look: 둘러보기 뒤 대상 바라보기 자세에 닿아 찍은 한 장(ADR 0030, seq 0·total 1·last true, scan_id는 그 둘러보기). 지도는 이 장을 둘러보기에 넣지 않고 이음선 경로를 낸다
+   * 어느 줄의 시점인가: home 시작 자세, near 아래·가까이, mid 그 사이, far 멀리, up 수평·위(13° 위), up2·up3 더 올려다봄(38°·63° 위, preset upper), high 팔을 세워 더 높이서(chase 둘러보기). look: 둘러보기 뒤 대상 바라보기 자세에 닿아 찍은 한 장(ADR 0030, seq 0·total 1·last true, scan_id는 그 둘러보기). 지도는 이 장을 둘러보기에 넣지 않고 이음선 경로를 낸다
    */
-  ring?: 'home' | 'near' | 'mid' | 'far' | 'up' | 'high' | 'look';
+  ring?: 'home' | 'near' | 'mid' | 'far' | 'up' | 'up2' | 'up3' | 'high' | 'look';
   /**
    * 모델 관절 이름(shoulder_pan, shoulder_lift, elbow_flex, wrist_flex, wrist_roll) → deg
    */
@@ -691,6 +762,10 @@ export interface CmdApprove {
    * 명령 대상 작업(서버가 발급한 task_id)
    */
   task_id: string;
+  /**
+   * 용접할 코너(task/proposal.corners의 id, ADR 0044). 제안에 corners가 있으면 꼭 싣는다
+   */
+  corner?: string;
 }
 
 /**
@@ -1367,6 +1442,58 @@ export interface LiveMap {
    * @maxItems 3
    */
   base_mm?: [number, number, number];
+  /**
+   * 지도 점에 맞춘 각재 프레임(알루미늄 프로파일 구조물, ADR 0037). 높이 격자(objects[].shape)로는 기둥 사이 창과 위 가로대를 그릴 수 없어 각재의 가운데 선으로 낸다. 둘러보기 지도(world)에만
+   */
+  frame?: {
+    /**
+     * 각재 한 변 굵기(mm). 2020 프로파일이면 20
+     */
+    profile_mm: number;
+    /**
+     * @maxItems 32
+     */
+    bars: {
+      id: string;
+      /**
+       * top 위 가로대, bottom 아래 가로대(작업대 위), post 기둥, leg 작업대에 누운 다리
+       */
+      kind: 'top' | 'bottom' | 'post' | 'leg';
+      /**
+       * 각재 가운데 선의 한 끝(사이트 mm)
+       *
+       * @minItems 3
+       * @maxItems 3
+       */
+      a_mm: [number, number, number];
+      /**
+       * 다른 끝(사이트 mm)
+       *
+       * @minItems 3
+       * @maxItems 3
+       */
+      b_mm: [number, number, number];
+    }[];
+    /**
+     * 각재가 만나는 마디(연결부 후보)
+     *
+     * @maxItems 32
+     */
+    joints?: {
+      id: string;
+      /**
+       * top 기둥 ↔ 위 가로대, bottom 기둥 ↔ 아래 가로대 ↔ 다리
+       */
+      kind: 'top' | 'bottom';
+      /**
+       * 마디 자리(사이트 mm)
+       *
+       * @minItems 3
+       * @maxItems 3
+       */
+      at_mm: [number, number, number];
+    }[];
+  };
 }
 
 /**
@@ -1645,6 +1772,36 @@ export interface TaskProposal {
    * false면 카메라가 로봇 팔에 달려 함께 움직인다. 실행 중(running·paused·estopped) 영상 위에는 path_px를 그리지 않는다. 없으면 true
    */
   live_overlay?: boolean;
+  /**
+   * 고를 수 있는 프레임 코너(ADR 0044, world/corners에서 찾고 가르친 경로가 있는 것). 있으면 cmd/approve에 corner를 꼭 싣는다
+   *
+   * @maxItems 64
+   */
+  corners?: {
+    id: string;
+    /**
+     * 이번 둘러보기에서 찾았다
+     */
+    found: boolean;
+    /**
+     * 가르친 경로가 있어 용접할 수 있다(found이고 경로가 있을 때만 고를 수 있다)
+     */
+    ready?: boolean;
+    score?: number;
+    moved_mm?: number;
+    /**
+     * @minItems 3
+     * @maxItems 3
+     */
+    node_mm?: [number, number, number];
+    /**
+     * 원본 프레임 픽셀(frame_size)
+     *
+     * @minItems 2
+     * @maxItems 64
+     */
+    path_px?: [[number, number], [number, number], ...[number, number][]];
+  }[];
 }
 
 /**
@@ -1721,6 +1878,92 @@ export interface VisionMetrics {
    * 외란(조명·연기·장면 변화) 강도
    */
   disturbance: number;
+}
+
+/**
+ * innoworks/{site}/{cell}/world/corners. Spark corner_service.py → 서버(웹도 읽는다), QoS 1, retained. 둘러보기 사진(가까운·가운데 고리)에서 이음새 모델로 프레임 코너(A·B·C …)의 마디와 두 가지를 3D로 맞춘 결과(ADR 0044). 서버는 자기가 시킨 둘러보기이고 팔이 쉬고 있을 때만, 찾은 코너 가운데 가르친 경로가 있는 것을 고를 수 있는 제안(task/proposal.corners)으로 낸다
+ */
+export interface WorldCorners {
+  v: 1;
+  /**
+   * epoch ms
+   */
+  ts: number;
+  /**
+   * 둘러보기 scan_id
+   */
+  map_id: string;
+  /**
+   * ok 하나라도 찾음, none 하나도 못 찾음, error 계산 실패(message)
+   */
+  status: 'ok' | 'none' | 'error';
+  /**
+   * path_px의 원본 영상 크기(팔 카메라, 둘러보기 시작 자세 = 쉬는 자세)
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  frame_size?: [number, number];
+  /**
+   * @maxItems 64
+   */
+  corners: {
+    /**
+     * 코너 이름(A·B·C …)
+     */
+    id: string;
+    /**
+     * 마디 점수와 두 가지가 문턱을 넘었다
+     */
+    found: boolean;
+    /**
+     * 맞춘 마디(사이트 mm)
+     *
+     * @minItems 3
+     * @maxItems 3
+     */
+    node_mm?: [number, number, number];
+    /**
+     * 기준 자리에서 맞춘 마디까지
+     */
+    moved_mm?: number;
+    /**
+     * 마디 점수(위 두 봉우리 확률 합, 0~2)
+     */
+    score?: number;
+    /**
+     * 본 시점 수
+     */
+    views?: number;
+    /**
+     * 마디에서 뻗은 이음새 가지(수평면 위 방위각·길이)
+     *
+     * @maxItems 64
+     */
+    arms?: {
+      dir_deg: number;
+      length_mm: number;
+      score?: number;
+      /**
+       * @minItems 3
+       * @maxItems 3
+       */
+      end_mm?: [number, number, number];
+    }[];
+    /**
+     * 가지1 끝 → 마디 → 가지2 끝을 쉬는 자세 영상(원본 픽셀)에 투영한 것. 화면 밖이면 음수·크기를 넘을 수 있다
+     *
+     * @minItems 2
+     * @maxItems 64
+     */
+    path_px?: [[number, number], [number, number], ...[number, number][]];
+  }[];
+  /**
+   * 이음새 모델
+   */
+  weights?: string;
+  elapsed_ms?: number;
+  message?: string;
 }
 
 /**
@@ -2265,11 +2508,12 @@ export interface CellTopicPayloads {
   'world/look': WorldLook;
   'world/weld': WorldWeld;
   'world/target': WorldTarget;
+  'world/corners': WorldCorners;
 }
 
 export type CellTopicSuffix = keyof CellTopicPayloads;
 
-export const CELL_TOPIC_SUFFIXES: readonly CellTopicSuffix[] = ['robot/state', 'task/state', 'task/proposal', 'task/snap', 'task/progress', 'alarm', 'status', 'vision/metrics', 'map', 'world', 'world/photo', 'world/splat', 'world/live', 'world/look', 'world/weld', 'world/target'];
+export const CELL_TOPIC_SUFFIXES: readonly CellTopicSuffix[] = ['robot/state', 'task/state', 'task/proposal', 'task/snap', 'task/progress', 'alarm', 'status', 'vision/metrics', 'map', 'world', 'world/photo', 'world/splat', 'world/live', 'world/look', 'world/weld', 'world/target', 'world/corners'];
 
 /** 명령 토픽 접미사(cmd/…) → payload 타입. 웹→서버 */
 export interface CommandPayloads {

@@ -8,6 +8,7 @@ import {
   type WorldLook,
   type WorldTarget,
   type WorldSplat,
+  type WorldCorners,
 } from "../contracts/messages.gen";
 import { defaultBrokerUrl } from "../bus/mqtt-bus";
 import { defaultSite, loadSiteConfig } from "../scene/site-configs";
@@ -81,6 +82,8 @@ export function useLiveFeed() {
   const [lookRx, setLookRx] = useState<WorldLook | null>(null);
   // 지도의 용접 대상이 지금도 제자리에 있나(ADR 0031). lost면 서버가 스스로 다시 둘러보기를 시킨다(화면은 알리기만)
   const [targetRx, setTargetRx] = useState<WorldTarget | null>(null);
+  // 둘러보기로 찾은 프레임 코너(world/corners, ADR 0044)
+  const [cornersRx, setCornersRx] = useState<WorldCorners | null>(null);
   const [lostMap, setLostMap] = useState<string | null>(null);
   // 팔이 알려 준 관절 각(rad). 혼합 모습의 팔 모델에 쓴다. 쓸 수 없는 값이면 null(그러면 손목 카메라 자세에 맞춘다)
   const [armJoints, setArmJoints] = useState<number[] | null>(null);
@@ -137,7 +140,8 @@ export function useLiveFeed() {
         name === "world/splat" ||
         name === "world/live" ||
         name === "world/look" ||
-        name === "world/target"
+        name === "world/target" ||
+        name === "world/corners"
       ) {
         const err = validatePayload(name, p);
         if (err) {
@@ -154,6 +158,10 @@ export function useLiveFeed() {
         }
         if (name === "world/live") {
           setLiveRx({ msg: p as WorldLive, at });
+          return;
+        }
+        if (name === "world/corners") {
+          setCornersRx(p as WorldCorners);
           return;
         }
         if (name === "world/look") {
@@ -233,6 +241,7 @@ export function useLiveFeed() {
           base + "world/live",
           base + "world/look",
           base + "world/target",
+          base + "world/corners",
           base + "arm/frame",
           base + "arm/status",
           base + "alarm",
@@ -347,6 +356,7 @@ export function useLiveFeed() {
   const targetName = objs.find((o) => o.kind === "target")?.label ?? null;
 
   return {
+    cornersRx,
     rewatch,
     rewatchAt,
     rewatchLive: viewLive(rewatch, rewatchAt, now),

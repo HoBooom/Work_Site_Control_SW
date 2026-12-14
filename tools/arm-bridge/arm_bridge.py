@@ -710,8 +710,22 @@ class Bridge:
             sc = SC.Scanner(bus, SC.Calib(), grab, lambda *_: None, status, stop_requested, log=log, beat=lambda: self.status(),
                             laser_state=lambda: self.laser.state)
             live["sc"] = sc
+            look = tr.get("look_deg")
+            if look and len(look) == 5:  # 프레임 코너(ADR 0044): 먼저 그 코너를 바라보는 자세로(둘러보기와 같은 길·감시)
+                sc.status = lambda phase, progress, step: status(phase, 0.03 * progress, "look")
+                okl, whyl = sc.goto([float(v) for v in look], "look", rest=getattr(self, "rest_q", None))
+                sc.status = status
+                if not okl:
+                    raise RuntimeError("바라보기 자세로 못 갔다: %s" % whyl)
             ok, why = sc.trace(path, back, step_s=int(tr.get("step_ms", 330)) / 1000.0, dwell_s=int(tr.get("dwell_ms", 1200)) / 1000.0,
                                label=label, record=record, smooth=bool(tr.get("smooth")), rec_every=int(tr.get("rec_every", 6)), waypoint=bool(tr.get("waypoint")), vis=tr.get("vis"), dwell=tr.get("dwell_s"), descend=tr.get("descend"), glide=tr.get("glide"), glide_lead=tr.get("glide_lead"))
+            rest = tr.get("rest_deg")
+            if ok and rest and len(rest) == 5:  # 끝나면 쉬는 자세로(다음 둘러보기·코너를 거기서 시작한다, ADR 0044)
+                sc.status = lambda phase, progress, step: status(phase, 0.99, "rest")
+                okr, whyr = sc.goto([float(v) for v in rest], "look", rest=getattr(self, "rest_q", None))
+                sc.status = status
+                if not okr:
+                    log("쉬는 자세로 못 돌아감:", whyr)
             self.model_q = SC.joints_dict(sc.q_now())
         except Exception as e:  # noqa: BLE001
             why = "이음선 따라가기 실패: %s" % e

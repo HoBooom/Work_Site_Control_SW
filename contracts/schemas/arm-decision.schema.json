@@ -105,6 +105,97 @@
         "label": {
           "type": "string",
           "maxLength": 64
+        },
+        "look_deg": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+          },
+          "minItems": 5,
+          "maxItems": 5,
+          "description": "있으면 첫 점 전에 둘러보기와 같은 길로 이 자세(코너 바라보기 자세)에 먼저 간다(ADR 0044). 그동안 phase running, step look"
+        },
+        "rest_deg": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+          },
+          "minItems": 5,
+          "maxItems": 5,
+          "description": "있으면 끝난 뒤 return_deg에서 이 자세(쉬는 자세)로 돌아간다(ADR 0044)"
+        },
+        "corner": {
+          "type": "string",
+          "maxLength": 8,
+          "description": "코너 이름(기록용)"
+        },
+        "exposure": {
+          "type": "number",
+          "description": "따라가는 동안 카메라 노출(100µs 단위)"
+        },
+        "laser_px": {
+          "description": "레이저 점 기준 픽셀"
+        },
+        "vis": {
+          "description": "사진 보정 기준(가르친 사진)"
+        },
+        "beam_px": {
+          "description": "레이저 줄기 꺾은선"
+        },
+        "live_interp": {
+          "description": "실시간 보간(화면 벡터·비율)"
+        },
+        "smooth": {
+          "type": "boolean"
+        },
+        "waypoint": {
+          "type": "boolean"
+        },
+        "max_laser_miss": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "rec_every": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "arc": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "가짜 아크광 세기(weak·medium·strong)"
+        },
+        "glide_lead": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "dwell_s": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "description": "점마다 머무는 초"
+        },
+        "descend": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "description": "점마다 내려 짚기"
+        },
+        "glide": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "description": "점마다 미끄러지는 초(이음선 구간)"
         }
       }
     }

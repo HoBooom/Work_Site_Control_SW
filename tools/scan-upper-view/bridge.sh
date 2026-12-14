@@ -11,10 +11,10 @@ case "${1:-status}" in
     systemctl --user stop weld-arm-bridge && echo "팀원 브리지 멈춤"
     sleep 2
     cd "$D"
-    setsid nohup bash -c 'while true; do /usr/bin/python3 -u tools/arm-bridge/arm_bridge.py --site ship-block --cell spider-up --warm-servo; echo "$(date +%T) 브리지 끝남, 2초 뒤 다시"; sleep 2; done' >>"$LOG" 2>&1 </dev/null &
+    setsid nohup bash -c 'while true; do /usr/bin/python3 -u tools/arm-bridge/arm_bridge.py --site ship-block --cell ${CELL:-spider-up} --warm-servo; echo "$(date +%T) 브리지 끝남, 2초 뒤 다시"; sleep 2; done' >>"$LOG" 2>&1 </dev/null &
     echo $! >"$PIDF"; echo "내 브리지(다시 띄우는 고리) pid $(cat "$PIDF"), 토픽 innoworks/ship-block/spider-up/arm/*" ;;
   stop)
-    if running; then kill -- -"$(cat "$PIDF")" 2>/dev/null || kill "$(cat "$PIDF")"; sleep 3; pkill -u "$USER" -f "arm-bridge/arm_bridge.py --site ship-block --cell spider-up"; echo "내 브리지 내림"; fi
+    if running; then kill -- -"$(cat "$PIDF")" 2>/dev/null || kill "$(cat "$PIDF")"; sleep 3; pkill -u "$USER" -f "arm-bridge/arm_bridge.py --site ship-block --cell ${CELL:-spider-up}"; echo "내 브리지 내림"; fi
     rm -f "$PIDF"
     systemctl --user start weld-arm-bridge && echo "팀원 브리지 되살림: $(systemctl --user is-active weld-arm-bridge)" ;;
   status) running && echo "내 브리지 돈다 pid $(cat "$PIDF")" || echo "내 브리지 안 돈다"; echo "팀원 서비스: $(systemctl --user is-active weld-arm-bridge)" ;;

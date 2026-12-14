@@ -34,6 +34,11 @@
     "task_id": {
       "type": "string",
       "description": "명령 대상 작업(서버가 발급한 task_id)"
+    },
+    "corner": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9]?$",
+      "description": "용접할 코너(task/proposal.corners의 id, ADR 0044). 제안에 corners가 있으면 꼭 싣는다"
     }
   }
 }

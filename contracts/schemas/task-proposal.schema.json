@@ -77,6 +77,63 @@
     "live_overlay": {
       "type": "boolean",
       "description": "false면 카메라가 로봇 팔에 달려 함께 움직인다. 실행 중(running·paused·estopped) 영상 위에는 path_px를 그리지 않는다. 없으면 true"
+    },
+    "corners": {
+      "type": "array",
+      "maxItems": 64,
+      "description": "고를 수 있는 프레임 코너(ADR 0044, world/corners에서 찾고 가르친 경로가 있는 것). 있으면 cmd/approve에 corner를 꼭 싣는다",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "found"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9]?$"
+          },
+          "found": {
+            "type": "boolean",
+            "description": "이번 둘러보기에서 찾았다"
+          },
+          "ready": {
+            "type": "boolean",
+            "description": "가르친 경로가 있어 용접할 수 있다(found이고 경로가 있을 때만 고를 수 있다)"
+          },
+          "score": {
+            "type": "number",
+            "minimum": 0
+          },
+          "moved_mm": {
+            "type": "number",
+            "minimum": 0
+          },
+          "node_mm": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "path_px": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 64,
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "description": "원본 프레임 픽셀(frame_size)"
+          }
+        }
+      }
     }
   }
 }

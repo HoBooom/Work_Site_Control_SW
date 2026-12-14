@@ -222,7 +222,8 @@ class Runtime:
             if frame.size != u.frame_size:  # 실제 카메라: 첫 프레임이 와야 크기를 안다
                 u.frame_size = frame.size
                 u.H = self.camera.calibration(cell)["H"]
-            r = m.propose(u, vr.path_px, vr.confidence)
+            corners = getattr(self.vision, "corners", None)  # 프레임 코너 제안(ADR 0044): 사람이 코너를 골라 승인한다
+            r = m.propose(u, vr.path_px, vr.confidence, corners=corners(cell, frame) if corners else None)
             log.info("%s 제안 %s (신뢰도 %.2f)", cell, u.task_id, vr.confidence)
             if r.accepted:
                 hook = getattr(self.vision, "proposed", None)  # 젯슨 팔: 이 작업이 어느 plan_id인지 적어 둔다
@@ -347,6 +348,13 @@ class Runtime:
     def weld_message(self, cell: str, payload: dict) -> None:
         """지도로 낸 이음선 경로(world/weld, ADR 0030). 팔 어댑터가 조건을 보고 팔이 낸 경로처럼 들고 있으면, 비전 단계가 제안으로 낸다"""
         f = getattr(self.robot, "weld_plan", None)
+        u = self.units.get(cell)
+        if f and u:
+            f(cell, payload, u.state)
+
+    def corners_message(self, cell: str, payload: dict) -> None:
+        """둘러보기로 찾은 프레임 코너(world/corners, ADR 0044). 팔 어댑터가 가르친 경로가 있는 코너를 들고 있으면, 비전 단계가 고를 수 있는 제안으로 낸다"""
+        f = getattr(self.robot, "corners_plan", None)
         u = self.units.get(cell)
         if f and u:
             f(cell, payload, u.state)

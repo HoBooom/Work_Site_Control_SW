@@ -1,0 +1,48 @@
+import type { CellVisualState } from '../scene/cell-view';
+
+/**
+ * 코너 용접 화면의 다섯 단계(ADR 0044). 단계는 서버 작업 상태·팔 상태·둘러보기 지도·코너 인식 결과로만 정한다.
+ * 버튼을 누른 것만으로는 바뀌지 않는다(화면은 받은 상태로만 바뀐다).
+ */
+export type CornerStepId = 'scan' | 'zones' | 'approve' | 'weld' | 'result';
+
+export const CORNER_STEPS: { id: CornerStepId; title: string; doing: string }[] = [
+  { id: 'scan', title: '주위 인지', doing: '팔이 주변을 둘러보며 지도를 만드는 중' },
+  { id: 'zones', title: '용접 구역 확인', doing: 'AI가 지도에서 프레임 코너를 찾는 중' },
+  { id: 'approve', title: '관리자 승인', doing: '용접할 코너를 고르고 승인한다' },
+  { id: 'weld', title: '용접 진행', doing: '승인한 코너를 용접하는 중' },
+  { id: 'result', title: '결과', doing: '결과를 보고 합격·불합격을 남긴다' },
+];
+
+export interface CornerStepInput {
+  task: CellVisualState;
+  armPhase: string | null;
+  /** 둘러보기 지도(world)가 다 됐다 */
+  worldReady: boolean;
+  /** 지금 지도에 대한 코너 인식 결과가 왔다 */
+  cornersReady: boolean;
+}
+
+export interface CornerStepView {
+  current: number;
+  halted: 'estopped' | 'paused' | 'offline' | null;
+  headline: string;
+}
+
+export function cornerSteps(i: CornerStepInput): CornerStepView {
+  const halted = i.task === 'estopped' || i.task === 'paused' || i.task === 'offline' ? i.task : null;
+  let current: number;
+  if (i.task === 'completed') current = 4;
+  else if (i.task === 'running' || i.task === 'paused' || i.task === 'estopped') current = 3;
+  else if (i.task === 'proposed' || i.task === 'editing') current = 2;
+  else if (i.armPhase === 'scanning' || !i.worldReady) current = 0;
+  else current = 1;
+  let headline: string;
+  if (halted === 'estopped') headline = '긴급정지됨 · 안전을 확인한 뒤 재개한다';
+  else if (halted === 'paused') headline = '일시정지됨 · 확인 뒤 재개한다';
+  else if (halted === 'offline') headline = '로봇 서버와 끊겼다';
+  else if (current === 0 && i.armPhase !== 'scanning') headline = '주변 둘러보기를 눌러 시작한다';
+  else if (current === 1 && i.cornersReady) headline = '코너를 찾았다 · 서버가 승인 요청을 만드는 중';
+  else headline = CORNER_STEPS[current].doing;
+  return { current, halted, headline };
+}

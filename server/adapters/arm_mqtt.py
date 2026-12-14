@@ -16,6 +16,8 @@
   WELD_ARM_TRAVEL_S     팔이 진행률을 보내지 않을 때 시간으로 추정하는 예상 용접 시간(기본 10초)
   WELD_SCAN_LOOK        둘러보기 뒤 대상(연결핀)을 바라보는 자세로 보낼까(기본 1, 0이면 시작 자세에 둔다. ADR 0029)
   WELD_MAP_SEAM         지도로 낸 이음선 경로(world/weld)를 제안으로 낼까(기본 1, 0이면 내지 않는다. ADR 0030)
+  WELD_CORNER_PATHS     프레임 코너마다 가르친 경로 파일(tools/scan-upper-view의 ABC_final.json 꼴). 있으면 world/corners를 제안으로 낸다(ADR 0044)
+  WELD_REST_Q           쉬는 자세 5관절 파일(JSON 배열, 기본 ~/data/robot/rest_q.json). 코너 용접이 끝나면 여기로 돌아간다
 
 지도로 낸 이음선 경로(ADR 0030): Spark가 바라보기 자세의 영상으로 연결핀 칼라 끝의 관절 경로를 내면(world/weld), 이 서버가 시킨
 둘러보기이고 팔이 바라보기 자세에 쉬고 있을 때 팔이 낸 경로(arm/plan)처럼 들고 있는다 → 비전 단계가 제안으로 낸다.
@@ -23,6 +25,7 @@
 """
 from __future__ import annotations
 
+import json
 import logging
 import os
 import time
@@ -64,12 +67,15 @@ class ArmLink:
         self.task_plan: dict[str, str] = {}  # task_id → plan_id
         self.h: list[float] | None = None  # 팔이 보낸 픽셀 → 작업판 mm 호모그래피(arm/plan h_px_to_mm, ADR 0015)
         self.map_traces: dict[str, dict] = {}  # 지도로 낸 경로 plan_id → 관절 경로(world/weld, ADR 0030)
+        self.map_only = False  # 코너 용접(ADR 0044): 팔이 선 찾기로 낸 경로(arm/plan)는 제안하지 않는다
 
     def on_message(self, name: str, payload) -> None:
         t = now_ms()
         if name == "arm/frame":
             self.frame, self.frame_ms = payload, t
         elif name == "arm/plan":
+            if self.map_only:  # 코너 용접: 선 찾기 경로가 들고 있는 코너 제안을 덮지 않게 버린다(ADR 0044)
+                return
             self.plan, self.plan_ms = payload, t
             if payload.get("h_px_to_mm"):
                 self.h = [float(v) for v in payload["h_px_to_mm"]]
@@ -82,6 +88,8 @@ class ArmLink:
     def fresh_plan(self) -> dict | None:
         p = self.plan
         if not p or p["plan_id"] in self.closed_plans:
+            return None
+        if self.map_only and p["plan_id"] not in self.map_traces:
             return None
         if p["plan_id"] in self.map_traces:  # 지도로 낸 경로: 팔이 그 자리에 쉬는 동안만(움직이면 영상의 경로가 맞지 않다)
             ok = (self.status or {}).get("phase") in ("searching", "waiting") and now_ms() - self.plan_ms <= MAP_PLAN_MS
@@ -128,6 +136,9 @@ class ArmRobot:
         self.plan_map: dict[str, str] = {}  # 지도로 낸 경로 plan_id → 그 지도
         self.lost_maps: set[str] = set()  # 대상이 사라졌다고 본 지도: 그 지도로 낸 바라보기 자세·이음선 경로는 쓰지 않는다
         self.rescanned: dict[str, str] = {}  # 대상을 잃어 다시 둘러보기를 시킨 지도 → 못 한 까닭을 한 번만 적으려고(지도 id → 마지막 까닭 또는 "sent")
+        self.corner_paths = os.environ.get("WELD_CORNER_PATHS") or ""  # 코너마다 가르친 경로(ADR 0044)
+        self.rest_q_file = os.path.expanduser(os.environ.get("WELD_REST_Q") or "~/data/robot/rest_q.json")
+        self.link.map_only = bool(self.corner_paths)
         self.publish = lambda cell, msg: None  # app이 bus.publish로 바꾼다
         self.rt = None
         self.task: str | None = None  # 지금 실행을 보낸 작업
@@ -175,6 +186,11 @@ class ArmRobot:
         self.task, self.run_ms, self.p, self.reported = u.task_id, now_ms(), 0.0, None
         body = {"plan_id": plan_id, "task_id": u.task_id, "approve": True, "path_px": u.proposal.path_px, "edited": bool(u.proposal.edited)}
         trace = self.link.map_traces.get(plan_id)
+        if trace and "corners" in trace:  # 프레임 코너(ADR 0044): 사람이 고른 코너의 가르친 경로
+            trace = trace["corners"].get(u.corner or "")
+            if not trace:
+                log.warning("%s 고른 코너(%s)의 경로가 없다: 보내지 않는다", cell, u.corner)
+                return
         if trace:  # 지도로 낸 경로: 팔은 관절 경로를 따라간다. 사람이 고친 픽셀 경로는 관절 경로에 들어가지 않는다
             body["trace"] = trace
             if u.proposal.edited:
@@ -320,6 +336,81 @@ class ArmRobot:
         self.link.map_traces[pid] = {"joints_path": body["joints_path"], "return_deg": body["return_deg"],
                                      **{k: body[k] for k in ("step_ms", "dwell_ms", "label") if k in body}}
         log.info("%s 이음선 경로 → 제안으로(%s, %s, %s점, %smm)", cell, pid, body.get("seam"), len(body["joints_path"]), body.get("length_mm"))
+        return None
+
+    def _corner_trace(self, tr: dict, corner: str, rest: list[float] | None) -> dict | None:
+        """가르친 경로 파일의 한 코너 → arm/decision.trace(run_traces.py와 같은 몸통 + 먼저 바라보기 자세, 끝나면 쉬는 자세)"""
+        c = tr.get(corner) or {}
+        cp = c.get("path") or {}
+        look = c.get("look_deg")
+        if not cp.get("ok") or not cp.get("joints_path") or not look:
+            return None
+        body = {"label": f"{corner} 모서리", "corner": corner, "joints_path": [[round(float(x), 2) for x in q] for q in cp["joints_path"]],
+                "return_deg": [float(v) for v in (cp.get("return_deg") or look)], "look_deg": [float(v) for v in look],
+                "step_ms": 400, "dwell_ms": 1200, "max_laser_miss": 0, "smooth": False, "waypoint": True}
+        for k in ("laser_px", "vis", "dwell_s", "descend", "glide", "arc", "glide_lead", "live_interp"):
+            if cp.get(k) is not None:
+                body[k] = cp[k]
+        if c.get("beam_px") is not None:
+            body["beam_px"] = c["beam_px"]
+        if rest:
+            body["rest_deg"] = [float(v) for v in rest]
+        return body
+
+    def corners_plan(self, cell, body: dict, state: str | None) -> str | None:
+        """둘러보기로 찾은 프레임 코너(world/corners, ADR 0044) → 가르친 경로가 있는 코너를 고를 수 있는 제안으로 들고 있는다.
+        이 서버가 시킨 둘러보기이고, 팔이 쉬고 작업이 없을 때만. 들었으면 None, 아니면 까닭"""
+        if cell != self.cell:
+            return "이 팔이 아니다"
+        mid = body.get("map_id")
+        pid = f"corners-{mid}"[:64]
+        why, tr = None, {}
+        if not self.corner_paths:
+            why = "WELD_CORNER_PATHS 없음"
+        elif body.get("status") != "ok":
+            why = f"코너 없음({body.get('status')}: {body.get('message') or ''})"
+        elif not self.last_scan or mid != self.last_scan[0]:
+            why = f"이 서버가 시킨 둘러보기가 아니다({mid})"
+        elif pid in self.link.closed_plans or pid in self.link.map_traces:
+            why = "이미 받은 코너다"
+        elif not self.link.alive:
+            why = "팔이 응답하지 않는다"
+        elif (self.link.status or {}).get("phase") not in ("searching", "waiting"):
+            why = f"팔이 쉬지 않는다({(self.link.status or {}).get('phase')})"
+        elif state not in (None, "idle", "completed"):
+            why = f"작업 중({state})"
+        else:
+            try:
+                tr = json.load(open(self.corner_paths, encoding="utf-8"))
+            except (OSError, ValueError) as e:
+                why = f"가르친 경로 파일을 못 읽는다({e})"
+        if why:
+            log.info("%s 프레임 코너 → 들지 않음: %s", cell, why)
+            return why
+        try:
+            rest = json.load(open(self.rest_q_file))
+        except (OSError, ValueError):
+            rest = None
+        traces, corners = {}, []
+        for c in body["corners"]:
+            t = self._corner_trace(tr, c["id"], rest) if c.get("found") else None
+            if t:
+                traces[c["id"]] = t
+            corners.append({"id": c["id"], "found": bool(c.get("found")), "ready": t is not None,
+                            **{k: c[k] for k in ("score", "moved_mm", "node_mm", "path_px") if k in c}})
+        if not traces:
+            log.info("%s 프레임 코너 → 들지 않음: 찾은 코너 가운데 가르친 경로가 있는 것이 없다", cell)
+            return "용접할 코너 없음"
+        first = next(c for c in corners if c["ready"])
+        size = body.get("frame_size") or list(self.link.size())
+        path = first.get("path_px") or [[size[0] * 0.45, size[1] * 0.5], [size[0] * 0.55, size[1] * 0.5]]
+        score = sum(float(c.get("score") or 0) for c in corners if c["ready"]) / max(1, len(traces))
+        self.link.plan = {"plan_id": pid, "path_px": [[max(0.0, float(x)), max(0.0, float(y))] for x, y in path], "frame_size": size,
+                          "confidence": round(min(1.0, score / 2.0), 3), "model_version": "frame-corners/1", "corners": corners}
+        self.link.plan_ms = now_ms()
+        self.plan_map[pid] = mid
+        self.link.map_traces[pid] = {"corners": traces}
+        log.info("%s 프레임 코너 → 제안으로(%s, 고를 수 있는 코너 %s)", cell, pid, "·".join(traces))
         return None
 
     def stop(self, cell):
@@ -510,6 +601,11 @@ class ArmVision:
             return VisionResult([], 0.0, None, 0.0)  # 팔이 경로를 보내지 않았다: 제안하지 않는다
         return VisionResult([[float(x), float(y)] for x, y in plan["path_px"]], float(plan.get("confidence", 0.5)), None,
                             float(plan.get("latency_ms", 0.0)), plan.get("model_version"))
+
+    def corners(self, cell: str, frame: Frame) -> list[dict] | None:
+        """이 제안이 프레임 코너면 고를 수 있는 코너들(ADR 0044)"""
+        plan = frame.meta.get("plan") if cell == self.cell else None
+        return plan.get("corners") if plan else None
 
     def proposed(self, cell: str, task_id: str, frame: Frame) -> None:
         plan = frame.meta.get("plan") if cell == self.cell else None

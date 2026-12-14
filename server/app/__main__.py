@@ -130,6 +130,12 @@ async def main(argv: list[str]) -> None:
             else:
                 log.warning("이음선 경로가 계약에 맞지 않다: %s", contracts.errors(spec.schema, payload)[:3])
             return
+        if what["kind"] == "corners":
+            if contracts.valid(spec.schema, payload):
+                rt.corners_message(what["cell"], payload)
+            else:
+                log.warning("프레임 코너가 계약에 맞지 않다: %s", contracts.errors(spec.schema, payload)[:3])
+            return
         if what["kind"] == "target":
             if contracts.valid(spec.schema, payload):
                 rt.target_message(what["cell"], payload)

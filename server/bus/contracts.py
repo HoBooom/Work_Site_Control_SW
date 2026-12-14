@@ -68,7 +68,8 @@ class Contracts:
 
     def subscriptions(self, site: str) -> list[str]:
         return [f"{self.prefix}/{site}/+/cmd/#", f"{self.prefix}/{site}/cmd/#", f"{self.prefix}/operator/+/heartbeat", f"{self.prefix}/{site}/+/arm/#", f"{self.prefix}/{site}/env/+",
-                f"{self.prefix}/{site}/+/world/look", f"{self.prefix}/{site}/+/world/weld", f"{self.prefix}/{site}/+/world/target"]
+                f"{self.prefix}/{site}/+/world/look", f"{self.prefix}/{site}/+/world/weld", f"{self.prefix}/{site}/+/world/target",
+                f"{self.prefix}/{site}/+/world/corners"]
 
     def parse(self, site: str, topic: str) -> dict | None:
         """받은 토픽을 해석: {'kind': 'command', 'cell': str|None, 'name', 'spec'}, {'kind': 'heartbeat', 'client'}, {'kind': 'arm', 'cell', 'name'}, {'kind': 'env', 'source'}, {'kind': 'look', 'cell'}"""
@@ -92,6 +93,8 @@ class Contracts:
             return {"kind": "weld", "cell": parts[2], "name": "world/weld", "spec": self.cell["world/weld"]}
         if len(parts) == 5 and parts[3:] == ["world", "target"] and "world/target" in self.cell:  # 대상이 제자리에 있나 → 서버(ADR 0031)
             return {"kind": "target", "cell": parts[2], "name": "world/target", "spec": self.cell["world/target"]}
+        if len(parts) == 5 and parts[3:] == ["world", "corners"] and "world/corners" in self.cell:  # 프레임 코너 → 서버(ADR 0044)
+            return {"kind": "corners", "cell": parts[2], "name": "world/corners", "spec": self.cell["world/corners"]}
         if parts[2] == "env":
             spec = self.site.get("env")
             return {"kind": "env", "source": parts[3], "spec": spec} if spec and len(parts) == 4 else None

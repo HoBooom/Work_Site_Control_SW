@@ -113,6 +113,13 @@
       "dir": "map->server",
       "qos": 1,
       "retained": true
+    },
+    {
+      "suffix": "world/corners",
+      "schema": "world-corners",
+      "dir": "map->server",
+      "qos": 1,
+      "retained": true
     }
   ],
   "command_topics": [

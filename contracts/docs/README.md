@@ -66,6 +66,7 @@ innoworks/{site}/{cell}/world/live       지도→웹  화각 칸 다시 보기(
 innoworks/{site}/{cell}/world/look       지도→서버  대상 바라보기 자세(ADR 0029): status(ok·no_target·unreachable), joints_deg, target_mm·camera_mm, distance_mm·down_deg·center_err_px, label. QoS 1, retained. 서버는 자기가 시킨 둘러보기(map_id = scan_id)이고 팔이 쉴 때만 arm/look으로 보낸다. 웹은 알리기만
 innoworks/{site}/{cell}/world/target     지도→서버  대상이 제자리에 있나(ADR 0031): status(present·lost·unknown·no_target), lost면 object_id·lost_ts, gone_pct(몸통이 꺼져 보인 몫). QoS 1, retained. lost면 서버가 다시 둘러보기(arm/scan reason target_lost, preset refind)
 innoworks/{site}/{cell}/world/weld       지도→서버  지도로 낸 이음선 경로(ADR 0030): status(ok·no_pin·no_seam·unreachable), plan_id, seam(minus·plus), path_px·frame_size(바라보기 영상), joints_path(점마다 5관절, 모델 각), return_deg, length_mm·standoff_mm·incidence_deg·clear_mm, pin, step_ms·dwell_ms. QoS 1, retained. 서버는 자기가 시킨 둘러보기의 바라보기 뒤에만 제안으로 들고, 승인하면 arm/decision.trace로 보낸다
+innoworks/{site}/{cell}/world/corners    지도→서버  프레임 코너(ADR 0044): status(ok·none·error), corners[](id A·B·C…, found, node_mm·moved_mm·score·views, arms[], path_px = 쉬는 자세 영상에 투영), frame_size. QoS 1, retained. 서버는 자기가 시킨 둘러보기이고 팔이 쉴 때만, 가르친 경로가 있는 코너를 task/proposal.corners로 내고 cmd/approve.corner로 고른 코너를 arm/decision.trace(look_deg·rest_deg)로 보낸다
 innoworks/{site}/env/{source}            센서→서버  날씨·현장 센서 값, retained, QoS 0
 ```
 

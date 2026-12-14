@@ -26,6 +26,7 @@ class Proposal:
     path: list[Pt]
     confidence: float
     edited: bool = False
+    corners: list[dict] | None = None  # 고를 수 있는 프레임 코너(task/proposal.corners, ADR 0044)
 
 
 @dataclass
@@ -50,6 +51,7 @@ class Unit:
     fail_stop: int = FAIL_STOP
     fail_streak: int = 0  # 이어진 불합격 수(합격하거나 멈춘 뒤 재개하면 0)
     checks_pending: int = 0  # 관리자의 현장 확인을 기다리는 불합격 작업 수
+    corner: str | None = None  # 승인 때 고른 코너(ADR 0044)
 
 
 @dataclass
@@ -70,6 +72,8 @@ def proposal_msg(u: Unit) -> Msg:
         body["surface"] = u.surface
     if not u.live_overlay:
         body["live_overlay"] = False
+    if p.corners:
+        body["corners"] = p.corners
     return {"suffix": "task/proposal", "payload": body}
 
 
@@ -134,15 +138,16 @@ def _new_frame(u: Unit) -> str:
     return u.frame_id
 
 
-def propose(u: Unit, path_px: list[Pt], confidence: float) -> Result:
+def propose(u: Unit, path_px: list[Pt], confidence: float, corners: list[dict] | None = None) -> Result:
     """비전 제안: 대기 중인 로봇에 새 작업을 연다"""
     if u.state != "idle":
         return Result(False)
     u.task_seq += 1
     u.task_id = f"t-{u.cell}-{u.task_seq:04d}"
     frame = _new_frame(u)
-    u.proposal = Proposal([list(map(float, q)) for q in path_px], to_mm(u.H, path_px), round(float(confidence), 4))
+    u.proposal = Proposal([list(map(float, q)) for q in path_px], to_mm(u.H, path_px), round(float(confidence), 4), corners=corners or None)
     u.progress = u.done = 0.0
+    u.corner = None
     u.state = "proposed"
     return Result(True, [state_msg(u), proposal_msg(u)], [("record", "proposed", {"frame_id": frame})])
 
@@ -177,9 +182,17 @@ def command(u: Unit, name: str, payload: dict) -> Result:
     if name == "approve":
         if u.state != "proposed":
             return _reject(u, name, payload, f"{u.state} 상태")
+        if u.proposal.corners:  # 코너 제안: 고른 코너가 용접할 수 있는 것이어야 한다(ADR 0044)
+            ready = [c["id"] for c in u.proposal.corners if c.get("ready")]
+            pick = payload.get("corner")
+            if not pick:
+                return _reject(u, name, payload, f"코너를 고르지 않았다({'·'.join(ready) or '고를 코너 없음'})")
+            if pick not in ready:
+                return _reject(u, name, payload, f"코너 {pick}는 용접할 수 없다(고를 수 있는 것: {'·'.join(ready) or '없음'})")
+            u.corner = pick
         u.state = "running"
         u.progress = u.done
-        return Result(True, [state_msg(u), progress_msg(u)], [("execute", u.proposal.path), ("record", "approved", {"edited": u.proposal.edited, "operator": payload.get("operator")})])
+        return Result(True, [state_msg(u), progress_msg(u)], [("execute", u.proposal.path), ("record", "approved", {"edited": u.proposal.edited, "operator": payload.get("operator"), **({"corner": u.corner} if u.corner else {})})])
     if name == "reject":
         if u.state not in ("proposed", "editing"):
             return _reject(u, name, payload, f"{u.state} 상태")
