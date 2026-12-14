@@ -52,7 +52,7 @@ const VIEWS: ViewMode[] = ["free", "top", "chase"];
  * 바탕은 사전 스캔 스플랫(있으면), 그 위에 로봇이 찾은 각재·마디와 관절 각으로 움직이는 팔 모델. 마우스로 돌리고 휠로 확대한다.
  * 인식은 /live와 같은 피드(live-store), 작업 상태는 관제와 같은 twin-store. 단계는 서버가 보낸 상태로만 바뀐다.
  */
-export function WorkPane({ steps = true }: { steps?: boolean }) {
+export function WorkPane({ steps = true, inset = true }: { steps?: boolean; inset?: boolean }) {
   const feed = useLiveStore((s) => s.feed);
   const [view, setView] = useState<ViewMode>("free");
   const [preOn, setPreOn] = useState(true);
@@ -104,6 +104,7 @@ export function WorkPane({ steps = true }: { steps?: boolean }) {
         <div className="work-badge" data-stale={stale ? "1" : "0"}>
           {stale ? "지도만 · 지금 화면 없음" : `실시간 · ${feed.fps ? feed.fps.toFixed(1) + "장/초" : "받는 중"}`}
         </div>
+        {inset && (
         <aside className="work-inset" data-video={video ? "1" : "0"}>
           {video && work ? (
             <DemoVideo url={video.url} duration={video.duration_s} phase={work.phase} progress={progress} />
@@ -114,6 +115,7 @@ export function WorkPane({ steps = true }: { steps?: boolean }) {
           )}
           <span>{video ? "팔 카메라 · 현장 녹화" : "팔 카메라"}</span>
         </aside>
+        )}
         <div className="work-tools">
           <div className="work-seg" role="group" aria-label="보는 방향">
             {VIEWS.map((v) => (

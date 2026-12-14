@@ -6,7 +6,7 @@ import { cellVisualState } from '../scene/cell-view';
 import { loadSiteConfig } from '../scene/site-configs';
 import { cellKey, useTwinStore } from '../store/twin-store';
 import { useLiveFeed } from '../live/use-live-feed';
-import { CORNER_STEPS, cornerSteps } from './corner-steps';
+import { CORNER_STEPS, cornerSteps } from '../field/corner-steps';
 import './corner.css';
 
 /**
