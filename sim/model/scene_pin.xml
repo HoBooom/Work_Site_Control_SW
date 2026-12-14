@@ -1,5 +1,5 @@
 <mujoco model="scene_pin">
-  <include file="weld_arm.xml" />
+  <include file="weld_arm_laser.xml" />
   <statistic center="0.18 0 0.1" extent="0.5" />
   <visual>
     <headlight diffuse="0.5 0.5 0.5" ambient="0.35 0.35 0.35" specular="0 0 0" />

@@ -65,7 +65,10 @@ def test_fake_goto_reaches_the_pose_and_keeps_it():
     goal = [-18.6, -72.3, 41.0, 92.0, 3.0]
     ok, why = sc.goto(goal)
     assert ok and why is None
-    assert max(abs(a - b) for a, b in zip(sc.q_now(), goal)) < 0.2
+    q = sc.q_now()
+    assert max(abs(a - b) for a, b in zip(q[:4], goal[:4])) < 0.2
+    if S.HOLD_ROLL:  # 손목 돌림은 지금 자리를 쥔다(돌림 0점이 눈금 이음매 옆이라 시키면 한 바퀴 돌 수 있다, 2026-12-11)
+        assert abs(q[4] - S.Calib().to_deg([2133, 1278, 2935, 1908, 112])[4]) < 0.2
     assert steps and all(ph == "scanning" and st == "look" for ph, st in steps)
 
 

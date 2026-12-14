@@ -22,6 +22,8 @@ import { BusContext, MediaContext } from './bus-context';
 import type { AppDebugApi } from './debug';
 import { operatorId } from './operator';
 import { ModeNav } from './ModeNav';
+import { LiveFeedBridge } from '../live/LiveFeedBridge';
+import { useLiveStore } from '../live/live-store';
 // 글꼴: 쓰는 굵기(400·500)만 로컬 파일로 묶는다. 현장 장비가 인터넷에 못 붙어도 된다(ADR 0006)
 import 'pretendard/dist/web/static/Pretendard-Regular.css';
 import 'pretendard/dist/web/static/Pretendard-Medium.css';
@@ -117,6 +119,8 @@ export function App() {
 }
 
 const PANEL_W = 440;
+/** 실물 인지 맵이 패널에 뜰 때의 너비(ADR 0042). 사람이 손잡이를 건드린 뒤에는 바꾸지 않는다 */
+const PANEL_LIVE_W = 560;
 const PANEL_MIN = 320;
 const clampPanel = (w: number, total: number) => Math.round(Math.max(PANEL_MIN, Math.min(w, total * 0.62)));
 
@@ -146,6 +150,11 @@ function Shell(props: {
   const [panelW, setPanelW] = useState(PANEL_W);
   const [dragging, setDragging] = useState(false);
   const main = useRef<HTMLElement>(null);
+  const hasLive = useLiveStore((s) => !!s.feed?.scene);
+  const resized = useRef(false);
+  useEffect(() => {
+    if (hasLive && !resized.current) setPanelW(clampPanel(PANEL_LIVE_W, main.current?.getBoundingClientRect().width ?? window.innerWidth));
+  }, [hasLive]);
 
   // 로봇을 고르면 그 로봇 프리셋으로, 풀면 첫 프리셋(전경)으로
   useEffect(() => {
@@ -165,6 +174,7 @@ function Shell(props: {
   const grip = {
     onPointerDown: (e: ReactPointerEvent<HTMLDivElement>) => {
       e.currentTarget.setPointerCapture(e.pointerId);
+      resized.current = true;
       setDragging(true);
     },
     onPointerMove: (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -183,6 +193,7 @@ function Shell(props: {
 
   return (
     <div className="app" data-testid="app" style={{ '--panel-w': `${panelW}px` } as React.CSSProperties}>
+      <LiveFeedBridge />
       <Header config={config} stats={stats} brokerUrl={brokerUrl} operator={operator} />
       <main className="app-main" ref={main}>
         <aside className="app-panel" data-testid="app-panel">

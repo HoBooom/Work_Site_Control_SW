@@ -235,6 +235,13 @@
       "retained": false
     },
     {
+      "suffix": "arm/joints",
+      "schema": "arm-joints",
+      "dir": "arm->web",
+      "qos": 0,
+      "retained": false
+    },
+    {
       "suffix": "arm/frame",
       "format": "jpeg",
       "dir": "arm->server",

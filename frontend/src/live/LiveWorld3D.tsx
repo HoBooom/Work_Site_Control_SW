@@ -10,6 +10,7 @@ import {
   CanvasTexture,
   Color,
   type DirectionalLight,
+  type Mesh,
   DoubleSide,
   ExtrudeGeometry,
   Quaternion,
@@ -26,6 +27,7 @@ import {
   ARM_REACH_M,
   ARM_REST,
   approachPose,
+  armTool,
   solveArm,
 } from "./live-arm";
 import {
@@ -68,7 +70,8 @@ import {
   useSupportGray,
   useSupportTexture,
 } from "./LiveLook3D";
-import type { LiveWorld } from "./live-world";
+import { barPlacement, type LiveWorld } from "./live-world";
+import { along, JOINT_PHASE_KO, jointStrokes, type JointWork } from "../scene/joint-demo";
 import {
   greyColors,
   greySplat,
@@ -91,6 +94,10 @@ import {
 /** 화각 칸 다시 보기(ADR 0028): 새로 생긴 것·없어진 것 */
 export const CHANGE_COLORS = { added: "#f59e0b", removed: "#e5484d" };
 
+/** 위에서 보기(버드아이): 밑동에서 지도 쪽으로 이만큼 앞을 가운데로, 이 높이에서 내려다본다 */
+const TOP_AHEAD_M = 0.2;
+const TOP_HEIGHT_M = 1.15;
+
 export const COLORS = {
   background: FOG_HEX,
   ground: "#dfe2e6",
@@ -100,6 +107,9 @@ export const COLORS = {
   /** 실제 모양으로 그리는 주변 물체: 광택 없는 흰색(DESIGN.md Light Ash) */
   solid: "#f4f4f4",
   target: "#3e6ae1",
+  /** 프레임 각재(알루미늄)와 그 모서리 선 */
+  frame: "#d3d8de",
+  frameEdge: "#7d858f",
   seam: "#ff7a1a",
   laser: "#ff2a2a",
   ego: "#f7f8fa",
@@ -749,6 +759,96 @@ function Base({ at }: { at: [number, number, number] }) {
   );
 }
 
+/**
+ * 프레임(ADR 0037): 지도 점에 맞춘 각재를 굵기 그대로의 네모 막대로 그린다. 높이 격자로는 기둥 사이 창과 위 가로대를 그릴 수 없다.
+ * 마디(연결부 후보)는 파란 점으로
+ */
+export function FrameBars({ frame, wire = false }: { frame: NonNullable<LiveWorld["frame"]>; wire?: boolean }) {
+  const w = frame.profile;
+  return (
+    <group>
+      {frame.bars.map((bar) => {
+        const { mid, length, quaternion } = barPlacement(bar.a, bar.b);
+        // 가로대는 기둥 바깥 면까지, 기둥·다리는 맞닿는 면까지가 가운데 선이다
+        return (
+          <mesh key={bar.id} position={mid} quaternion={quaternion} castShadow={!wire} receiveShadow={!wire}>
+            <boxGeometry args={[length, w, w]} />
+            {wire ? (
+              // 사전 스캔 바탕 위: 사진 같은 각재를 가리지 않게 테두리만(로봇이 찾은 자리를 겹쳐 보인다)
+              <meshBasicMaterial color={COLORS.target} transparent opacity={0.06} depthWrite={false} />
+            ) : (
+              <meshStandardMaterial color={COLORS.frame} roughness={0.45} metalness={0.35} />
+            )}
+            <Edges color={wire ? COLORS.target : COLORS.frameEdge} threshold={20} />
+          </mesh>
+        );
+      })}
+      {frame.joints.map((j) => (
+        <mesh key={j.id} position={j.at}>
+          <sphereGeometry args={[w * 0.45, 16, 12]} />
+          <meshBasicMaterial color={COLORS.target} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+const JOINT_COLOR = { pick: "#ff7a1a", done: "#2a9d5c", candidate: "#3e6ae1" };
+
+/**
+ * 프레임 연결부 이름표(ADR 0043): 지도가 찾은 마디(<id>-top·<id>-bottom, 작업의 마디)에 'A'·'B'·'C'. 서버가 고른 연결부는 주황(제안) →
+ * 용접선마다 긋는 만큼 밝게 → 초록(완료). 용접선을 긋는 동안 토치 불꽃 자리를 깜빡인다
+ */
+function JointMarks({ frame, base, work }: { frame: NonNullable<LiveWorld["frame"]>; base: V3 | null; work: JointWork | null }) {
+  const spark = useRef<Mesh>(null);
+  const at = work?.at ?? "top";
+  const live = work?.phase === "running" ? work.strokes.findIndex((p) => p > 0 && p < 1) : -1;
+  useFrame(({ clock }) => {
+    if (!spark.current) return;
+    spark.current.visible = live >= 0;
+    if (live >= 0) spark.current.scale.setScalar(0.7 + 0.6 * Math.abs(Math.sin(clock.elapsedTime * 23) * Math.sin(clock.elapsedTime * 7.3)));
+  });
+  const w = frame.profile;
+  const ids = [...new Set(frame.joints.map((j) => j.id.split("-")[0]))];
+  return (
+    <group name="joint-marks" userData={{ pick: work?.id ?? null, at, phase: work?.phase ?? null, strokes: work?.strokes ?? null }}>
+      {ids.map((id) => {
+        const node = frame.joints.find((j) => j.id === `${id}-${at}`)?.at;
+        const strokes = jointStrokes(frame, id, at, base);
+        if (!node || !strokes) return null;
+        const on = work?.id === id;
+        const done = on && work?.phase === "done";
+        const color = done ? JOINT_COLOR.done : on ? JOINT_COLOR.pick : JOINT_COLOR.candidate;
+        const text = on && work ? `${id} · ${JOINT_PHASE_KO[work.phase]}${work.phase === "running" ? ` ${Math.round(work.seam * 100)}%` : ""}` : `연결부 ${id}`;
+        return (
+          <group key={id}>
+            <mesh position={node} renderOrder={OVERLAY_ORDER}>
+              <sphereGeometry args={[w * (on ? 0.85 : 0.5), 18, 12]} />
+              <meshBasicMaterial color={color} toneMapped={false} depthTest={false} transparent opacity={0.95} />
+            </mesh>
+            {strokes.map((st, k) => {
+              const p = on ? (work?.strokes[k] ?? 0) : 0;
+              return (
+                <group key={k}>
+                  <Line points={st} color={color} lineWidth={on ? 3 : 1.5} dashed={!on} dashSize={0.006} gapSize={0.004} toneMapped={false} depthTest={false} renderOrder={OVERLAY_ORDER} />
+                  {p > 0 && <Line points={[st[0], along(st, p)]} color={done ? JOINT_COLOR.done : "#fff2c4"} lineWidth={6} toneMapped={false} depthTest={false} renderOrder={OVERLAY_ORDER} />}
+                  {on && k === live && (
+                    <mesh ref={spark} position={along(st, p)} renderOrder={OVERLAY_ORDER} visible={false}>
+                      <sphereGeometry args={[w * 0.45, 12, 8]} />
+                      <meshBasicMaterial color="#fff6d8" toneMapped={false} depthTest={false} transparent opacity={0.9} />
+                    </mesh>
+                  )}
+                </group>
+              );
+            })}
+            <Tag at={[node[0], node[1], node[2] + w * 1.6]} target={on} fade={1} text={text} />
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
 /** 밑동에서 본 지도 쪽(수평 단위 벡터): 지도 점들의 가운데 방향. 점이 없으면 +x */
 export function mapSide(around: LiveWorld): Vector3 {
   const b = around.base ?? [0, 0, 0];
@@ -862,10 +962,15 @@ function Rig({
     } else if (around?.base && mode !== "follow") {
       // 주변 전체: 밑동을 가운데로, 둘러본 반지름(약 0.5m)이 다 들어오게
       goal.current.at.set(...around.base);
-      if (mode === "top")
+      if (mode === "top") {
+        // 바로 위에서(버드아이): 팔 밑동이 화면 아래, 지도가 있는 쪽이 화면 위. 둘러본 반지름(0.52m)이 다 들어온다
+        const side = mapSide(around);
+        goal.current.at.addScaledVector(side, TOP_AHEAD_M);
         goal.current.eye
-          .set(...around.base)
-          .add(new Vector3(0.0001, -0.0001, 1.25));
+          .copy(goal.current.at)
+          .addScaledVector(side, -0.0005)
+          .add(new Vector3(0, 0, TOP_HEIGHT_M));
+      }
       else if (mode === "chase") {
         // 뒤 위에서: '앞'은 밑동에서 대상 쪽(대상이 없으면 지도가 있는 쪽)
         const side = mapSide(around);
@@ -1004,7 +1109,16 @@ function AroundLayer({
   sink,
   haze,
   ghost = null,
+  frameWire = false,
+  armRgb = null,
+  jointWork = null,
 }: {
+  /** 프레임 연결부 작업(ADR 0043): 연결부 이름표와 고른 곳의 용접 진행 */
+  jointWork?: JointWork | null;
+  /** 사전 스캔에서 팔을 지웠다: 그 자리에 실물 색의 팔 모델을 세운다(ADR 0041). 혼합이 아니어도 그린다 */
+  armRgb?: [number, number, number] | null;
+  /** 프레임 각재를 테두리만 그린다(사전 스캔 바탕 위, ADR 0040) */
+  frameWire?: boolean;
   /** 혼합의 안개 가운데(밑동이 있을 때) */
   haze: [number, number] | null;
   around: LiveWorld;
@@ -1023,6 +1137,11 @@ function AroundLayer({
 }) {
   const real = look !== "shape";
   const hybrid = look === "hybrid" && !!around.base && !!haze;
+  // 팔의 끝단: 실물은 막대, 가상 팔 시연은 레이저(live-arm.armTool)
+  const tool = useMemo(
+    () => armTool(around, new URLSearchParams(window.location.search).get("tool")),
+    [around],
+  );
   const layers = hybridLayers({ photo: !!skin, splat: !!splat });
   const hazed = useHazedSkin(hybrid ? skin : null, haze);
   const padColor = useMemo(
@@ -1101,6 +1220,8 @@ function AroundLayer({
               color={COLORS.target}
             />
           ))}
+      {around.frame && <FrameBars frame={around.frame} wire={frameWire} />}
+      {around.frame && <JointMarks frame={around.frame} base={around.base} work={jointWork} />}
       {/* 시점 사각뿔은 인식을 따질 때 보는 것이다. 사진·스플랫에서는 뺀다 */}
       {!real && <ViewPoses poses={around.viewPoses} />}
       {around.base && (
@@ -1115,11 +1236,13 @@ function AroundLayer({
         </mesh>
       )}
       {around.base &&
-        (hybrid && arm ? (
+        ((hybrid || armRgb) && arm ? (
           <LiveArm
             at={around.base}
             yawDeg={arm.yawDeg}
             joints={arm.joints}
+            tool={tool}
+            realRgb={armRgb}
             fallback={<Base at={around.base} />}
           />
         ) : (
@@ -1130,6 +1253,7 @@ function AroundLayer({
           at={around.base}
           yawDeg={arm.yawDeg}
           joints={ghost}
+          tool={tool}
           fallback={null}
           ghost
         />
@@ -1153,7 +1277,16 @@ export function LiveWorld3D({
   rewatch = null,
   rewatchLive = false,
   seen,
+  frameStyle = "solid",
+  prescanArm = null,
+  jointWork = null,
 }: {
+  /** 프레임 연결부 작업(ADR 0043): 서버가 고른 연결부·단계·용접 진행. 지도의 연결부에 이름표와 용접선을 그린다 */
+  jointWork?: JointWork | null;
+  /** 사전 스캔 바탕에서 팔을 지웠을 때: 세울 팔 모델의 색(ADR 0041) */
+  prescanArm?: { rgb: [number, number, number] } | null;
+  /** 프레임 각재: solid 굵기 그대로 · wire 테두리만(사전 스캔 바탕 위) */
+  frameStyle?: "solid" | "wire";
   /** 스플랫을 본 곳에만(출처 칸 기준): 3 세 시점 넘게 본 곳, 1 한 시점이라도, 0 거르지 않음. 없으면 주소의 ?seen=, 그것도 없으면 3 */
   seen?: SeenLevel;
   /** 화각 칸 다시 보기(ADR 0028): 지금 화각 칸을 지금 색으로 얹고 바뀐 곳은 윤곽으로. 지도는 제 색(회색은 ?grey=1) */
@@ -1268,7 +1401,7 @@ export function LiveWorld3D({
     [hybrid, splatBytes, haze, deskFrom],
   );
   // 팔 자세: 팔이 관절 각을 알려 주면 그대로, 아니면 인식한 손목 카메라 자세에 맞춘다(둘 다 없으면 쉬는 자세)
-  const eye = hybrid ? (world.camera ?? around?.camera ?? null) : null;
+  const eye = hybrid || prescanArm ? (world.camera ?? around?.camera ?? null) : null;
   const armQ = useMemo(() => {
     if (armJoints) return armJoints;
     if (!eye || !base) return ARM_REST;
@@ -1366,6 +1499,9 @@ export function LiveWorld3D({
           arm={mode === "follow" || mode === "preview" ? null : arm}
           haze={haze}
           sink={deskFrom === "splat"}
+          frameWire={frameStyle === "wire"}
+          armRgb={prescanArm?.rgb ?? null}
+          jointWork={jointWork}
           ghost={mode === "preview" ? null : (approach?.q ?? null)}
         />
       )}

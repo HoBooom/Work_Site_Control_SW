@@ -222,7 +222,7 @@ class Runtime:
             if frame.size != u.frame_size:  # 실제 카메라: 첫 프레임이 와야 크기를 안다
                 u.frame_size = frame.size
                 u.H = self.camera.calibration(cell)["H"]
-            r = m.propose(u, vr.path_px, vr.confidence)
+            r = m.propose(u, vr.path_px, vr.confidence, getattr(vr, "joint", None))
             log.info("%s 제안 %s (신뢰도 %.2f)", cell, u.task_id, vr.confidence)
             if r.accepted:
                 hook = getattr(self.vision, "proposed", None)  # 젯슨 팔: 이 작업이 어느 plan_id인지 적어 둔다

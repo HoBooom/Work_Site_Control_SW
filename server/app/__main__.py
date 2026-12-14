@@ -25,7 +25,7 @@ from storage.db import Storage
 from task.service import Runtime
 
 from .http import make_http
-from .paths import DATA, SITE_CONFIG
+from .paths import DATA, DEMO, SITE_CONFIG
 
 log = logging.getLogger("app")
 
@@ -44,12 +44,25 @@ def parse(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--fail-stop", type=int, default=3, help="불합격이 이만큼 이어지면 그 로봇을 멈춘다. 0이면 멈추지 않는다")
     p.add_argument("--episode-frame-ms", type=int, default=500, help="실행 중 작업 기록(진행률·관절·프레임) 간격")
     p.add_argument("--fixed-metrics", action="store_true", help="Mock 비전 메트릭을 고정값으로(기준 화면)")
+    p.add_argument("--demo", default="", help="시연 시나리오. frame-joints = 프레임 연결부 A·B·C 중 하나를 제안 → 승인 → 스파이더가 그 연결부 용접(ADR 0043)")
     p.add_argument("--log", default="info")
     return p.parse_args(argv)
 
 
+def load_demo(name: str, site: str) -> dict:
+    """시연 자료(digital-twin/demo/<이름>.json, tools/mock/make_joint_demo.py가 만든다): 셀마다 고를 연결부와 팔 움직임"""
+    if not name:
+        return {"joints": {}, "tracks": {}}
+    d = json.loads((DEMO / f"{name}.json").read_text("utf-8"))
+    if d["site"] != site:
+        raise SystemExit(f"시연 {name}은 사이트 {d['site']}용이다(지금 {site})")
+    log.info("시연 %s: %s가 연결부 %s 가운데 %s를 제안한다", name, d["cell"], "·".join(d["pick"]["candidates"]), d["pick"]["id"])
+    return {"joints": {d["cell"]: d["pick"]}, "tracks": {d["motion"]["cell"]: d["motion"]["track"]}}
+
+
 def build(args: argparse.Namespace) -> Runtime:
     mocks = {m.strip() for m in args.mock.split(",") if m.strip()}
+    demo = load_demo(args.demo, args.site)
     config = json.loads((SITE_CONFIG / f"{args.site}.json").read_text("utf-8"))
     cells = [c["id"] for c in config["cells"]]
     if "camera" in mocks:
@@ -63,14 +76,14 @@ def build(args: argparse.Namespace) -> Runtime:
     if "vision" in mocks:
         from mock.vision import MockVision
 
-        vision = MockVision(fixed_metrics=args.fixed_metrics)
+        vision = MockVision(fixed_metrics=args.fixed_metrics, joints=demo["joints"], only=set(demo["joints"]) if demo["joints"] else None)
     else:
         from adapters.vision_real import RealVision
 
         vision = RealVision()
     from mock.robot import MockRobot
 
-    robot = MockRobot(args.site, cells, run_ms=args.run_ms)
+    robot = MockRobot(args.site, cells, run_ms=args.run_ms, tracks=demo["tracks"])
     if "robot" not in mocks:
         # 젯슨 팔 한 대(WELD_ROBOT_CELL)를 MQTT arm/*로(ADR 0011). 팔 제어는 젯슨이, 서버는 승인·확인만.
         # 그 로봇의 영상·제안 경로도 팔이 보낸 것. 나머지 로봇과 그 자리의 트윈 자세는 Mock이 맡는다

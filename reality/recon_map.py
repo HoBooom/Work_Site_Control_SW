@@ -31,6 +31,7 @@ from pathlib import Path
 
 import numpy as np
 
+import frame_fit as FF
 import recon as RC
 from kinematics import GL_TO_CV, quat_to_R
 from perceive import _b64, convex_hull, objects_from_points, quat_xyzw
@@ -41,6 +42,7 @@ PROMPTS = {
     "objects": ["sheet of paper", "cable", "laptop", "keyboard", "computer mouse", "monitor", "cup", "bottle", "box", "book",
                 "phone", "tape", "screwdriver", "pliers", "power strip", "clamp", "chair", "paper cutter", "plastic container"],
 }
+FRAME_KO = {"brass cylinder": "금속 원통", "metal pipe": "금속 관", "metal rod": "금속 막대"}  # 프레임 과제에서는 연결핀이 아니다(ADR 0037)
 KO = {"brass cylinder": "연결핀", "metal pipe": "연결핀", "metal rod": "연결핀", "sheet of paper": "종이", "cable": "전선",
       "laptop": "노트북", "keyboard": "키보드", "computer mouse": "마우스", "monitor": "모니터", "cup": "컵", "bottle": "병",
       "box": "상자", "book": "책", "phone": "전화기", "tape": "테이프", "screwdriver": "드라이버", "pliers": "펜치",
@@ -830,14 +832,26 @@ class MoGe2:
         self.torch = torch
         self.m = MoGeModel.from_pretrained(repo).to("cuda").eval()
         self.last_normal = None
+        self.half = "half" in RC.RECON_OPT  # 무게를 fp16으로 들고, 결과를 GPU에서 줄여 옮긴다(1.35배)
+        self.res = int(os.environ.get("RECON_MOGE_RES", "9"))
+        if self.half:
+            self.m.half()
 
     def __call__(self, frame: dict) -> np.ndarray:
         flip = bool(frame.get("flip"))
         rgb = frame["rgb"][::-1, ::-1].copy() if flip else frame["rgb"]
-        o = self.m.infer(self.torch.from_numpy(rgb).permute(2, 0, 1).float().cuda() / 255)
-        d = o["depth"].float().cpu().numpy()
-        d[~o["mask"].cpu().numpy()] = np.nan
-        n = o["normal"].float().cpu().numpy() if "normal" in o else None
+        torch = self.torch
+        x = torch.from_numpy(rgb).cuda().permute(2, 0, 1).float() / 255
+        if self.half:  # 맵은 깊이를 fp16, 법선을 int8로 저장한다: GPU에서 줄여 옮긴다(이 기계는 GPU → CPU 복사가 느리다)
+            with torch.autocast("cuda", dtype=torch.float16):
+                o = self.m.infer(x.half(), resolution_level=self.res)
+            d = o["depth"].masked_fill(~o["mask"], float("nan")).half().cpu().numpy().astype(np.float32)
+            n = (o["normal"].float().clamp(-1, 1) * 127).to(torch.int8).cpu().numpy().astype(np.float32) / 127.0 if "normal" in o else None
+        else:
+            o = self.m.infer(x, resolution_level=self.res)
+            d = o["depth"].float().cpu().numpy()
+            d[~o["mask"].cpu().numpy()] = np.nan
+            n = o["normal"].float().cpu().numpy() if "normal" in o else None
         if flip:
             d = d[::-1, ::-1].copy()
             n = None if n is None else n[::-1, ::-1].copy() * np.array([-1.0, -1.0, 1.0], np.float32)
@@ -863,6 +877,12 @@ class Detector:
         self.half, self.short = half, short_side
         if short_side:
             self.p.image_processor.size = {"shortest_edge": short_side, "longest_edge": int(short_side * 1333 / 800)}
+        if "msda" in RC.RECON_OPT:  # 변형 어텐션을 쌓지 않고 층마다 더한다(fp16). 1.51배, 상자 98.5% 같음
+            patch_msda(fp16=True)
+        if "half" in RC.RECON_OPT:
+            self.m.half()
+        if RC.RECON_OPT & {"compile", "compile_det"}:
+            self.m.model.forward = torch.compile(self.m.model.forward, dynamic=False)
 
     def _spans(self, ids: list[int]) -> list[list[int]]:
         """글 토큰 자리 → 이름(마침표로 끊은 구)마다의 자리"""
@@ -905,6 +925,46 @@ class Detector:
                  labels[int(ix[k, 1])] if ix.shape[1] > 1 else None, float(v[k, 1]) if ix.shape[1] > 1 else 0.0) for k in range(len(keep))]
 
 
+_MSDA_ORIG = None
+
+
+def patch_msda(fp16: bool = True) -> None:
+    """MM-Grounding-DINO 변형 어텐션(전용 커널이 없을 때 쓰는 순수 PyTorch 판)을 같은 계산으로 바꾼다(2026-12-13).
+    원래: 다섯 층(level)을 grid_sample한 뒤 모두 쌓아(8×32×54,560×5×4 fp32 = 1.1GB) 곱하고 더한다 → 물체 찾기 시간의 절반 넘게 메모리를 옮겼다.
+    여기: 층마다 뽑자마자 무게를 곱해 더해 둔다(쌓지 않는다). fp16이면 값·격자도 fp16"""
+    global _MSDA_ORIG
+    import torch
+    import torch.nn.functional as F
+    import transformers.models.mm_grounding_dino.modeling_mm_grounding_dino as M
+    cls = M.MultiScaleDeformableAttention
+    if _MSDA_ORIG is None:
+        _MSDA_ORIG = cls.forward
+    dt = torch.float16 if fp16 else torch.float32
+
+    def forward(self, value, value_spatial_shapes, value_spatial_shapes_list, level_start_index, sampling_locations, attention_weights, im2col_step):
+        B, _, H, D = value.shape
+        _, Q, _, L, P, _ = sampling_locations.shape
+        with torch.autocast("cuda", enabled=False):
+            vals = value.to(dt).split([h * w for h, w in value_spatial_shapes_list], dim=1)
+            grids = (2 * sampling_locations - 1).to(dt)
+            aw = attention_weights.to(dt).transpose(1, 2).reshape(B * H, 1, Q, L, P)
+            out = None
+            for lv, (h, w) in enumerate(value_spatial_shapes_list):
+                v = vals[lv].flatten(2).transpose(1, 2).reshape(B * H, D, h, w)
+                g = grids[:, :, :, lv].transpose(1, 2).flatten(0, 1)
+                s = F.grid_sample(v, g, mode="bilinear", padding_mode="zeros", align_corners=False)  # (BH, D, Q, P)
+                c = (s * aw[:, :, :, lv]).sum(-1)
+                out = c if out is None else out.add_(c)
+        return out.view(B, H * D, Q).transpose(1, 2).contiguous().to(value.dtype)
+    cls.forward = forward
+
+
+def unpatch_msda() -> None:
+    if _MSDA_ORIG is not None:
+        import transformers.models.mm_grounding_dino.modeling_mm_grounding_dino as M
+        M.MultiScaleDeformableAttention.forward = _MSDA_ORIG
+
+
 class Segmenter:
     """SAM 2.1-L(facebook/sam2.1-hiera-large): 상자 → 윤곽. 반정밀(fp16)으로 돌린다(0.46 → 0.19초)"""
 
@@ -915,6 +975,8 @@ class Segmenter:
         self.p = Sam2Processor.from_pretrained(repo)
         self.m = Sam2Model.from_pretrained(repo).cuda().eval()
         self.half = half
+        if "half" in RC.RECON_OPT:  # 무게를 fp16으로(autocast가 부를 때마다 무게를 바꿔 복사하지 않게). 1.09배
+            self.m.half()
 
     def __call__(self, rgb: np.ndarray, boxes: list[list[float]]) -> np.ndarray:
         from PIL import Image
@@ -1030,6 +1092,8 @@ class ReconWorld:
         self.keep_look = False  # 끝난 뒤 사진 지도·스플랫을 만들 재료를 남긴다(world.py --looks)
         self.look: dict | None = None
         self.last_summary: dict = {}
+        # 끝단(막대)이 찍히는 자리(ADR 0035): 대응점·한 장 깊이·물체에서 뺀다. 끝 픽셀은 장착 값을 다시 맞출 때 쓴다. 실물 영상에만(가상 팔 제외)
+        self.tool = RC.load_tool_view() if os.environ.get("WORLD_TOOL_VIEW", "1") != "0" else None
         self.reset(None, 0)
 
     def reset(self, scan_id: str | None, total: int) -> None:
@@ -1053,12 +1117,15 @@ class ReconWorld:
         self.diag: list[dict] = []
         self.report: dict = {}
         self.look = None               # 끝난 뒤: 사진 지도·스플랫을 만들 재료(keep_look일 때)
+        self.frame = None              # 끝난 뒤: 찾은 프레임 각재(frame_fit, ADR 0037)
 
     # ── 시점 하나 ──
     def _frame(self, view: dict) -> dict:
         rgb = _decode(view["jpeg"])
         f = {"seq": int(view.get("seq") or 0), "ring": view.get("ring"), "joints_deg": view["joints_deg"], "laser_px": view.get("laser_px"),
              "laser": view.get("laser", "always_on"), "rgb": rgb}
+        if self.tool is not None and not view.get("depth_png") and self.tool["mask"].shape == rgb.shape[:2]:
+            f["tool_mask"] = self.tool["mask"]
         if view.get("joint_rate_deg_s"):  # 움직이는 중에 찍은 시점(ADR 0032): 시각 차이를 풀 때 쓴다(_time_fix)
             f["rate"] = {k: float(v) for k, v in view["joint_rate_deg_s"].items()}
         if view.get("depth_png") and view.get("camera"):  # 가상 팔: Mock 대응점·깊이의 재료
@@ -1139,9 +1206,25 @@ class ReconWorld:
             np.savez_compressed(path, tag=tag, D=c["D"].astype(np.float16) if "D" in c else np.zeros(0, np.float16), N=n8, **extra)
         return c
 
+    @staticmethod
+    def _strip_tool(c: dict, f: dict) -> dict:
+        """끝단(막대) 픽셀을 한 장 깊이·물체 윤곽에서 뺀다. 막대가 대부분인 물체는 버린다(우리 막대를 '금속 막대'로 찾았다, 2026-12-12)"""
+        tm = f.get("tool_mask")
+        if tm is None:
+            return c
+        if c.get("D") is not None and c["D"].shape == tm.shape:
+            c["D"] = c["D"].copy()
+            c["D"][tm] = np.nan
+        if c.get("masks") is not None and len(c.get("dets") or []):
+            m = c["masks"]
+            keep = [k for k in range(len(m)) if m[k].sum() == 0 or (m[k] & tm).sum() < 0.3 * m[k].sum()]
+            m = m[keep] & ~tm[None]
+            c["masks"], c["dets"] = m, [c["dets"][k] for k in keep]
+        return c
+
     def _submit(self, i: int, f: dict) -> None:
         if not self.background:
-            self.pre[i] = self._perceive(f)
+            self.pre[i] = self._strip_tool(self._perceive(f), f)
             return
         if self._th is None:
             self._th = threading.Thread(target=self._work, daemon=True)
@@ -1153,7 +1236,7 @@ class ReconWorld:
             gen, i, f = self._q.get()
             try:
                 if gen == self._gen:
-                    c = self._perceive(f)
+                    c = self._strip_tool(self._perceive(f), f)
                     if gen == self._gen:
                         self.pre[i] = c
             except Exception as e:  # noqa: BLE001  한 시점이 안 되면 그 시점만 채우기·물체에서 빠진다
@@ -1242,7 +1325,10 @@ class ReconWorld:
         if before > self.refine_above_px and len(S) >= 20 and not (moving and os.environ.get("WORLD_SWEEP_RECAL", "0") != "1"):
             try:
                 r2 = copy.deepcopy(rig)
-                cr = RC.calibrate(r2, frames, self.M, log=lambda *a: None)
+                tip = None
+                if self.tool is not None and self.tool.get("tip_px") and self.tool.get("tip_tool_mm") is not None and frames[0].get("tool_mask") is not None:
+                    tip = {"px": self.tool["tip_px"], "P": RC.tip_in_chain_camera(self.tool["tip_tool_mm"])}
+                cr = RC.calibrate(r2, frames, self.M, log=lambda *a: None, tip=tip)
                 if cr["sampson_px_after"][0] < 0.8 * before:
                     self.rig = rig = r2
                     rep["recalibrated"] = {"sampson_px": cr["sampson_px_after"], "f_px": cr["f_px"], "params": cr["params"]}
@@ -1377,6 +1463,22 @@ class ReconWorld:
         # 5. 물체
         t1 = time.time()
         objs = self._objects(rays, P)
+        # 5-2. 프레임(ADR 0037): 지도 점에 각재 뼈대를 맞춘다. 찾으면 각재를 물체로 잘못 잡은 덩어리는 빼고, 연결핀 대상은 두지 않는다
+        self.frame = None
+        if os.environ.get("WORLD_FRAME", "auto") != "off":
+            try:
+                self.frame = FF.fit(P)
+            except Exception as e:  # noqa: BLE001  못 맞추면 프레임 없이 간다
+                rep["frame_error"] = str(e)[:200]
+        if self.frame is not None:
+            keep = [o for o in objs if not FF.on_frame(self.frame, o["center"], o["height"])]
+            rep["frame"] = dict(self.frame["fit"], bars=len(self.frame["bars"]), dropped_objects=len(objs) - len(keep))
+            objs = keep
+            for o in objs:
+                if o["kind"] == "target":
+                    o["kind"] = "object"
+                if o["label"] in self.prompts["target"]:
+                    o["label_ko"] = FRAME_KO.get(o["label"], o["label"])
         sec["objects"] = round(time.time() - t1, 1)
         rep["objects"] = [{"label": o["label"], "kind": o["kind"], "height_mm": round(o["height"], 1), "views": o["views"],
                            "score": o["score"], **({"votes": o["votes"], "share": o["share"]} if o.get("votes") else {}),
@@ -1644,7 +1746,7 @@ class ReconWorld:
             item = {"id": f"obj-{k + 1}", "kind": o["kind"], "footprint_mm": [[round(float(x), 1) for x in p] for p in fp[:64]],
                     "height_mm": round(max(o["height"], 0.0), 1)}
             if o["label"]:
-                item.update(label=KO.get(o["label"], o["label"]), confidence=round(float(o["score"]), 2), seen_views=int(o["views"]))
+                item.update(label=o.get("label_ko") or KO.get(o["label"], o["label"]), confidence=round(float(o["score"]), 2), seen_views=int(o["views"]))
             g = o.get("grid")
             if g is not None and g["h"].shape[0] <= 160 and g["h"].shape[1] <= 160:  # 실제 모양(높이 격자): 웹이 흰 덩어리 모양 그대로 그린다
                 step = 0.5
@@ -1660,6 +1762,13 @@ class ReconWorld:
             out.append(item)
         if out:
             body["objects"] = out
+        fr = getattr(self, "frame", None)
+        if fr is not None and self.final is not None:
+            def site(p):
+                return [round(float(x), 1) for x in self.place.to_site(np.array([p], float))[0]]
+            body["frame"] = {"profile_mm": fr["profile_mm"],
+                             "bars": [{"id": b["id"], "kind": b["kind"], "a_mm": site(b["a_mm"]), "b_mm": site(b["b_mm"])} for b in fr["bars"]],
+                             "joints": [{"id": j["id"], "kind": j["kind"], "at_mm": site(j["at_mm"])} for j in fr["joints"]]}
         self.last_summary = {"points": int(len(mm)), "objects": len(out), "labelled": sum(1 for o in objs if o["label"]),
                              "target": next((o["label"] or "덩어리" for o in objs if o["kind"] == "target"), None),
                              "heights": [round(o["height"]) for o in objs[:8]], **({"report": self.report} if self.final is not None else {})}

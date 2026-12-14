@@ -1,0 +1,11 @@
+{
+  "schema": "task-proposal",
+  "why": "연결부 이름은 대문자 한 글자(지도의 '<id>-top'과 같다)",
+  "payload": {
+    "v": 1,
+    "ts": 1767225600000,
+    "task_id": "t-spider-1-0001",
+    "path": [[0, 0], [10, 0]],
+    "joint": { "id": "c", "candidates": ["a", "b", "c"] }
+  }
+}

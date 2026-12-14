@@ -1,0 +1,66 @@
+{
+ "frame": {
+  "top_mm": 294.6,
+  "bar_len_mm": 536.0,
+  "posts_s_mm": [
+   10.0,
+   421.1,
+   526.0
+  ],
+  "legs_seen_mm": [
+   285.0,
+   247.0,
+   285.0
+  ],
+  "yaw_deg": 103.0,
+  "dist_from_base_mm": 318.8,
+  "line_share": 0.459,
+  "bar_points": 2409,
+  "tall_points": 6609,
+  "bars": 8,
+  "dropped_objects": 7
+ },
+ "objects_kept": [
+  [
+   "tape",
+   61.8
+  ],
+  [
+   "pliers",
+   35.5
+  ],
+  [
+   "metal rod",
+   34.8
+  ],
+  [
+   "power strip",
+   83.7
+  ],
+  [
+   "power strip",
+   68.0
+  ],
+  [
+   "cable",
+   63.7
+  ],
+  [
+   "tape",
+   65.2
+  ],
+  [
+   null,
+   37.4
+  ]
+ ],
+ "truth": {
+  "top_mm": 302,
+  "bar_len_mm": 530,
+  "post_gaps_mm": [
+   410,
+   "약 120"
+  ],
+  "leg_mm": 280
+ }
+}

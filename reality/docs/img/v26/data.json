@@ -1,0 +1,43 @@
+{
+ "live_splat": {
+  "frames": 694,
+  "depth_ms": 49.7,
+  "build_ms_median": 293.8,
+  "render_ms_median": 14.5,
+  "count_final": 3292500,
+  "build_ms_at": {
+   "50": 97.2,
+   "200": 151.1,
+   "400": 333.9,
+   "650": 609.6
+  },
+  "count_at": {
+   "50": 484528,
+   "200": 939621,
+   "400": 2229006,
+   "650": 3150460
+  }
+ },
+ "3dgs": {
+  "train_s": 34.4,
+  "count": 110000,
+  "step": 2000,
+  "seconds": 27.4,
+  "held_psnr": 19.71,
+  "held_ssim": 0.746,
+  "held_depth_mm": 7.89,
+  "held_hole_pct": 3.24,
+  "held": 9
+ },
+ "2dgs": {
+  "train_s": 39.4,
+  "count": 110000,
+  "step": 2000,
+  "seconds": 34.4,
+  "held_psnr": 19.43,
+  "held_ssim": 0.745,
+  "held_depth_mm": 7.87,
+  "held_hole_pct": 3.38,
+  "held": 9
+ }
+}

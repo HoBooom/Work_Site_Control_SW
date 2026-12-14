@@ -1,0 +1,194 @@
+막대 끝을 이음선에 댄다(0mm). 이등분선에서 40° 안. 칸 = 닿는 점/잰 점 · 기울기 평균 · 카메라가 보는 점(옛 자리/옮긴 자리)
+
+[d = 200mm, B 마디 y = -300mm]
+  A_leg_top    5/5 · 31.0° · 봄 5/5
+  B_leg_a      5/5 · 23.0° · 봄 5/5
+  B_post_a     5/5 · 19.8° · 봄 5/5
+  B_top_c      0/5
+  B_leg_top    1/5 · 37.8° · 봄 1/1
+  C_leg_top    0/5
+
+[d = 200mm, B 마디 y = -200mm]
+  A_leg_top    5/5 · 18.4° · 봄 5/5
+  B_leg_a      5/5 · 35.0° · 봄 5/5
+  B_post_a     5/5 · 26.5° · 봄 5/5
+  B_top_c      0/5
+  B_leg_top    5/5 · 32.7° · 봄 5/5
+  C_leg_top    0/5
+
+[d = 200mm, B 마디 y = -100mm]
+  A_leg_top    2/5 · 14.3° · 봄 2/2
+  B_leg_a      0/5
+  B_post_a     3/5 · 36.6° · 봄 3/3
+  B_top_c      0/5
+  B_leg_top    5/5 · 21.9° · 봄 5/5
+  C_leg_top    0/5
+
+[d = 200mm, B 마디 y = +0mm]
+  A_leg_top    5/5 · 22.6° · 봄 5/5
+  B_leg_a      0/5
+  B_post_a     0/5
+  B_top_c      0/5
+  B_leg_top    0/5
+  C_leg_top    0/5
+
+[d = 200mm, B 마디 y = +100mm]
+  A_leg_top    5/5 · 33.4° · 봄 5/5
+  B_leg_a      0/5
+  B_post_a     0/5
+  B_top_c      0/5
+  B_leg_top    5/5 · 19.3° · 봄 5/5
+  C_leg_top    1/5 · 37.4° · 봄 1/1
+
+[d = 200mm, B 마디 y = +200mm]
+  A_leg_top    5/5 · 38.7° · 봄 5/5
+  B_leg_a      0/5
+  B_post_a     0/5
+  B_top_c      0/5
+  B_leg_top    5/5 · 31.9° · 봄 5/5
+  C_leg_top    5/5 · 31.9° · 봄 5/5
+
+[d = 250mm, B 마디 y = -300mm]
+  A_leg_top    5/5 · 26.7° · 봄 5/5
+  B_leg_a      5/5 · 16.5° · 봄 5/5
+  B_post_a     5/5 · 24.2° · 봄 5/5
+  B_top_c      0/5
+  B_leg_top    5/5 · 35.0° · 봄 5/5
+  C_leg_top    0/5
+
+[d = 250mm, B 마디 y = -200mm]
+  A_leg_top    5/5 · 13.9° · 봄 5/5
+  B_leg_a      5/5 · 25.1° · 봄 5/2
+  B_post_a     5/5 · 31.1° · 봄 5/5
+  B_top_c      0/5
+  B_leg_top    5/5 · 28.5° · 봄 5/5
+  C_leg_top    0/5
+
+[d = 250mm, B 마디 y = -100mm]
+  A_leg_top    5/5 ·  1.9° · 봄 5/5
+  B_leg_a      0/5
+  B_post_a     1/5 · 39.3° · 봄 1/1
+  B_top_c      0/5
+  B_leg_top    5/5 · 16.9° · 봄 5/5
+  C_leg_top    0/5
+
+[d = 250mm, B 마디 y = +0mm]
+  A_leg_top    5/5 · 18.5° · 봄 5/5
+  B_leg_a      0/5
+  B_post_a     0/5
+  B_top_c      0/5
+  B_leg_top    5/5 ·  1.9° · 봄 5/5
+  C_leg_top    3/5 · 39.3° · 봄 3/3
+
+[d = 250mm, B 마디 y = +100mm]
+  A_leg_top    5/5 · 29.3° · 봄 5/5
+  B_leg_a      0/5
+  B_post_a     0/5
+  B_top_c      0/5
+  B_leg_top    5/5 · 15.6° · 봄 5/5
+  C_leg_top    5/5 · 34.5° · 봄 5/5
+
+[d = 250mm, B 마디 y = +200mm]
+  A_leg_top    5/5 · 35.7° · 봄 5/5
+  B_leg_a      0/5
+  B_post_a     0/5
+  B_top_c      5/5 · 36.9° · 봄 5/5
+  B_leg_top    5/5 · 27.6° · 봄 5/5
+  C_leg_top    5/5 · 27.6° · 봄 5/5
+
+[d = 300mm, B 마디 y = -300mm]
+  A_leg_top    5/5 · 23.2° · 봄 5/5
+  B_leg_a      1/5 ·  7.5° · 봄 1/1
+  B_post_a     5/5 · 27.9° · 봄 5/5
+  B_top_c      0/5
+  B_leg_top    5/5 · 31.9° · 봄 5/5
+  C_leg_top    0/5
+
+[d = 300mm, B 마디 y = -200mm]
+  A_leg_top    5/5 · 11.5° · 봄 5/5
+  B_leg_a      0/5
+  B_post_a     5/5 · 34.3° · 봄 5/5
+  B_top_c      0/5
+  B_leg_top    5/5 · 25.0° · 봄 5/5
+  C_leg_top    0/5
+
+[d = 300mm, B 마디 y = -100mm]
+  A_leg_top    5/5 ·  1.6° · 봄 5/5
+  B_leg_a      5/5 · 35.6° · 봄 5/5
+  B_post_a     0/5
+  B_top_c      0/5
+  B_leg_top    5/5 · 14.1° · 봄 5/5
+  C_leg_top    0/5
+
+[d = 300mm, B 마디 y = +0mm]
+  A_leg_top    5/5 · 15.6° · 봄 5/5
+  B_leg_a      0/5
+  B_post_a     0/5
+  B_top_c      0/5
+  B_leg_top    5/5 ·  0.6° · 봄 5/5
+  C_leg_top    5/5 · 38.0° · 봄 5/5
+
+[d = 300mm, B 마디 y = +100mm]
+  A_leg_top    5/5 · 25.9° · 봄 5/5
+  B_leg_a      0/5
+  B_post_a     0/5
+  B_top_c      0/5
+  B_leg_top    5/5 · 13.1° · 봄 5/5
+  C_leg_top    5/5 · 31.4° · 봄 5/5
+
+[d = 300mm, B 마디 y = +200mm]
+  A_leg_top    5/5 · 33.0° · 봄 5/5
+  B_leg_a      0/5
+  B_post_a     0/5
+  B_top_c      0/5
+  B_leg_top    5/5 · 24.1° · 봄 5/5
+  C_leg_top    5/5 · 24.1° · 봄 5/5
+
+[d = 350mm, B 마디 y = -300mm]
+  A_leg_top    5/5 · 20.3° · 봄 5/5
+  B_leg_a      0/5
+  B_post_a     5/5 · 31.6° · 봄 5/5
+  B_top_c      0/5
+  B_leg_top    5/5 · 29.1° · 봄 5/5
+  C_leg_top    0/5
+
+[d = 350mm, B 마디 y = -200mm]
+  A_leg_top    5/5 ·  9.8° · 봄 5/5
+  B_leg_a      2/5 · 18.2° · 봄 2/2
+  B_post_a     5/5 · 37.0° · 봄 5/5
+  B_top_c      0/5
+  B_leg_top    5/5 · 22.1° · 봄 5/5
+  C_leg_top    0/5
+
+[d = 350mm, B 마디 y = -100mm]
+  A_leg_top    5/5 ·  1.3° · 봄 5/5
+  B_leg_a      5/5 · 31.2° · 봄 5/5
+  B_post_a     0/5
+  B_top_c      0/5
+  B_leg_top    5/5 · 12.1° · 봄 5/5
+  C_leg_top    0/5
+
+[d = 350mm, B 마디 y = +0mm]
+  A_leg_top    5/5 · 13.4° · 봄 5/5
+  B_leg_a      0/5
+  B_post_a     0/5
+  B_top_c      0/5
+  B_leg_top    5/5 ·  0.5° · 봄 5/5
+  C_leg_top    5/5 · 37.7° · 봄 5/5
+
+[d = 350mm, B 마디 y = +100mm]
+  A_leg_top    5/5 · 23.0° · 봄 5/5
+  B_leg_a      0/5
+  B_post_a     0/5
+  B_top_c      0/5
+  B_leg_top    5/5 · 11.2° · 봄 5/5
+  C_leg_top    5/5 · 28.5° · 봄 5/5
+
+[d = 350mm, B 마디 y = +200mm]
+  A_leg_top    5/5 · 30.6° · 봄 5/5
+  B_leg_a      0/5
+  B_post_a     0/5
+  B_top_c      0/5
+  B_leg_top    5/5 · 21.3° · 봄 5/5
+  C_leg_top    5/5 · 21.2° · 봄 5/5
+

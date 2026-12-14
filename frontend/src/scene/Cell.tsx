@@ -9,6 +9,7 @@ import { SEVERITY_COLOR, STATE_STYLE, cellVisualState, seamView, sortedAlarms } 
 import { deg, type V3 } from './frame';
 import { INTERP_DELAY_MS } from './joints';
 import { LiveMap } from './LiveMap';
+import { JointDemo } from './JointDemo';
 import { alarmName, labelTestId, objectName } from './names';
 import type { CellConfig } from './plate';
 import { sampleBase } from './pose';
@@ -79,6 +80,7 @@ export function Cell({ site, cell, surfaces = [] }: Props) {
       </RobotMount>
       {mobile && <SurfaceSeam site={site} cellId={cell.id} surfaces={surfaces} />}
       <LiveMap site={site} cellId={cell.id} />
+      <JointDemo site={site} cellId={cell.id} />
     </>
   );
 }
@@ -172,6 +174,8 @@ function SurfaceSeam({ site, cellId, surfaces }: { site: string; cellId: string;
   const key = cellKey(site, cellId);
   const c = useTwinStore((s) => s.cells[key]);
   const src = c?.snap ?? c?.proposal ?? null;
+  // 프레임 연결부 작업(ADR 0043)은 면 위 선 대신 철구조물의 연결부에 그린다(JointDemo)
+  if (c?.proposal?.joint) return null;
   const surface = src?.surface ? surfaces.find((x) => x.id === src.surface) : undefined;
   if (src?.surface && !surface) console.warn(`[twin] ${key}: site-config에 없는 surface ${src.surface}`);
   if (!surface || !src) return null;

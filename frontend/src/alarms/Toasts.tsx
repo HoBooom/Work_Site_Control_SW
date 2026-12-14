@@ -19,6 +19,14 @@ export interface Toast {
 }
 
 /** 상태가 바뀌어 들어올 때 띄우는 알림. 없는 상태(idle 등)는 띄우지 않는다. 사람 차례(승인·확인)와 멈춤은 처리될 때까지 남긴다 */
+/** 연결부 작업의 알림 글(ADR 0043) */
+function jointToast(state: TaskState['state'], id: string, candidates: string[]): string | null {
+  if (state === 'proposed') return `AI가 연결부 ${candidates.join('·')} 가운데 ${id}를 골랐다. 확인하고 승인한다.`;
+  if (state === 'running') return `연결부 ${id} 용접 중이다.`;
+  if (state === 'completed') return `연결부 ${id} 용접이 끝났다. 결과를 확인하고 합격·불합격을 고른다.`;
+  return null;
+}
+
 const STATE_TOAST: Partial<Record<TaskState['state'], Pick<Toast, 'title' | 'body' | 'tone' | 'sticky'>>> = {
   proposed: { title: '용접 승인 대기', body: 'AI가 경로를 제안했다. 확인하고 승인한다.', tone: 'attention', sticky: true },
   running: { title: '용접 시작', body: '승인한 경로로 용접 중이다.', tone: 'running', sticky: false },
@@ -86,12 +94,17 @@ export function useToasts(config: SiteConfig) {
         const task = cs?.task;
         if (task) {
           const key = `${task.task_id}/${task.state}`;
-          if (lastState.get(c.id) !== key) {
+          // 제안 상태와 제안 내용은 같은 순간에 따로 온다: 내용이 오기 전이면 다음 변화(내용 도착) 때 알린다(연결부 이름을 붙이려고, ADR 0043)
+          const waitProposal = task.state === 'proposed' && cs?.proposal?.task_id !== task.task_id;
+          if (lastState.get(c.id) !== key && !waitProposal) {
             lastState.set(c.id, key);
             if (!initial) {
               clearState(c.id);
               const def = STATE_TOAST[task.state];
-              if (def && now - task.ts < FRESH_MS) push({ cell: c.id, who: c.name, kind: 'state', ...def });
+              // 프레임 연결부 작업(ADR 0043)이면 어느 연결부인지 붙인다
+              const j = cs?.proposal?.task_id === task.task_id ? cs.proposal.joint : undefined;
+              const body = j && def ? jointToast(task.state, j.id, j.candidates) ?? def.body : def?.body;
+              if (def && body && now - task.ts < FRESH_MS) push({ cell: c.id, who: c.name, kind: 'state', ...def, body });
             }
           }
         }

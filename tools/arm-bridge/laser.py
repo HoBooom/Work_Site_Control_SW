@@ -1,6 +1,7 @@
 """레이저 스위치: 둘러보기 때는 끄고(인식 모델이 붉은 점·반사를 보지 않게), 용접 실행 때 켠다. MIC 시스템 python3(3.8).
 
-  make(spec)      "auto" | "mega[:/dev/ttyACM0]" | "none" | "fake"
+  make(spec)      "absent" | "auto" | "mega[:/dev/ttyACM0]" | "none" | "fake"
+absent: 레이저가 달려 있지 않다(막대 끝단, ADR 0034). 상태 none
   sw.set(on)      켠다/끈다 → 상태 "on" | "off" | "always_on"(스위치가 없다)
   sw.state        지금 상태(arm/status·arm/view의 laser)
 
@@ -13,6 +14,7 @@ none: 스위치가 없다(레이저가 상시 전원에 물려 있다). 2026-12-
 from __future__ import annotations
 
 import glob
+import os
 import threading
 import time
 
@@ -24,6 +26,20 @@ class NoSwitch:
 
     def __init__(self, why="스위치 없음"):
         self.why, self.state = why, "always_on"
+
+    def set(self, on):
+        return self.state
+
+    def close(self):
+        pass
+
+
+class Absent:
+    """레이저가 달려 있지 않다(막대 끝단, ADR 0034). 상태는 늘 none: 둘러보기는 레이저 점을 찾지 않고 레이저 근접 감시도 하지 않는다"""
+    kind = "absent"
+
+    def __init__(self):
+        self.why, self.state = "레이저 없음(막대 끝단)", "none"
 
     def set(self, on):
         return self.state
@@ -103,8 +119,21 @@ def make(spec="auto", log=print):
         return FakeSwitch()
     if spec == "none":
         return NoSwitch()
+    if spec == "absent":
+        return Absent()
     kind, _, port = spec.partition(":")
     ports = [port] if port else sorted(glob.glob("/dev/serial/by-id/*Arduino*")) or sorted(glob.glob("/dev/ttyACM*"))
+    if not port:
+        # 서보 보드(CH343)도 ttyACM*으로 붙을 수 있다(MIC 다시 켠 뒤 cdc_acm). 거기에 PING을 쓰면 서보 버스가 엉켜
+        # 첫 동작 때 보드 리셋이 2분쯤 걸렸다(2026-12-12 20:31 'Write timeout' → 20:34 '장치가 빠졌다 64초'). 서보 보드 포트는 건드리지 않는다
+        try:
+            import sts
+
+            servo = sts.find_port()
+        except Exception:  # noqa: BLE001
+            servo = None
+        if servo:
+            ports = [q for q in ports if os.path.realpath(q) != os.path.realpath(servo)]
     for p in ports:
         try:
             sw = MegaSwitch(p)

@@ -212,3 +212,24 @@ def test_target_status_present_lost_unknown():
     tgt3 = dict(tgt, footprint_mm=[[p[0], p[1], 0.0] for p in tgt["footprint_mm"]])
     assert LW.target_status(tgt3, out, lw)["status"] == "lost"
     assert LW.target_status(tgt3, dict(out, changes=[]), lw)["gone_pct"] > 50, "물체 단위 없어짐이 없어도 몸통이 꺼진 몫을 따로 센다"
+
+
+def test_frame_zone_masks_bars_and_everything_beyond_the_front_plate():
+    """프레임 각재 둘레와 앞판 너머는 바뀜을 판단하지 않는다(ADR 0037)"""
+    import live_world as LW_
+
+    class Place:
+        def to_base(self, p):
+            return np.atleast_2d(np.asarray(p, float))
+
+    world = {"base_mm": [0, 0, 0], "frame": {"profile_mm": 20, "bars": [
+        {"id": "top", "kind": "top", "a_mm": [320, -250, 290], "b_mm": [320, 250, 290]},
+        {"id": "leg-A", "kind": "leg", "a_mm": [310, -240, 10], "b_mm": [60, -240, 10]}]}}
+    xs, ys = np.arange(0, 500, 10.0), np.arange(-400, 400, 10.0)
+    z = LW_.frame_zone(world, Place(), xs, ys, 60.0)
+    at = lambda x, y: bool(z[int(np.argmin(abs(ys - y))), int(np.argmin(abs(xs - x)))])  # noqa: E731
+    assert at(320, 0) and at(280, 0)          # 위 가로대 둘레
+    assert at(450, 100) and at(480, -300)     # 앞판 너머
+    assert at(150, -240)                      # 다리 둘레
+    assert not at(150, 0) and not at(200, 150)  # 팔 앞 책상은 그대로 판단한다
+    assert LW_.frame_zone({"objects": []}, Place(), xs, ys, 60.0) is None

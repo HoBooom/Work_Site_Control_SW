@@ -8,7 +8,7 @@ import { controlsFor, HINT, type ControlId } from '../panel/controls';
 import { cellVisualState } from '../scene/cell-view';
 import { loadSiteConfig } from '../scene/site-configs';
 import { cellKey, useTwinStore } from '../store/twin-store';
-import { parseView, type Look } from '../live/live-look';
+import { parseView, VIEW_KO, type Look, type ViewMode } from '../live/live-look';
 import { CHANGE_COLORS, COLORS, LiveWorld3D } from '../live/LiveWorld3D';
 import { changeSummary, REWATCH_STATUS_KO } from '../live/live-rewatch';
 import { useLiveFeed } from '../live/use-live-feed';
@@ -89,8 +89,15 @@ function useTaskBus(site: string) {
   return { bus, stats };
 }
 
+/** 현장 화면에서 고르는 보는 방향: 위에서(버드아이, 기본) · 뒤 위에서 */
+const FIELD_VIEWS: ViewMode[] = ['top', 'chase'];
+
 export default function FieldPage() {
   const feed = useLiveFeed();
+  const [view, setView] = useState<ViewMode>(() => {
+    const q = parseView(new URLSearchParams(window.location.search).get('view'), 'shape');
+    return q === 'chase' ? 'chase' : 'top';
+  });
   const { site, cell } = feed;
   const { bus, stats } = useTaskBus(site);
   const clock = useClock();
@@ -128,9 +135,10 @@ export default function FieldPage() {
     targetLost: feed.targetLost,
   });
 
-  // 보이는 모습: 사진·스플랫이 오면 혼합(ADR 0024), 아니면 인식 그대로. 보기는 /live의 기본과 같다(뒤 위에서)
+  // 보이는 모습: 사진·스플랫이 오면 혼합(ADR 0024), 아니면 인식 그대로.
+  // 보기는 위에서(버드아이)가 기본이다(ADR 0037: 현장에서는 지금 지도가 한눈에 보여야 한다). 단추로 뒤 위에서와 오간다. 주소 ?view=top|chase
   const look: Look = feed.photo || feed.splat ? 'hybrid' : 'shape';
-  const mode = parseView(null, look);
+  const mode: ViewMode = view;
   const src = feed.rx?.map ?? feed.worldRx?.map ?? null;
   // 시연(가상 팔)은 렌더러가 깊이를 준다(depth_source sim-render) 또는 배율이 sim(가상 렌더러 지도)
   const source = !src ? null : src.scale_source === 'sim' || (src.depth_source ?? '').startsWith('sim') ? 'sim' : 'real';
@@ -238,6 +246,13 @@ export default function FieldPage() {
             {feed.frameUrl ? <img src={feed.frameUrl} alt="팔 카메라 영상" /> : <div className="field-inset-empty">카메라 영상 없음</div>}
             <span>팔 카메라</span>
           </aside>
+          <div className="field-view" role="group" aria-label="보는 방향">
+            {FIELD_VIEWS.map((v) => (
+              <button key={v} type="button" aria-pressed={view === v} data-testid={`field-view-${v}`} onClick={() => setView(v)}>
+                {VIEW_KO[v]}
+              </button>
+            ))}
+          </div>
           <div className="field-legend" aria-label="보는 법">
             <span>
               <i style={{ background: COLORS.seam }} />
@@ -251,6 +266,12 @@ export default function FieldPage() {
               <i className="field-legend-arm" />
               우리 팔
             </span>
+            {feed.around?.frame && (
+              <span data-testid="field-frame">
+                <i className="field-legend-frame" />
+                프레임 · 마디 {feed.around.frame.joints.length}
+              </span>
+            )}
             {feed.rewatch && (
               <span data-testid="field-rewatch" title={feed.rewatch.message ?? undefined}>
                 <i style={{ background: CHANGE_COLORS.added }} />
