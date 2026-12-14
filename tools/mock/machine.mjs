@@ -47,7 +47,7 @@ const proposalMsg = (u) => ({
     path: u.proposal.path,
     confidence: u.proposal.confidence,
     frame_id: u.frameId,
-    frame_size: u.frame.size,
+    frame_size: u.proposal.frameSize ?? u.frame.size,
     path_px: u.proposal.path_px,
     ...(u.proposal.corners ? { corners: u.proposal.corners } : {}),
   },
@@ -84,7 +84,7 @@ export function proposeCorners(u, corners) {
   u.taskId = `t-${u.cell}-${String(++u.taskSeq).padStart(4, '0')}`;
   newFrame(u);
   const path_px = u.frame.seam_px.map((p) => [...p]);
-  u.proposal = { path_px, path: toMm(u.frame.H, path_px), confidence: 0.8, corners };
+  u.proposal = { path_px, path: toMm(u.frame.H, path_px), confidence: 0.8, corners, edited: false };
   u.corner = null;
   u.state = 'proposed';
   return [stateMsg(u), proposalMsg(u)];
@@ -109,6 +109,15 @@ export function command(u, name, payload, now) {
     case 'drag': {
       if (u.state !== 'editing') return reject(u, name, payload, `${u.state} 상태`);
       if (payload.frame_id !== u.frameId) return reject(u, name, payload, `멈춘 프레임(${u.frameId})이 아니다`);
+      if (u.proposal?.corners) {
+        // 코너 경로 수정(ADR 0045): 사람이 구역 사진 위에 다시 놓은 이음새(가지 끝 → 마디 → 가지 끝)를 그대로 받는다(시연은 맞춤 없음).
+        // 고친 것은 기록(사람 개입)으로 남고, 승인하면 그 경로로 간다
+        const path_px = payload.path_px.map((p) => [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10]);
+        u.proposal = { ...u.proposal, path_px, frameSize: [600, 400], edited: true };
+        u.state = 'proposed';
+        const snap = { suffix: 'task/snap', payload: { task_id: u.taskId, ok: true, path: u.proposal.path, frame_id: u.frameId, frame_size: [600, 400], path_px } };
+        return { accepted: true, out: [snap, stateMsg(u), proposalMsg(u), snapCleared(u)] };
+      }
       const s = snapToSeam(u.frame.seam_px, payload.path_px);
       const snap = { suffix: 'task/snap', payload: { task_id: u.taskId, ok: s.ok, surface: u.frame.surface, path: toMm(u.frame.H, s.path_px), frame_id: u.frameId, frame_size: u.frame.size, path_px: s.path_px } };
       if (!s.ok) return { accepted: true, out: [snap, alarm(u, 'info', 'SNAP_FAILED', '그린 선이 용접선에서 멀다. 다시 그린다', true, { alarm_id: `${u.cell}-snap` })] };

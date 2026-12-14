@@ -584,3 +584,16 @@
 /* 운영자 화면으로 돌아가기(ADR 0045) */
 .cw-back { padding: 6px 12px; border-radius: 999px; background: #eef2fd; color: #3457b8; font-size: 14px; font-weight: 600; text-decoration: none; white-space: nowrap; }
 .cw-back:hover { background: #e0e8fb; }
+
+/* 경로 수정(ADR 0045): 구역 사진 위 이음새 세 점 */
+.se { position: absolute; inset: 0; background: #171a20; }
+.se img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.se svg { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+.se-line { fill: none; stroke: #3ddc84; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+.se-h circle { fill: rgba(61, 220, 132, 0.35); stroke: #3ddc84; stroke-width: 3; cursor: grab; }
+.se-h.node circle { fill: rgba(255, 211, 78, 0.5); stroke: #ffd34e; }
+.se-h text { fill: #fff; font-size: 18px; font-weight: 700; paint-order: stroke; stroke: rgba(0, 0, 0, 0.6); stroke-width: 4px; pointer-events: none; }
+.se-tip { position: absolute; left: 12px; top: 10px; margin: 0; padding: 4px 10px; border-radius: 999px; background: rgba(23, 26, 32, 0.8); color: #fff; font-size: 13px; }
+.cw-zc-edit { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.cw-zc-edit polyline { fill: none; stroke: #3ddc84; stroke-width: 7; stroke-dasharray: 14 8; }
+.cw-note { margin: 0; font-size: 12px; color: #5c5e62; line-height: 1.4; }

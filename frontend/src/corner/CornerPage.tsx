@@ -8,6 +8,7 @@ import { cellKey, useTwinStore } from '../store/twin-store';
 import { useLiveFeed } from '../live/use-live-feed';
 import { CORNER_STEPS, cornerSteps } from '../field/corner-steps';
 import { pickedFor, useCornerPick } from '../field/corner-pick';
+import { SEAM_START, SeamEditor } from './SeamEditor';
 import './corner.css';
 
 /**
@@ -85,6 +86,14 @@ export default function CornerPage() {
   const picks = useCornerPick((s) => s.picks);
   const setPick = useCornerPick((s) => s.pick);
   const picked = c?.task?.corner ?? pickedFor(picks, cell, taskId);
+  // 경로 수정(ADR 0045): 고른 구역 사진 위의 이음새 초안. 보낸 것은 store(edits)에 남아 카드에 '수정됨'으로 보인다
+  const edits = useCornerPick((s) => s.edits);
+  const markEdited = useCornerPick((s) => s.edited);
+  const myEdit = taskId && edits[taskId]?.corner === picked ? edits[taskId] : null;
+  const [draft, setDraft] = useState<[number, number][] | null>(null);
+  useEffect(() => {
+    if (task !== 'editing') setDraft(null);
+  }, [task]);
   const [pending, setPending] = useState<string | null>(null);
   useEffect(() => setPending(null), [c?.task?.state, taskId]);
   useEffect(() => {
@@ -151,7 +160,15 @@ export default function CornerPage() {
             </span>
           </header>
           <div className="cw-cam">
-            {feed.frameUrl ? (
+            {task === 'editing' && picked ? (
+              <SeamEditor
+                src={zoneSrc(zones.find((z) => z.id === picked), examples, picked)}
+                size={[600, 400]}
+                path={draft ?? myEdit?.path_px ?? SEAM_START}
+                onChange={setDraft}
+                alt={`구역 ${picked} 사진 · 이음새 고치기`}
+              />
+            ) : feed.frameUrl ? (
               <>
                 <img className="cw-cam-img" src={feed.frameUrl} alt="손목 카메라" />
                 {!running && !feed.scanning && zones.length > 0 && (
@@ -226,6 +243,11 @@ export default function CornerPage() {
                       <i>그림 없음</i>
                     )}
                     {!z.thumb && ex && <em className="cw-zc-note">예시</em>}
+                    {myEdit && myEdit.corner === z.id && (
+                      <svg className="cw-zc-edit" viewBox="0 0 600 400" preserveAspectRatio="xMidYMid slice" aria-label="사람이 고친 이음새">
+                        <polyline points={myEdit.path_px.map((q) => q.join(',')).join(' ')} />
+                      </svg>
+                    )}
                   </span>
                   <span className="cw-zc-foot">
                     <b className="cw-zc-id">{z.id}</b>
@@ -236,7 +258,7 @@ export default function CornerPage() {
                         {z.moved_mm != null ? ` · 기준에서 ${Math.round(z.moved_mm)}mm` : ''}
                       </span>
                     </span>
-                    <span className="cw-zc-tag">{tag}</span>
+                    <span className="cw-zc-tag">{myEdit && myEdit.corner === z.id ? `${tag} · ✎ 수정됨` : tag}</span>
                   </span>
                 </button>
               );
@@ -279,9 +301,35 @@ export default function CornerPage() {
                 <button className="cw-btn primary" disabled={!picked || !!pending || !connected} onClick={approve} data-testid="corner-approve">
                   {picked ? `구역 ${picked} 승인 · 용접 시작` : '용접할 구역을 고른다'}
                 </button>
+                <button className="cw-btn" disabled={!picked || !!pending || !connected} onClick={() => taskId && cmd('cmd/edit_start', { task_id: taskId })} data-testid="corner-edit" title="AI가 낸 이음새가 틀렸으면 사진 위에서 고친다">
+                  ✎ 경로 수정
+                </button>
                 <button className="cw-btn" disabled={!!pending || !connected} onClick={() => taskId && cmd('cmd/reject', { task_id: taskId })}>
                   거부
                 </button>
+              </>
+            )}
+            {task === 'editing' && (
+              <>
+                <button
+                  className="cw-btn primary"
+                  disabled={!!pending || !connected || !picked}
+                  data-testid="corner-edit-send"
+                  onClick={() => {
+                    const p = draft ?? myEdit?.path_px ?? SEAM_START;
+                    if (!taskId || !picked || !proposal?.frame_id) return;
+                    markEdited(taskId, picked, p);
+                    cmd('cmd/drag', { task_id: taskId, frame_id: proposal.frame_id, path_px: p });
+                  }}
+                >
+                  이 경로로 맞춤
+                </button>
+                <button className="cw-btn" disabled={!!pending} onClick={() => taskId && cmd('cmd/edit_cancel', { task_id: taskId })} data-testid="corner-edit-cancel">
+                  수정 취소
+                </button>
+                <p className="cw-note" data-testid="corner-edit-note">
+                  시연: 고친 경로로 용접한다 · 실물 팔: 고친 것은 기록(사람 개입)으로 남고, 팔은 아직 가르친 경로로 간다(경로 반영은 팔 쪽 작업)
+                </p>
               </>
             )}
             {task === 'completed' && (
@@ -311,6 +359,12 @@ export default function CornerPage() {
       </main>
     </div>
   );
+}
+
+/** 구역 사진: 이번 둘러보기 사진 → 예전 예시 그림 */
+function zoneSrc(z: Zone | undefined, ex: ZoneExamples | null, id: string): string {
+  if (z?.thumb) return `data:image/jpeg;base64,${z.thumb.jpg_b64}`;
+  return ex?.zones?.[id] ? `${import.meta.env.BASE_URL}corner/${id}.jpg` : '';
 }
 
 /** 위에서 본 코너 자리(사이트 mm). 팔 밑동이 원점 */

@@ -62,6 +62,7 @@ function CornerStage({ cellName, demo }: { cellName: string; demo: boolean }) {
   const picks = useCornerPick((s) => s.picks);
   const setPick = useCornerPick((s) => s.pick);
   const picked = c?.task?.corner ?? pickedFor(picks, cell, taskId);
+  const myEdit = useCornerPick((s) => (taskId ? s.edits[taskId] : undefined));
   const [pending, setPending] = useState<string | null>(null);
   useEffect(() => setPending(null), [c?.task?.state, taskId]);
   useEffect(() => {
@@ -142,7 +143,10 @@ function CornerStage({ cellName, demo }: { cellName: string; demo: boolean }) {
                 <span>
                   {z.arms?.length ? z.arms.map((a) => `${Math.round(a.length_mm)}mm`).join(' / ') : '—'}
                 </span>
-                <em>{zoneTag(z, { picked, doing, selectable })}</em>
+                <em>
+                  {zoneTag(z, { picked, doing, selectable })}
+                  {myEdit?.corner === z.id ? ' · ✎ 수정됨' : ''}
+                </em>
               </span>
             </button>
           );
@@ -169,6 +173,11 @@ function CornerStage({ cellName, demo }: { cellName: string; demo: boolean }) {
               불합격
             </button>
           </>
+        )}
+        {task === 'editing' && (
+          <a className="btn btn-primary fl-editlink" href={`${import.meta.env.BASE_URL}corner${window.location.search}`}>
+            경로 수정 중 · 코너 용접 화면에서 고친다 →
+          </a>
         )}
         {task === 'paused' && (
           <button className="btn btn-primary" disabled={!!pending} onClick={() => cmd('cmd/resume', {})}>

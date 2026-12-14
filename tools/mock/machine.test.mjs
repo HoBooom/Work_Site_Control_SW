@@ -225,5 +225,22 @@ describe('코너 용접 시연(ADR 0044)', () => {
     assert.equal(command(u, 'approve', { ...base, corner: 'B' }, 0).accepted, false);
     assert.equal(command(u, 'approve', { ...base, corner: 'A' }, 0).accepted, true);
     assert.equal(u.state, 'running');
+    assertContract(tick(u, u.runMs + 1));
+    assert.equal(u.state, 'completed');
+  });
+  it('사람이 고친 이음새를 받아 수정됨으로 남기고, 승인하면 task/state에 고른 코너를 싣는다', () => {
+    const u = createUnit({ cell: 'spider-1', frame });
+    proposeCorners(u, corners);
+    const base = { task_id: u.taskId, cmd_id: 'c1', operator: 'op' };
+    assert.equal(command(u, 'edit_start', base, 0).accepted, true);
+    const path_px = [[250, 240], [300, 200], [355, 245]];
+    const r = command(u, 'drag', { ...base, frame_id: u.frameId, path_px }, 0);
+    assert.equal(r.accepted, true);
+    assertContract(r.out);
+    assert.equal(u.state, 'proposed');
+    assert.equal(u.proposal.edited, true);
+    const a = command(u, 'approve', { ...base, corner: 'A' }, 0);
+    assertContract(a.out);
+    assert.equal(a.out.find((m) => m.suffix === 'task/state').payload.corner, 'A');
   });
 });
