@@ -1957,6 +1957,26 @@ export interface WorldCorners {
      * @maxItems 64
      */
     path_px?: [[number, number], [number, number], ...[number, number][]];
+    /**
+     * 이 둘러보기에서 그 코너를 가장 잘 본 사진 한 장(바로 세움, 마디 둘레를 잘라 키움) 위에 이음새(가지 끝 → 마디 → 가지 끝)와 마디를 그린 그림. 화면의 구역 카드용
+     */
+    thumb?: {
+      /**
+       * 둘러보기 시점 번호(views.jsonl seq)
+       */
+      seq: number;
+      /**
+       * 그림 [폭, 높이] px
+       *
+       * @minItems 2
+       * @maxItems 2
+       */
+      size?: [number, number];
+      /**
+       * JPEG, base64
+       */
+      jpg_b64: string;
+    };
   }[];
   /**
    * 이음새 모델

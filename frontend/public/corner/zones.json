@@ -1,0 +1,32 @@
+{
+ "made_from": "둘러보기 2026-12-13 19:06 59시점의 이음새 인식(데모 영상과 같은 그림)",
+ "zones": {
+  "A": {
+   "arms_mm": [
+    30,
+    24
+   ],
+   "views": 7,
+   "taught": false,
+   "seq": 35
+  },
+  "B": {
+   "arms_mm": [
+    30,
+    20
+   ],
+   "views": 12,
+   "taught": false,
+   "seq": 33
+  },
+  "C": {
+   "arms_mm": [
+    26,
+    20
+   ],
+   "views": null,
+   "taught": true,
+   "seq": 26
+  }
+ }
+}

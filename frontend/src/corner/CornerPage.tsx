@@ -36,7 +36,14 @@ interface Zone {
   moved_mm?: number;
   node_mm?: number[];
   path_px?: Pt[];
-  arms?: { end_mm?: number[] }[];
+  arms?: { length_mm: number; end_mm?: number[] }[];
+  thumb?: { seq: number; jpg_b64: string };
+}
+
+/** frontend/public/corner/zones.json: 화면 그림용 정적 정보(계약 메시지가 아니다) */
+interface ZoneExamples {
+  made_from?: string;
+  zones?: Record<string, { arms_mm: number[]; taught?: boolean }>;
 }
 
 export default function CornerPage() {
@@ -63,7 +70,10 @@ export default function CornerPage() {
     const fromServer = proposal?.corners;
     const fromMap = cr?.corners ?? [];
     if (fromServer?.length)
-      return fromServer.map((z) => ({ ...z, ready: !!z.ready, arms: fromMap.find((m) => m.id === z.id)?.arms })) as Zone[];
+      return fromServer.map((z) => {
+        const m = fromMap.find((q) => q.id === z.id);
+        return { ...z, ready: !!z.ready, arms: m?.arms, thumb: m?.thumb };
+      }) as Zone[];
     return fromMap.map((z) => ({ ...z, ready: null })) as Zone[];
   }, [proposal, cr]);
   const frameSize = (proposal?.frame_size ?? cr?.frame_size ?? [960, 600]) as Pt;
@@ -79,6 +89,13 @@ export default function CornerPage() {
     const t = setTimeout(() => setPending(null), 5000);
     return () => clearTimeout(t);
   }, [pending]);
+  // 구역 카드 예시 그림(둘러보기 사진 + 이음새 두 줄 + 마디, tools/demo-video/zone_cards.py가 만든 정적 파일)
+  const [examples, setExamples] = useState<ZoneExamples | null>(null);
+  useEffect(() => {
+    fetch(`${import.meta.env.BASE_URL}corner/zones.json`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then(setExamples, () => setExamples(null));
+  }, []);
   const rejectedAlarm = Object.values(c?.alarms ?? {}).find((a) => a.code === 'CMD_REJECTED');
 
   const cmd = <S extends CommandSuffix>(name: S, body: Parameters<NonNullable<typeof bus>['command']>[2] & object) => {
@@ -94,7 +111,7 @@ export default function CornerPage() {
   const doing = running ? (pick?.id ?? '') : '';
 
   return (
-    <div className="cw" data-testid="corner-page">
+    <div className="cw" data-testid="corner-page" data-map={world?.map_id ?? ""} data-corners-map={feed.cornersRx?.map_id ?? ""}>
       <ModeNav
         current="corner"
         right={
@@ -162,6 +179,63 @@ export default function CornerPage() {
               {steps.headline}
             </div>
           </div>
+          <div className="cw-zonecards" data-testid="corner-zones">
+            {zones.length === 0 && <p className="cw-empty">아직 찾은 구역이 없다 · 주변 둘러보기를 누르면 프레임 코너를 찾는다</p>}
+            {zones.map((z) => {
+              const selectable = task === 'proposed' && z.ready === true && !pending;
+              const ex = examples?.zones?.[z.id];
+              const arms = z.arms?.length ? z.arms.map((a) => Math.round(a.length_mm)) : (ex?.arms_mm ?? []);
+              const how = ex?.taught ? '티칭 경로' : 'AI 인식';
+              const tag =
+                z.id === picked
+                  ? '✓ 선택됨'
+                  : doing === z.id
+                    ? '용접 중'
+                    : !z.found
+                      ? '못 찾음'
+                      : z.ready === false
+                        ? '경로 없음'
+                        : selectable
+                          ? '선택'
+                          : z.ready
+                            ? '용접 가능'
+                            : '확인 중';
+              return (
+                <button
+                  key={z.id}
+                  className={`cw-zc ${z.id === picked ? 'on' : ''} ${doing === z.id ? 'doing' : ''}`}
+                  data-state={!z.found ? 'miss' : z.ready === false ? 'noway' : 'ok'}
+                  disabled={!selectable}
+                  onClick={() => setPick({ task: taskId, id: z.id })}
+                  data-testid={`corner-zone-${z.id}`}
+                >
+                  <span className="cw-zc-img">
+                    {z.thumb ? (
+                      // 이번 둘러보기에서 그 코너를 가장 잘 본 사진 + 이음새(world/corners.thumb)
+                      <img src={`data:image/jpeg;base64,${z.thumb.jpg_b64}`} alt={`구역 ${z.id} 이음새 · 둘러보기 ${z.thumb.seq}번 시점`} />
+                    ) : ex ? (
+                      // 이번 그림이 없으면 예전 둘러보기의 예시 그림
+                      <img src={`${import.meta.env.BASE_URL}corner/${z.id}.jpg`} alt={`구역 ${z.id} 이음새 예시`} />
+                    ) : (
+                      <i>그림 없음</i>
+                    )}
+                    {!z.thumb && ex && <em className="cw-zc-note">예시</em>}
+                  </span>
+                  <span className="cw-zc-foot">
+                    <b className="cw-zc-id">{z.id}</b>
+                    <span className="cw-zc-body">
+                      <span className="cw-zc-t">이음새 {arms.length || 2}줄 · {how}</span>
+                      <span className="cw-zc-s">
+                        {arms.length ? arms.map((L) => `${L}mm`).join(' / ') : '—'}
+                        {z.moved_mm != null ? ` · 기준에서 ${Math.round(z.moved_mm)}mm` : ''}
+                      </span>
+                    </span>
+                    <span className="cw-zc-tag">{tag}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </section>
 
         <aside className="cw-side">
@@ -175,34 +249,6 @@ export default function CornerPage() {
                     ? '코너 찾는 중…'
                     : '둘러본 뒤 찾는다'}
               </span>
-            </div>
-            <div className="cw-zones" data-testid="corner-zones">
-              {zones.length === 0 && <p className="cw-empty">아직 찾은 구역이 없다</p>}
-              {zones.map((z) => {
-                const selectable = task === 'proposed' && z.ready === true && !pending;
-                const state = !z.found ? '못 찾음' : z.ready === false ? '경로 없음' : z.ready ? '용접 가능' : '확인 중';
-                return (
-                  <button
-                    key={z.id}
-                    className={`cw-zone ${z.id === picked ? 'on' : ''} ${doing === z.id ? 'doing' : ''}`}
-                    data-state={!z.found ? 'miss' : z.ready === false ? 'noway' : 'ok'}
-                    disabled={!selectable}
-                    onClick={() => setPick({ task: taskId, id: z.id })}
-                    data-testid={`corner-zone-${z.id}`}
-                  >
-                    <span className="cw-zone-id">{z.id}</span>
-                    <span className="cw-zone-body">
-                      <span className="cw-zone-t">구역 {z.id} · 이음새 2줄</span>
-                      <span className="cw-zone-s">
-                        {state}
-                        {z.score != null ? ` · 신뢰 ${Math.round(Math.min(1, z.score / 1.2) * 100)}%` : ''}
-                        {z.moved_mm != null ? ` · 기준에서 ${z.moved_mm}mm` : ''}
-                      </span>
-                    </span>
-                    <span className="cw-zone-check">{z.id === picked ? '✓' : ''}</span>
-                  </button>
-                );
-              })}
             </div>
             <MiniMap zones={zones} picked={picked} />
           </div>

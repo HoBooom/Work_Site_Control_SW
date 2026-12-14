@@ -136,6 +136,37 @@
               "maxItems": 2
             },
             "description": "가지1 끝 → 마디 → 가지2 끝을 쉬는 자세 영상(원본 픽셀)에 투영한 것. 화면 밖이면 음수·크기를 넘을 수 있다"
+          },
+          "thumb": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "seq",
+              "jpg_b64"
+            ],
+            "description": "이 둘러보기에서 그 코너를 가장 잘 본 사진 한 장(바로 세움, 마디 둘레를 잘라 키움) 위에 이음새(가지 끝 → 마디 → 가지 끝)와 마디를 그린 그림. 화면의 구역 카드용",
+            "properties": {
+              "seq": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "둘러보기 시점 번호(views.jsonl seq)"
+              },
+              "size": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "그림 [폭, 높이] px"
+              },
+              "jpg_b64": {
+                "type": "string",
+                "maxLength": 400000,
+                "description": "JPEG, base64"
+              }
+            }
           }
         }
       }

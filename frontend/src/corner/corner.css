@@ -451,3 +451,132 @@
   font-weight: 700;
   cursor: pointer;
 }
+
+/* 카메라 아래 구역 카드 A·B·C: 둘러보기 사진 + 이음새 두 줄 + 마디(예시 그림) */
+.cw-zonecards {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  padding: 12px;
+  border-top: 1px solid var(--line);
+}
+.cw-zonecards > .cw-empty {
+  grid-column: 1 / -1;
+  padding: 14px 4px;
+}
+.cw-zc {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.cw-zc:disabled {
+  cursor: default;
+}
+.cw-zc:not(:disabled):hover {
+  border-color: #9fd9b5;
+}
+.cw-zc.on {
+  border-color: var(--green);
+  box-shadow: 0 0 0 4px rgba(18, 161, 80, 0.18);
+}
+.cw-zc.doing {
+  border-color: var(--amber);
+}
+.cw-zc[data-state='miss'],
+.cw-zc[data-state='noway'] {
+  opacity: 0.55;
+}
+.cw-zc-img {
+  display: block;
+  position: relative;
+  aspect-ratio: 3 / 2;
+  max-height: 22vh;
+  background: #222;
+}
+.cw-zc-img img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.cw-zc-img i {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  color: #aaa;
+  font-style: normal;
+  font-size: 13px;
+}
+.cw-zc-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+}
+.cw-zc-id {
+  font-size: 26px;
+  font-weight: 900;
+  color: var(--green);
+  line-height: 1;
+}
+.cw-zc-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.cw-zc-t {
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cw-zc-s {
+  font-size: 12px;
+  color: var(--sub);
+}
+.cw-zc-tag {
+  margin-left: auto;
+  flex: none;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--ash);
+  color: var(--sub);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.cw-zc[data-state='ok']:not(:disabled) .cw-zc-tag {
+  background: var(--green-soft);
+  color: var(--green);
+  border: 1px solid var(--green);
+}
+.cw-zc.on .cw-zc-tag {
+  background: var(--green);
+  color: #fff;
+}
+.cw-zc.doing .cw-zc-tag {
+  background: #fff1dc;
+  color: var(--amber);
+}
+.cw-zc-note {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 12px;
+  font-style: normal;
+}
