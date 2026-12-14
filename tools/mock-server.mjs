@@ -1,5 +1,6 @@
 // MQTT Mock 서버(프론트 F0~F4). 서버(FastAPI) 전에 서버 자리를 대신한다(frontend/docs/spec.md 3~5절, ADR 0005).
-//   node tools/mock-server.mjs [--site ship-block] [--url mqtt://localhost:1883] [--http 8090] [--propose-ms 1500] [--corner spider-1]
+//   node tools/mock-server.mjs [--site ship-block] [--url mqtt://localhost:1883] [--http 8090] [--propose-ms 1500] [--corner spider-1] [--episodes data/episodes]
+//   --episodes: 작업 기록 폴더(연구실 서버가 읽는 …/episodes). 없으면 남기지 않는다
 //   --corner: 그 셀은 코너 용접 시연(둘러보기 → 지도 → 코너 A·B·C → 골라 승인 → 용접, tools/mock/corner-demo.mjs)으로 돈다
 //
 // - 로봇(셀)마다 MQTT 연결 + 유언 status=offline. 상태 머신(tools/mock/machine.mjs)대로 명령에 답한다.
@@ -14,6 +15,7 @@ import mqtt from 'mqtt';
 import { makeFrame } from './mock/frames.mjs';
 import { command, createUnit, pause, propose, proposeCorners, snapshot, tick } from './mock/machine.mjs';
 import { createCornerDemo } from './mock/corner-demo.mjs';
+import { createEpisodeWriter } from './mock/episodes.mjs';
 
 const root = new URL('../', import.meta.url);
 const readJson = (p) => JSON.parse(readFileSync(new URL(p, root), 'utf8'));
@@ -24,7 +26,7 @@ const cmdSpec = new Map(topics.command_topics.map((t) => [t.suffix, t]));
 const armSpec = new Map(topics.arm_topics.map((t) => [t.suffix, t]));
 
 const ajv = new Ajv({ strict: true });
-for (const f of ['map', 'world-corners', 'arm-status', 'alarm', 'robot-state', 'status', 'task-progress', 'task-proposal', 'task-snap', 'task-state', 'vision-metrics', 'heartbeat', ...topics.command_topics.map((t) => t.schema)]) {
+for (const f of ['episode', 'map', 'world-corners', 'arm-status', 'alarm', 'robot-state', 'status', 'task-progress', 'task-proposal', 'task-snap', 'task-state', 'vision-metrics', 'heartbeat', ...topics.command_topics.map((t) => t.schema)]) {
   ajv.addSchema(readJson(`contracts/schemas/${f}.schema.json`));
 }
 
@@ -73,10 +75,11 @@ function motionTime(motion, u) {
 /**
  * fixedMetrics: 메트릭(추론 지연·외란)을 시각에 따라 바꾸지 않고 고정값으로 보낸다(기준 화면을 찍을 때)
  * corner: 코너 용접 시연(tools/mock/corner-demo.mjs)을 돌릴 셀. 그 셀은 스스로 제안하지 않고 '주변 둘러보기'부터 한다
+ * episodes: 작업 기록을 남길 폴더(…/episodes). 연구실 서버(lab --episodes)가 같은 폴더를 읽으면 끝난 작업이 몇 초 안에 연구자 대시보드에 뜬다
  * @param {{ site?: string, url?: string, httpPort?: number, proposeMs?: number, runMs?: number, heartbeatTimeoutMs?: number, tickMs?: number, fixedMetrics?: boolean, log?: boolean, corner?: string | null }} [opts]
  */
 export async function startMockServer(opts = {}) {
-  const { site = 'ship-block', url = 'mqtt://localhost:1883', httpPort = 8090, proposeMs = 1500, runMs, heartbeatTimeoutMs = 3000, tickMs = 100, fixedMetrics = false, log = false, corner = null } = opts;
+  const { site = 'ship-block', url = 'mqtt://localhost:1883', httpPort = 8090, proposeMs = 1500, runMs, heartbeatTimeoutMs = 3000, tickMs = 100, fixedMetrics = false, log = false, corner = null, episodes = null } = opts;
   const mock = readJson('tools/mock/sites.json')[site];
   if (!mock) throw new Error(`tools/mock/sites.json에 ${site}가 없다`);
   const config = readJson(`digital-twin/site-config/${site}.json`);
@@ -123,6 +126,9 @@ export async function startMockServer(opts = {}) {
   };
   const sendAll = (cell, out) => out.forEach((m) => send(cell, m));
 
+  // 작업 기록(tools/mock/episodes.mjs): 제안 → 수정 → 승인 → 실행 → 확인/거부
+  const eps = episodes ? createEpisodeWriter({ dir: episodes, site, validate: ajv.getSchema('episode'), errors: () => ajv.getSchema('episode').errors, log: console.warn }) : null;
+
   // 코너 용접 시연(ADR 0044 흐름을 장비 없이): 팔·지도·코너 찾기가 보낼 것을 같은 토픽으로 보낸다
   let demo = null;
   if (corner) {
@@ -135,7 +141,12 @@ export async function startMockServer(opts = {}) {
         if (Buffer.isBuffer(payload)) return clients.get(corner).publish(`${P}/${site}/${corner}/${suffix}`, payload, { qos: 0, retain: false });
         send(corner, { suffix, payload });
       },
-      proposeCorners: (cs) => !stopped && sendAll(corner, proposeCorners(units.get(corner), cs)),
+      proposeCorners: (cs) => {
+        if (stopped) return;
+        const out = proposeCorners(units.get(corner), cs);
+        if (out.length) eps?.proposed(units.get(corner));
+        sendAll(corner, out);
+      },
     });
   }
 
@@ -155,10 +166,20 @@ export async function startMockServer(opts = {}) {
     const now = Date.now();
     for (const [cell, u] of units) {
       if (u.state !== 'idle') idleSince.set(cell, now);
-      else if (!u.corner && now - idleSince.get(cell) >= proposeMs) sendAll(cell, propose(u, now));
-      sendAll(cell, tick(u, now));
+      else if (!u.corner && now - idleSince.get(cell) >= proposeMs) {
+        const out = propose(u, now);
+        if (out.length) eps?.proposed(u, now);
+        sendAll(cell, out);
+      }
+      const ran = tick(u, now);
+      if (u.state === 'completed' && ran.some((m) => m.suffix === 'task/state')) eps?.ran(u, now);
+      sendAll(cell, ran);
       if (demo && cell === corner) demo.tick(u.state, u.progress);
-      if (lastHeartbeat && now - lastHeartbeat > heartbeatTimeoutMs) sendAll(cell, pause(u, `운영자 화면 응답 없음(${Math.round((now - lastHeartbeat) / 1000)}초)`));
+      if (lastHeartbeat && now - lastHeartbeat > heartbeatTimeoutMs) {
+        const out = pause(u, `운영자 화면 응답 없음(${Math.round((now - lastHeartbeat) / 1000)}초)`);
+        if (out.length) eps?.stopped(u, 'HEARTBEAT_LOST', now);
+        sendAll(cell, out);
+      }
       const pose = poseAt(tracks.get(cell), motionTime(mock.motion, u));
       if (pose) send(cell, { suffix: 'robot/state', payload: { joints: pose.joints, ...(pose.base ? { base: pose.base } : {}), ...(pose.contacts ? { contacts: pose.contacts } : {}) } });
     }
@@ -216,7 +237,9 @@ export async function startMockServer(opts = {}) {
         if (why) send(cell, { suffix: 'alarm', payload: { alarm_id: `${cell}-scan-${Date.now()}`, severity: 'warning', code: 'CMD_REJECTED', message: `scan 거부: ${why}`, active: true, ...(payload.cmd_id ? { cmd_id: payload.cmd_id } : {}) } });
         continue;
       }
+      const task = u.taskId;
       const r = command(u, name, payload, Date.now());
+      if (r.accepted) eps?.command(u, name, payload, task);
       if (demo && cell === corner && name === 'approve' && r.accepted) demo.start(payload.corner);
       if (log) console.log(`[mock] ${cell} ${name} → ${r.accepted ? u.state : '거부'}`);
       sendAll(cell, r.out);
@@ -285,6 +308,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     httpPort: Number(arg('--http', 8090)),
     proposeMs: Number(arg('--propose-ms', 1500)),
     corner: arg('--corner', null),
+    episodes: arg('--episodes', null),
     log: true,
   });
   console.log(`Mock 서버: ${s.site}, 로봇 ${s.units.size}대, 영상 http://localhost:${s.httpPort}/stream/{cell}`);

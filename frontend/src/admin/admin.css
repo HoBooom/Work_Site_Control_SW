@@ -391,3 +391,6 @@ button.an-stat:hover { filter: brightness(0.96); }
 .an-iv-bar { fill: var(--edit); opacity: 0.75; }
 .an-key-iv { display: inline-block; width: 12px; height: 12px; border-radius: 3px; background: var(--edit); }
 .an-stat[data-testid='an-intervention'] { background: var(--ash); }
+
+/* 자동 새로 고침(ADR 0045) */
+.ad-auto { display: inline-flex; align-items: center; gap: 6px; margin-right: 10px; font-size: 14px; color: var(--pewter, #5c5e62); cursor: pointer; }

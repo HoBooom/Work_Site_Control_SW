@@ -22,10 +22,23 @@ import { List } from './List';
 import { clock, parseSearch, toSearch, type View } from './logic';
 import './admin.css';
 
+const AUTO_MS = 5000;
+
 export default function Admin() {
   const [loc, setLoc] = useState(() => parseSearch(window.location.search));
   const [meta, setMeta] = useState<{ data: Meta | null; error: string | null }>({ data: null, error: null });
   const [tick, setTick] = useState(0);
+  // 자동 새로 고침(ADR 0045): 현장에서 작업을 닫으면 몇 초 안에 여기 뜬다. 목록·현황에서만, 탭이 보일 때만
+  const [auto, setAuto] = useState(true);
+  const [poll, setPoll] = useState(0);
+  const recordsView = !loc.ep && (loc.view === 'list' || loc.view === 'analysis');
+  useEffect(() => {
+    if (!auto || !recordsView) return;
+    const t = setInterval(() => {
+      if (document.visibilityState === 'visible') setPoll((n) => n + 1);
+    }, AUTO_MS);
+    return () => clearInterval(t);
+  }, [auto, recordsView]);
 
   useEffect(() => {
     const onPop = () => setLoc(parseSearch(window.location.search));
@@ -39,7 +52,7 @@ export default function Admin() {
       .then((data) => setMeta({ data, error: null }))
       .catch((e: Error) => e.name !== 'AbortError' && setMeta({ data: null, error: e.message }));
     return () => ctl.abort();
-  }, [tick]);
+  }, [tick, poll]);
 
   const go = useCallback((filters: Filters, ep: string | null = null, replace = false, view: View = 'list') => {
     // ?lab= (연구실 서버 주소를 바꿔 연 경우)은 화면을 옮겨도 들고 간다
@@ -96,6 +109,12 @@ export default function Admin() {
           </p>
         </div>
         <div className="ad-head-side">
+          {recordsView && (
+            <label className="ad-auto" title={`${AUTO_MS / 1000}초마다 연구실 서버에서 다시 읽는다`}>
+              <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} data-testid="admin-auto" />
+              자동 새로 고침
+            </label>
+          )}
           {records && (
             <button type="button" className="ad-btn" onClick={reload} data-testid="admin-reload">
               새로 읽기
@@ -121,11 +140,11 @@ export default function Admin() {
       ) : loc.view === 'prescan' ? (
         <Prescan />
       ) : loc.view === 'analysis' ? (
-        <Analysis filters={loc.filters} meta={m} tick={tick} onFilters={(f, replace) => go(f, null, replace, 'analysis')}
+        <Analysis filters={loc.filters} meta={m} tick={tick} poll={poll} onFilters={(f, replace) => go(f, null, replace, 'analysis')}
           onRecords={(patch) => go({ ...loc.filters, tab: 'all', q: '', ...patch, page: 1 })}
         />
       ) : (
-        <List filters={loc.filters} meta={m} tick={tick} onFilters={(f, replace) => go(f, null, replace)} onOpen={(dir) => go(loc.filters, dir)} />
+        <List filters={loc.filters} meta={m} tick={tick} poll={poll} onFilters={(f, replace) => go(f, null, replace)} onOpen={(dir) => go(loc.filters, dir)} />
       )}
     </div>
   );

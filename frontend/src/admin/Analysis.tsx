@@ -27,6 +27,8 @@ interface Props {
   filters: Filters;
   meta: Meta | null;
   tick: number;
+  /** 자동 새로 고침(5초마다 바뀐다): 화면을 비우지 않고 조용히 다시 읽는다 */
+  poll?: number;
   onFilters: (f: Filters, replace?: boolean) => void;
   /** 작업 기록으로 내려간다(지금 거르기에 patch를 더해) */
   onRecords: (patch: Partial<Filters>) => void;
@@ -159,7 +161,7 @@ function FactorRow({ f }: { f: Factor }) {
   );
 }
 
-export function Analysis({ filters, meta, tick, onFilters, onRecords }: Props) {
+export function Analysis({ filters, meta, tick, poll = 0, onFilters, onRecords }: Props) {
   const key = `${analysisQuery(filters)}#${tick}`;
   const [got, setGot] = useState<{ key: string; data: Data | null; error: string | null }>({ key: '', data: null, error: null });
 
@@ -172,6 +174,13 @@ export function Analysis({ filters, meta, tick, onFilters, onRecords }: Props) {
     // key가 거르기와 tick을 모두 담는다
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
+  useEffect(() => {
+    if (!poll) return;
+    const ctl = new AbortController();
+    getAnalysis(filters, ctl.signal).then((data) => setGot((g) => (g.key === key ? { key, data, error: null } : g)), () => undefined);
+    return () => ctl.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [poll]);
 
   const a = got.data;
   const loading = got.key !== key;

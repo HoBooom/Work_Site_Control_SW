@@ -9,6 +9,8 @@ interface Props {
   meta: Meta | null;
   /** 새로 읽기를 누를 때마다 바뀐다 */
   tick: number;
+  /** 자동 새로 고침(5초마다 바뀐다): 화면을 비우지 않고 조용히 다시 읽는다 */
+  poll?: number;
   onFilters: (f: Filters, replace?: boolean) => void;
   onOpen: (dir: string) => void;
 }
@@ -34,7 +36,7 @@ export function CheckMark({ row }: { row: Pick<EpisodeRow, 'check_state' | 'caus
   );
 }
 
-export function List({ filters, meta, tick, onFilters, onOpen }: Props) {
+export function List({ filters, meta, tick, poll = 0, onFilters, onOpen }: Props) {
   const key = `${listQuery(filters)}#${tick}`;
   const [got, setGot] = useState<{ key: string; page: Page | null; error: string | null }>({ key: '', page: null, error: null });
   const [search, setSearch] = useState(filters.q);
@@ -48,6 +50,13 @@ export function List({ filters, meta, tick, onFilters, onOpen }: Props) {
     // key가 filters와 tick을 모두 담는다
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
+  useEffect(() => {
+    if (!poll) return;
+    const ctl = new AbortController();
+    getPage(filters, ctl.signal).then((page) => setGot((g) => (g.key === key ? { key, page, error: null } : g)), () => undefined);
+    return () => ctl.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [poll]);
 
   const page = got.page;
   const loading = got.key !== key;
