@@ -14,6 +14,8 @@ import {
   pText,
   percent1,
   rateChart,
+  interventionBars,
+  interventionHalves,
   splitText,
   type Analysis as Data,
   type Factor,
@@ -26,16 +28,26 @@ interface Props {
   meta: Meta | null;
   tick: number;
   onFilters: (f: Filters, replace?: boolean) => void;
+  /** 작업 기록으로 내려간다(지금 거르기에 patch를 더해) */
+  onRecords: (patch: Partial<Filters>) => void;
 }
 
-const W = 720;
-const H = 240;
+// 현황 화면에서 그래프가 한 줄을 다 쓰므로 가로로 길게 그린다
+const W = 1200;
+const H = 260;
 
 function RateChart({ a }: { a: Data }) {
   const c = rateChart(a.series, W, H);
+  const bars = interventionBars(a.series, W, H);
   const drop = a.notable.find((n) => n.kind === 'drop_day')?.day;
   return (
-    <svg className="an-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="날짜별 합격률" data-testid="an-chart" data-days={a.series.length}>
+    <svg className="an-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="날짜별 합격률과 사람 개입률" data-testid="an-chart" data-days={a.series.length}>
+      {/* 사람 개입률 막대: 선 뒤에 옅게 */}
+      {bars.map((b) => (
+        <rect key={b.day} x={b.x} y={b.y} width={b.w} height={b.h} rx={3} className="an-iv-bar" data-testid="an-iv-bar" data-day={b.day} data-rate={b.rate}>
+          <title>{`${b.day} 사람 개입률 ${percent1(b.rate)} · 작업 ${b.n}건 가운데 ${b.intervened}건`}</title>
+        </rect>
+      ))}
       {[0, 0.5, 1].map((r) => (
         <g key={r}>
           <line x1={44} x2={W - 12} y1={c.y(r)} y2={c.y(r)} className="an-grid" />
@@ -63,18 +75,54 @@ function RateChart({ a }: { a: Data }) {
 }
 
 /** 막대 한 줄: 이름, 비율 막대, 글자 */
-function Bar({ label, value, text, tone, testid, data }: { label: string; value: number | null; text: string; tone?: 'attention'; testid: string; data: Record<string, string | number> }) {
+function Bar({
+  label,
+  value,
+  text,
+  tone,
+  testid,
+  data,
+  onClick,
+  title,
+}: {
+  label: string;
+  value: number | null;
+  text: string;
+  tone?: 'attention';
+  testid: string;
+  data: Record<string, string | number>;
+  onClick?: () => void;
+  title?: string;
+}) {
   const attrs = Object.fromEntries(Object.entries(data).map(([k, v]) => [`data-${k}`, v]));
-  return (
-    <div className="an-bar" data-testid={testid} {...attrs}>
+  const inner = (
+    <>
       <span className="an-bar-label">{label}</span>
       <span className="an-bar-track">
         <i style={{ width: `${Math.max(0, Math.min(1, value ?? 0)) * 100}%` }} data-tone={tone} />
       </span>
       <span className="an-bar-text ad-mono">{text}</span>
+    </>
+  );
+  return onClick ? (
+    <button type="button" className="an-bar an-bar-link" data-testid={testid} {...attrs} onClick={onClick} title={title}>
+      {inner}
+    </button>
+  ) : (
+    <div className="an-bar" data-testid={testid} {...attrs}>
+      {inner}
     </div>
   );
 }
+
+/** 경보 띠의 색: 확인 대기·연속 불합격은 바로 할 일, 나머지는 알림 */
+const NOTABLE_TONE: Record<Data['notable'][number]['kind'], string> = {
+  pending_checks: 'attention',
+  fail_streak: 'fail',
+  model_change: 'info',
+  drop_day: 'info',
+};
+const NOTABLE_ORDER: Data['notable'][number]['kind'][] = ['pending_checks', 'fail_streak', 'model_change', 'drop_day'];
 
 function FactorRow({ f }: { f: Factor }) {
   return (
@@ -111,7 +159,7 @@ function FactorRow({ f }: { f: Factor }) {
   );
 }
 
-export function Analysis({ filters, meta, tick, onFilters }: Props) {
+export function Analysis({ filters, meta, tick, onFilters, onRecords }: Props) {
   const key = `${analysisQuery(filters)}#${tick}`;
   const [got, setGot] = useState<{ key: string; data: Data | null; error: string | null }>({ key: '', data: null, error: null });
 
@@ -132,6 +180,7 @@ export function Analysis({ filters, meta, tick, onFilters }: Props) {
   const [first, last] = meta?.days.length ? meta.days : ['', ''];
   const t = a?.totals;
   const maxCause = a ? Math.max(1, ...a.causes.map((c) => c.n)) : 1;
+  const halves = a ? interventionHalves(a.series) : null;
 
   return (
     <main className="an" data-testid="admin-analysis" data-loading={loading ? '1' : '0'}>
@@ -200,6 +249,37 @@ export function Analysis({ filters, meta, tick, onFilters }: Props) {
         </p>
       ) : (
         <>
+          {/* ① 지금 할 일: 눈여겨볼 것을 맨 위 띠로 */}
+          <section className="an-alerts" data-testid="an-alerts" data-empty={a.notable.length ? '0' : '1'}>
+            {a.notable.length === 0 ? (
+              <p className="an-alert" data-tone="ok">
+                <span className="ad-pill">할 일 없음</span>
+                확인 대기·연속 불합격·모델 교체 경보가 없다
+              </p>
+            ) : (
+              // 바로 할 일(확인 대기 · 연속 불합격)을 먼저, 알림(모델 교체 · 떨어진 날)은 뒤에
+              [...a.notable].sort((x, y) => NOTABLE_ORDER.indexOf(x.kind) - NOTABLE_ORDER.indexOf(y.kind)).map((n, i) => (
+                <p key={i} className="an-alert" data-testid="an-notable" data-kind={n.kind} data-tone={NOTABLE_TONE[n.kind]}>
+                  <span className="ad-pill" data-tone={n.kind === 'pending_checks' ? 'attention' : n.kind === 'fail_streak' ? 'fail' : undefined}>
+                    {NOTABLE_LABEL[n.kind]}
+                  </span>
+                  <span className="an-alert-text">{notableText(n)}</span>
+                  {n.kind === 'pending_checks' && (
+                    <button type="button" className="ad-btn" onClick={() => onRecords({ tab: 'check' })} data-testid="an-go-check">
+                      확인하러 가기
+                    </button>
+                  )}
+                  {n.kind === 'fail_streak' && (
+                    <button type="button" className="ad-btn" onClick={() => onRecords({ tab: 'fail', ...(n.cell ? { cell: n.cell } : {}) })}>
+                      불합격 보기
+                    </button>
+                  )}
+                </p>
+              ))
+            )}
+          </section>
+
+          {/* ② 숫자 넷 */}
           <section className="an-stats">
             <div className="ad-rate" data-testid="an-rate" data-rate={t.rate ?? ''} data-judged={t.judged}>
               <div className="ad-rate-num">{percent1(t.rate)}</div>
@@ -208,121 +288,124 @@ export function Analysis({ filters, meta, tick, onFilters }: Props) {
                 <span>{t.ci ? `95% 구간 ${percent1(t.ci[0])} ~ ${percent1(t.ci[1])}` : '판정이 난 작업이 없다'}</span>
               </div>
             </div>
-            <div className="an-stat" data-testid="an-judged">
-              <span>판정</span>
-              <b>{t.judged.toLocaleString()}</b>
-              <small>작업 {t.n.toLocaleString()}건 가운데</small>
-            </div>
-            <div className="an-stat" data-testid="an-fail" data-tone="fail">
+            <button type="button" className="an-stat" data-testid="an-fail" data-tone="fail" onClick={() => onRecords({ tab: 'fail' })} title="불합격 작업 기록 보기">
               <span>불합격</span>
               <b>{t.fail.toLocaleString()}</b>
-              <small>합격 {t.ok.toLocaleString()}건</small>
-            </div>
-            <div className="an-stat" data-testid="an-pending" data-tone={t.check_pending ? 'attention' : undefined}>
+              <small data-testid="an-judged">
+                판정 {t.judged.toLocaleString()}건 · 합격 {t.ok.toLocaleString()} · 눌러서 목록
+              </small>
+            </button>
+            <button
+              type="button"
+              className="an-stat"
+              data-testid="an-intervention"
+              data-rate={t.intervention_rate ?? ''}
+              onClick={() => onRecords({ tab: 'other' })}
+              title="사람이 고침 · 거부 · 도중 정지 · 닫지 못함. 눌러서 '개입·중단' 작업 기록 보기"
+            >
+              <span>사람 개입률</span>
+              <b>{t.intervention_rate === undefined ? '-' : percent1(t.intervention_rate)}</b>
+              <small>{halves ? `앞 절반 ${percent1(halves[0])} → 뒤 절반 ${percent1(halves[1])}` : `작업 ${t.n.toLocaleString()}건 가운데 ${(t.intervened ?? 0).toLocaleString()}건`}</small>
+            </button>
+            <button
+              type="button"
+              className="an-stat"
+              data-testid="an-pending"
+              data-tone={t.check_pending ? 'attention' : undefined}
+              onClick={() => onRecords({ tab: 'check' })}
+              title="확인 대기 작업 기록 보기"
+            >
               <span>확인 대기</span>
               <b>{t.check_pending.toLocaleString()}</b>
-              <small>관리자 현장 확인</small>
-            </div>
-            <div className="an-stat">
-              <span>거부 · 닫지 못함</span>
-              <b>
-                {t.rejected.toLocaleString()} · {t.open.toLocaleString()}
-              </b>
-              <small>합격률 분모에서 뺀다</small>
-            </div>
+              <small>관리자 현장 확인 · 눌러서 목록</small>
+            </button>
           </section>
 
-          <div className="an-cols">
-            <div className="an-main">
+          {/* ③ 추이 그래프 하나, 넓게 */}
+          <section className="ad-card">
+            <h3>날짜별 합격률 · 사람 개입률</h3>
+            <RateChart a={a} />
+            <p className="an-legend">
+              <span>
+                <i className="an-key-line" /> 그날 합격률
+              </span>
+              <span>
+                <i className="an-key-avg" /> 기간 전체 {percent1(t.rate)}
+              </span>
+              <span>
+                <i className="an-key-iv" /> 그날 사람 개입률(고침·거부·정지 ÷ 작업 수)
+              </span>
+              <span>판정이 없는 날은 선이 끊긴다. 큰 점은 가장 크게 떨어진 날</span>
+            </p>
+          </section>
+
+          {/* ④ 카드 둘: 누르면 작업 기록이 그 조건으로 걸러진다 */}
+          <div className="an-pair">
+            <section className="ad-card">
+              <h3>모델 버전별 합격률</h3>
+              {a.models.map((m) => (
+                <Bar
+                  key={m.model}
+                  label={m.model}
+                  value={m.rate}
+                  text={`${percent1(m.rate)} · 판정 ${m.judged}건`}
+                  testid="an-model-row"
+                  data={{ model: m.model, rate: m.rate ?? '', judged: m.judged }}
+                  onClick={m.model && m.model !== '(없음)' ? () => onRecords({ model: m.model }) : undefined}
+                  title={`${m.model} 작업 기록 보기`}
+                />
+              ))}
+            </section>
+
+            {a.causes.length > 0 && (
               <section className="ad-card">
-                <h3>날짜별 합격률</h3>
-                <RateChart a={a} />
-                <p className="an-legend">
-                  <span>
-                    <i className="an-key-line" /> 그날 합격률
-                  </span>
-                  <span>
-                    <i className="an-key-avg" /> 기간 전체 {percent1(t.rate)}
-                  </span>
-                  <span>판정이 없는 날은 선이 끊긴다. 큰 점은 가장 크게 떨어진 날</span>
-                </p>
+                <h3>불합격 원인</h3>
+                {a.causes.map((c) => (
+                  <Bar
+                    key={c.cause}
+                    label={ANALYSIS_CAUSE_LABEL[c.cause]}
+                    value={c.n / maxCause}
+                    text={`${c.n}건 · ${percent1(c.share)}`}
+                    tone={c.cause === 'unchecked' ? 'attention' : undefined}
+                    testid="an-cause-row"
+                    data={{ cause: c.cause, n: c.n }}
+                    onClick={() => onRecords({ tab: c.cause === 'unchecked' ? 'check' : 'fail' })}
+                    title="불합격 작업 기록 보기"
+                  />
+                ))}
               </section>
-
-              <div className="an-pair">
-                <section className="ad-card">
-                  <h3>모델 버전별 합격률</h3>
-                  {a.models.map((m) => (
-                    <Bar
-                      key={m.model}
-                      label={m.model}
-                      value={m.rate}
-                      text={`${percent1(m.rate)} · 판정 ${m.judged}건`}
-                      testid="an-model-row"
-                      data={{ model: m.model, rate: m.rate ?? '', judged: m.judged }}
-                    />
-                  ))}
-                </section>
-
-                {a.causes.length > 0 && (
-                  <section className="ad-card">
-                    <h3>불합격 원인</h3>
-                    {a.causes.map((c) => (
-                      <Bar
-                        key={c.cause}
-                        label={ANALYSIS_CAUSE_LABEL[c.cause]}
-                        value={c.n / maxCause}
-                        text={`${c.n}건 · ${percent1(c.share)}`}
-                        tone={c.cause === 'unchecked' ? 'attention' : undefined}
-                        testid="an-cause-row"
-                        data={{ cause: c.cause, n: c.n }}
-                      />
-                    ))}
-                  </section>
-                )}
-              </div>
-            </div>
-
-            <aside className="an-side">
-              <section className="ad-card" data-testid="an-text" data-source={a.text_source}>
-                <h3>설명</h3>
-                <ul className="an-text">
-                  {a.text.map((s, i) => {
-                    const l = parseLine(s);
-                    return (
-                      <li key={i} data-tone={l.tone ?? 'info'}>
-                        {l.tone && <span className="an-tag" data-tone={l.tone}>{TONE_LABEL[l.tone]}</span>}
-                        <span>
-                          {l.parts.map((p, k) => (p.bold ? <strong key={k}>{p.text}</strong> : <span key={k}>{p.text}</span>))}
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ul>
-                <p className="ad-sub" data-testid="an-source">
-                  문장: {TEXT_SOURCE_LABEL[a.text_source]}
-                </p>
-              </section>
-
-              {a.notable.length > 0 && (
-                <section className="ad-card">
-                  <h3>눈여겨볼 것</h3>
-                  <ul className="an-notable">
-                    {a.notable.map((n, i) => (
-                      <li key={i} data-testid="an-notable" data-kind={n.kind}>
-                        <span className="ad-pill" data-tone={n.kind === 'pending_checks' ? 'attention' : n.kind === 'fail_streak' ? 'fail' : undefined}>
-                          {NOTABLE_LABEL[n.kind]}
-                        </span>
-                        {notableText(n)}
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
-            </aside>
+            )}
           </div>
 
-          <section className="ad-card an-wide">
-            <h3>요인: 합격과 불합격 견주기</h3>
+          {/* ⑤ 설명 문장 */}
+          <section className="ad-card an-wide" data-testid="an-text" data-source={a.text_source}>
+            <h3>설명</h3>
+            <ul className="an-text">
+              {a.text.map((s, i) => {
+                const l = parseLine(s);
+                return (
+                  <li key={i} data-tone={l.tone ?? 'info'}>
+                    {l.tone && <span className="an-tag" data-tone={l.tone}>{TONE_LABEL[l.tone]}</span>}
+                    <span>
+                      {l.parts.map((p, k) => (p.bold ? <strong key={k}>{p.text}</strong> : <span key={k}>{p.text}</span>))}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+            <p className="ad-sub" data-testid="an-source">
+              문장: {TEXT_SOURCE_LABEL[a.text_source]}
+            </p>
+          </section>
+
+          {/* ⑥ 자세히: 요인 표는 접어 둔다 */}
+          <details className="ad-card an-wide an-more">
+            <summary>
+              <h3>자세히: 요인별 합격·불합격 견주기</h3>
+              <span className="ad-sub">
+                {a.factors.length}개 요인 · 차이 있음 {a.factors.filter((f) => f.flag).length}개
+              </span>
+            </summary>
             <table className="an-factors" data-testid="an-factors">
               <thead>
                 <tr>
@@ -342,7 +425,7 @@ export function Analysis({ filters, meta, tick, onFilters }: Props) {
               </tbody>
             </table>
             <p className="ad-sub">차이 있음: 나눈 양쪽이 10건 이상, 불합격률 차이 10%p 이상, 두 비율 z 검정 p &lt; 0.05/나눈 자리 수. 함께 나타났다는 뜻이지 원인이라는 뜻은 아니다.</p>
-          </section>
+          </details>
         </>
       )}
     </main>

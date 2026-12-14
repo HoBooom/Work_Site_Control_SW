@@ -87,6 +87,67 @@
   border-radius: 2px;
   background: var(--nav-blue);
 }
+/* 연구자 대시보드의 '도구' 메뉴(실시간 디버그 · 인식 실험 · 사전 스캔) */
+.mode-menu {
+  position: relative;
+  flex: none;
+}
+.mode-menu-btn {
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+  gap: 6px;
+}
+.mode-menu-btn[aria-expanded='true'] {
+  background: var(--nav-ash);
+}
+.mode-menu-caret {
+  font-size: 11px;
+  opacity: 0.7;
+}
+.mode-menu-list {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 50;
+  min-width: 300px;
+  padding: 6px;
+  border-radius: 10px;
+  background: #fff;
+  border: 1px solid #eeeeee;
+  box-shadow: 0 8px 24px rgba(23, 26, 32, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.mode-menu-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 7px;
+  color: var(--nav-ink);
+  text-decoration: none;
+}
+.mode-menu-item:hover,
+.mode-menu-item[aria-current='page'] {
+  background: var(--nav-ash);
+}
+.mode-menu-item[aria-current='page'] .mode-menu-label {
+  color: var(--nav-blue);
+}
+.mode-menu-label {
+  font-size: 15px;
+  font-weight: 500;
+}
+.mode-menu-tip {
+  font-size: 12px;
+  color: var(--nav-sub);
+  white-space: normal;
+}
 .mode-right {
   margin-left: auto;
   display: flex;

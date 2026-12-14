@@ -11,7 +11,7 @@ from jsonschema import Draft7Validator
 
 from app.analysis import MIN_N, analyze, explain, llm_text, rate, template_text, to_markdown, wilson, ztest
 from app.http import make_http
-from app.index import Index
+from app.index import Index, in_tab
 from app.paths import CONTRACTS, ROOT
 
 sys.path.insert(0, str(ROOT / "lab"))
@@ -88,6 +88,40 @@ def test_counts_add_up(fakes):
     # 표시한 것이 먼저
     flags = [f["flag"] for f in a["factors"]]
     assert flags == sorted(flags, reverse=True)
+
+
+def test_intervention_rate(fakes):
+    """사람 개입률: 고침 · 거부 · 도중 정지 · 닫지 못함 / 작업 수. 목록의 '개입·중단'(other) 탭과 같은 수, 날짜별 합 = 전체"""
+    for seed, root in fakes.items():
+        a = analyze(items_of(root))
+        valid(a)
+        t = a["totals"]
+        assert t["intervened"] == sum(1 for r, _ in items_of(root) if in_tab(r, "other")), seed
+        assert t["intervention_rate"] == round(t["intervened"] / t["n"], 4)
+        assert sum(d["intervened"] for d in a["series"]) == t["intervened"]
+        for d in a["series"]:
+            assert d["intervention_rate"] == (round(d["intervened"] / d["n"], 4) if d["n"] else None)
+
+
+def test_fake_trend_lowers_intervention(tmp_path):
+    """make_fake --trend: 기간이 갈수록 사람 개입이 준다. 네 씨앗을 합쳐 앞 절반이 뒤 절반보다 높다"""
+    first = last = 0.0
+    for seed in (1, 3, 5, 7):
+        root = tmp_path / f"tr{seed}" / "episodes"
+        make_fake.generate(root, count=200, days=14, seed=seed, end=END, frames=False, trend=True)
+        s = analyze(items_of(root))["series"]
+        h = len(s) // 2
+        first += sum(d["intervened"] for d in s[:h]) / max(1, sum(d["n"] for d in s[:h]))
+        last += sum(d["intervened"] for d in s[h:]) / max(1, sum(d["n"] for d in s[h:]))
+    assert first > last
+
+
+def test_intervention_empty_day():
+    """작업이 없는 날은 개입률이 null(0으로 지어내지 않는다)"""
+    row = {"day": "2026-12-01", "dir": "2026-12-01/t-1", "created_ts": 1, "site": "s", "cell": "c", "outcome": "ok", "edited": True, "edits": 1, "stops": [], "model_version": "m", "confidence": 0.9}
+    a = analyze([(row, {})], day_from="2026-11-30", day_to="2026-12-01")
+    assert [d["intervention_rate"] for d in a["series"]] == [None, 1.0]
+    assert a["totals"]["intervened"] == 1 and a["totals"]["intervention_rate"] == 1.0
 
 
 def test_finds_planted_factors(fakes):

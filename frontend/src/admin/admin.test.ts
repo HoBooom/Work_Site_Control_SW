@@ -16,6 +16,8 @@ import {
   passRate,
   percent1,
   rateChart,
+  interventionBars,
+  interventionHalves,
   shots,
   signals,
   splitText,
@@ -169,5 +171,21 @@ describe('분석 설명 줄(개조식)', () => {
       { text: ' (t-1~t-6)', bold: false },
     ]);
     expect(parseLine('꼬리표 없는 줄').tone).toBeNull();
+  });
+});
+
+describe('사람 개입률', () => {
+  const day = (d: string, n: number, intervened?: number) => ({ day: d, n, ok: 0, fail: 0, judged: 0, rate: null, ...(intervened === undefined ? {} : { intervened, intervention_rate: n ? intervened / n : null }) });
+  it('막대는 합격률과 같은 0~100% 축, 작업이 없는 날은 뺀다', () => {
+    const s = [day('2026-12-01', 10, 5), day('2026-12-02', 0, 0), day('2026-12-03', 4, 1)] as DailyAnalysis['series'];
+    const b = interventionBars(s, 300, 140, { l: 0, r: 0, t: 10, b: 30 });
+    expect(b.map((x) => x.day)).toEqual(['2026-12-01', '2026-12-03']);
+    expect(b[0].y, '50%면 축 가운데').toBe(60);
+    expect(b[0].y + b[0].h, '막대 밑은 0% 선').toBe(110);
+  });
+  it('앞 절반 · 뒤 절반, 옛 서버(값 없음)면 null', () => {
+    const s = [day('a', 10, 6), day('b', 10, 4), day('c', 10, 2), day('d', 10, 0)] as DailyAnalysis['series'];
+    expect(interventionHalves(s)).toEqual([0.5, 0.1]);
+    expect(interventionHalves([day('a', 10), day('b', 10)] as DailyAnalysis['series'])).toBeNull();
   });
 });

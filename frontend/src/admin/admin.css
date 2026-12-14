@@ -363,3 +363,31 @@ a.ad-row:hover .ad-pill[data-check='done'] { background: var(--white); }
 .ps-table td span { display: block; color: #8e8e8e; font-size: 12px; margin-top: 2px; }
 .ps-table tr[data-active='1'] td:first-child b::after { content: ' ●'; color: #3e6ae1; }
 .ps-table em { font-style: normal; color: #3e6ae1; }
+
+/* 현황(개요) 화면: 지금 할 일 → 숫자 넷 → 추이 → 카드 둘 → 설명 → 자세히(접힘) */
+.an-alerts { display: grid; gap: 6px; margin: 4px 0 12px; }
+.an-alert { display: flex; align-items: center; gap: 10px; margin: 0; min-height: 48px; padding: 8px 12px 8px 14px; border-radius: var(--r-face); background: var(--ash); font-size: 15px; }
+.an-alert[data-tone='attention'] { background: var(--edit); }
+.an-alert[data-tone='fail'] { background: var(--carbon); color: var(--white); }
+.an-alert[data-tone='ok'] { color: var(--pewter); }
+.an-alert .ad-pill { flex: none; background: var(--white); color: var(--graphite); font-size: 13px; }
+.an-alert .ad-pill[data-tone='fail'] { background: var(--white); color: var(--carbon); }
+.an-alert .ad-pill[data-tone='attention'] { background: var(--carbon); color: var(--white); }
+.an-alert-text { flex: 1; min-width: 0; }
+.an-alert .ad-btn { flex: none; min-height: 34px; background: var(--white); color: var(--carbon); }
+.an-stats { grid-template-columns: minmax(250px, 1.4fr) repeat(3, minmax(0, 1fr)); }
+button.an-stat { border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; transition: filter var(--ease); }
+button.an-stat:hover { filter: brightness(0.96); }
+.an-pair { margin-top: 12px; }
+.an-bar-link { width: 100%; border: 0; padding: 2px 6px; margin: 0 -6px; background: none; font: inherit; color: inherit; text-align: left; border-radius: var(--r-btn); cursor: pointer; }
+.an-bar-link:hover { background: var(--white); }
+.an-more > summary { display: flex; align-items: baseline; gap: 12px; cursor: pointer; list-style: none; }
+.an-more > summary::-webkit-details-marker { display: none; }
+.an-more > summary::before { content: '▸'; color: var(--pewter); }
+.an-more[open] > summary::before { content: '▾'; }
+.an-more > summary h3 { margin: 0; }
+.an-more[open] > summary { margin-bottom: 12px; }
+/* 사람 개입률 막대: 사람 손이 든 것은 노랑(확인 대기와 같은 색), 선 뒤에 옅게 */
+.an-iv-bar { fill: var(--edit); opacity: 0.75; }
+.an-key-iv { display: inline-block; width: 12px; height: 12px; border-radius: 3px; background: var(--edit); }
+.an-stat[data-testid='an-intervention'] { background: var(--ash); }

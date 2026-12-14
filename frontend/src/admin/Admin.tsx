@@ -64,7 +64,7 @@ export default function Admin() {
   const records = loc.ep || loc.view === 'list' || loc.view === 'analysis';
   const TITLE: Record<View, string> = {
     list: '작업 기록',
-    analysis: '작업 기록',
+    analysis: '현황',
     debug: '실시간 디버그',
     devlog: '개발 기록',
     weldfx: '용접 외란',
@@ -121,7 +121,9 @@ export default function Admin() {
       ) : loc.view === 'prescan' ? (
         <Prescan />
       ) : loc.view === 'analysis' ? (
-        <Analysis filters={loc.filters} meta={m} tick={tick} onFilters={(f, replace) => go(f, null, replace, 'analysis')} />
+        <Analysis filters={loc.filters} meta={m} tick={tick} onFilters={(f, replace) => go(f, null, replace, 'analysis')}
+          onRecords={(patch) => go({ ...loc.filters, tab: 'all', q: '', ...patch, page: 1 })}
+        />
       ) : (
         <List filters={loc.filters} meta={m} tick={tick} onFilters={(f, replace) => go(f, null, replace)} onOpen={(dir) => go(loc.filters, dir)} />
       )}

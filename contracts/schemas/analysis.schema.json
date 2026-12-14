@@ -86,7 +86,9 @@
         "ci": { "$ref": "#/definitions/analysis_ci" },
         "rejected": { "$ref": "#/definitions/analysis_count" },
         "open": { "$ref": "#/definitions/analysis_count" },
-        "check_pending": { "$ref": "#/definitions/analysis_count", "description": "관리자 현장 확인을 기다리는 불합격" }
+        "check_pending": { "$ref": "#/definitions/analysis_count", "description": "관리자 현장 확인을 기다리는 불합격" },
+        "intervened": { "$ref": "#/definitions/analysis_count", "description": "사람이 개입했거나 중단된 작업 수: 사람이 경로를 고침 · 거부 · 도중 정지 · 닫지 못함(목록의 '개입·중단' 탭과 같은 기준). 없으면 옛 서버" },
+        "intervention_rate": { "$ref": "#/definitions/analysis_ratio", "description": "사람 개입률 = intervened / n" }
       }
     },
     "series": {
@@ -102,7 +104,9 @@
           "ok": { "$ref": "#/definitions/analysis_count" },
           "fail": { "$ref": "#/definitions/analysis_count" },
           "judged": { "$ref": "#/definitions/analysis_count" },
-          "rate": { "$ref": "#/definitions/analysis_ratio" }
+          "rate": { "$ref": "#/definitions/analysis_ratio" },
+          "intervened": { "$ref": "#/definitions/analysis_count", "description": "그날 사람이 개입했거나 중단된 작업 수(totals.intervened와 같은 기준)" },
+          "intervention_rate": { "$ref": "#/definitions/analysis_ratio", "description": "그날 사람 개입률 = intervened / n. 작업이 없으면 null" }
         }
       }
     },
