@@ -41,6 +41,17 @@ uv run --project sim --with pytest pytest sim -q                    # 검사
 
 `sim/model/`은 생성물이다. 손으로 고치지 않고 `make_model.py`나 `arm/tool.json`을 고친 뒤 다시 만든다.
 
+### 가상 코너 팔 (ADR 0050)
+
+프레임 구역 A·B·C 시연에서 실물 팔(MIC 브리지)과 Spark(지도 · 코너 찾기) 자리를 대신한다. MuJoCo를 쓰지 않는다: 가르친 관절 각으로 움직이고, 영상 · 지도는 실물 기록(`sim/corner_assets/`)을 재생한다.
+
+```
+./x demo                                                            # 브로커 + 관제 서버(구역 순찰) + 가상 코너 팔 + 연구실 서버 + 프론트
+sim/.venv/bin/python -u sim/corner_arm.py --help                    # 빠르기(--speed · --scan-speed · --weld-slow), 미리 만든 지도 없이(--no-premap)
+sim/.venv/bin/python sim/make_corner_assets.py                      # 실물 기록 묶음 다시 만들기(원본 data/ · frontend/public/demo/가 있는 컴퓨터에서만)
+node tools/mock/check_corner_demo.mjs [--shots <폴더>]              # ./x demo 위에서 브라우저로 끝까지 돌려 보기
+```
+
 ## 닿는 범위 (2026-12-02, 레이저 끝과 표면 거리 60mm, 관절은 한계 3° 안쪽까지)
 
 연결핀을 가로로 눕혔을 때, 입사각 30° 이내로 겨누면서 손목 카메라가 레이저 점을 보는 호.

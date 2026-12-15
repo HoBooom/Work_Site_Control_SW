@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Prescan } from '../admin/Prescan';
-import { usePrescan } from '../live/use-prescan';
+import { usePrescan, usePrescanPref } from '../live/use-prescan';
 import { ModeNav } from '../app/ModeNav';
 import { useLiveStore } from '../live/live-store';
 import { useLiveFeed } from '../live/use-live-feed';
@@ -37,7 +37,7 @@ export default function ScanPage() {
   const { zones, worldReady, cornersReady } = useMemo(() => cornerZones(feed, c), [feed, c]);
   const world = feed.worldRx?.map ?? null;
   const [video, setVideo] = useState(false);
-  const pre = usePrescan(true);
+  const pre = usePrescan(usePrescanPref((s) => s.on));
   useEffect(() => {
     if (!video) return;
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && setVideo(false);
@@ -118,7 +118,7 @@ export default function ScanPage() {
           <div className="sp-card" data-testid="scan-video-card">
             <div className="sp-card-head">
               <b>외부 영상(선택)</b>
-              <span>{pre.state === 'ready' ? '지도 바탕에 쓰는 중' : pre.state === 'loading' ? '읽는 중…' : '아직 없음'}</span>
+              <span>{pre.state === 'ready' ? '지도 바탕에 쓰는 중' : pre.state === 'loading' ? '읽는 중…' : pre.state === 'off' ? '꺼 둠(설정에서 켠다)' : '아직 없음'}</span>
             </div>
             <p className="sp-note">폰으로 작업대 둘레를 돌며 찍은 영상을 더하면, 팔 카메라가 못 본 바깥·위쪽까지 사진처럼 채워진다. 구역 찾기와 용접 경로는 늘 로봇이 본 지도를 쓴다.</p>
             <button type="button" className="sp-video" onClick={() => setVideo(true)} data-testid="scan-video-open">

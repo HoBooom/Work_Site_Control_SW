@@ -44,3 +44,13 @@
 .work-job[data-phase='done'] .work-job-cands i[data-on='1'] { background: #2a9d5c; }
 .work-inset[data-video='1'] { width: 46%; max-width: 300px; }
 .work-inset video { display: block; width: 100%; aspect-ratio: 750 / 470; object-fit: cover; background: #171a20; }
+/* 좁은 칸(구역 흐름에서 손목 카메라와 나란히, ADR 0050): 도움말 칩을 숨기고 단추를 작게 */
+.work-stage { container-type: inline-size; }
+@container (max-width: 430px) {
+  .work-tip { display: none; }
+  .work-seg button, .work-toggle { min-height: 34px; padding: 0 8px; font-size: 12px; }
+  .work-tools { gap: 6px; }
+  .work-job { max-width: 62%; padding: 6px 10px; }
+  .work-job b { font-size: 14px; }
+  .work-badge { font-size: 11px; }
+}

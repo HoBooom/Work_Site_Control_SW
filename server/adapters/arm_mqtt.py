@@ -22,6 +22,7 @@
   WELD_PATROL           1이면 구역 순찰(ADR 0050): 미리 만든 지도의 구역을 바로 제안하지 않고, 팔이 가르친 바라보기 자세를 좌우로 돌아본 뒤
                         한 구역을 골라 그 구역을 바라보며 제안한다. WELD_CORNER_PATHS·WELD_CORNER_PREMAP과 함께 쓴다
   WELD_PATROL_AUTO      0이면 스스로 순찰하지 않는다(사람이 '주변 둘러보기'를 누를 때만). 기본 1: 운영자 화면이 붙어 있고 팔이 쉬면 스스로 돈다
+  WELD_PATROL_SWEEP     0이면 다른 구역을 들르지 않고 제안할 구역으로 바로 간다(실물 팔은 자세 하나에 십여 초가 걸린다). 기본 1: 모든 구역을 좌우로 돌아본다
 
 지도로 낸 이음선 경로(ADR 0030): Spark가 바라보기 자세의 영상으로 연결핀 칼라 끝의 관절 경로를 내면(world/weld), 이 서버가 시킨
 둘러보기이고 팔이 바라보기 자세에 쉬고 있을 때 팔이 낸 경로(arm/plan)처럼 들고 있는다 → 비전 단계가 제안으로 낸다.
@@ -171,13 +172,14 @@ class ArmRobot:
         # 구역 순찰(ADR 0050): 제안은 순찰이 끝날 때만 낸다(같은 지도로 곧바로 다시 제안하지 않는다)
         self.patrol_on = os.environ.get("WELD_PATROL") == "1" and self.premap and bool(self.corner_paths)
         self.patrol_auto = os.environ.get("WELD_PATROL_AUTO", "1") != "0"
+        self.patrol_sweep = os.environ.get("WELD_PATROL_SWEEP", "1") != "0"
         self.pt: dict | None = None  # 순찰 진행: way[(이름, 관절 각)] · i · stage(send → ack → move → dwell) · pick · reason
         self.need_patrol = self.patrol_on  # 처음, 작업이 닫힌 뒤(확인·거부), 새 지도가 온 뒤
         self.patrol_forced = False  # 사람이 눌렀다: 운영자 화면이 없어도 돈다
         self.patrol_idle_ms = 0  # 작업이 닫힌 시각
         self.patrol_seq = 0
         self.pick_last: str | None = None  # 마지막으로 제안한 구역(다음 순찰은 그다음 순서를 고른다)
-        self.pick_why: str | None = None  # 그 구역이 어떻게 끝났나: welded · rejected
+        self.pick_why: str | None = None  # 그 구역이 어떻게 끝났나: welded(결과를 남김) · rejected(거부) · started(용접하다 멈춤)
         self.proposed_pick: str | None = None  # 지금 제안에서 서버가 고른 구역
         self.patrol_note: tuple[str, str] | None = None  # 서비스가 한 번 가져가 알람으로 낼 글 (severity, message)
         self.link.hold = self.patrol_on
@@ -244,7 +246,7 @@ class ArmRobot:
             # 여러 코너를 이어서(ADR 0046): 하나씩 보내고, 팔이 끝(done)을 알리면 쉬는 자세로 돌아온 뒤 다음 것을 보낸다
             self.seq = {"plan_id": plan_id, "todo": todo, "i": 0, "next_at": None, "body": body}
             trace = traces[todo[0]]
-            self.pick_last, self.pick_why = todo[-1], "welded"  # 다음 순찰은 마지막으로 용접한 구역의 다음 순서부터(ADR 0050)
+            self.pick_last, self.pick_why = todo[-1], "started"  # 결과를 남기면 welded: 다음 순찰은 그다음 순서부터(ADR 0050)
         if trace:  # 지도로 낸 경로: 팔은 관절 경로를 따라간다. 사람이 고친 픽셀 경로는 관절 경로에 들어가지 않는다
             body["trace"] = trace
             if u.proposal.edited:
@@ -332,6 +334,8 @@ class ArmRobot:
         last = self.pick_last
         if last is None or len(ready) == 1:
             return ready[0], "작업 순서의 첫 구역"
+        if self.pick_why == "started" and last in ready:  # 용접하다 멈췄다(둘러보기를 눌렀거나 정지): 끝나지 않은 그 구역을 다시
+            return last, f"구역 {last} 용접이 끝나지 않아 다시"
         nxt = next((c for c in ready if c > last), ready[0])
         if self.pick_why == "rejected":
             return nxt, f"구역 {last}를 거부해 다음 순서로"
@@ -358,7 +362,8 @@ class ArmRobot:
             pick, why = self._next_pick(ready)
             look = {c: [float(v) for v in tr[c]["look_deg"]] for c in ready}
             # 고른 구역에서 먼 쪽부터 훑어 고른 구역에서 끝낸다(한 방향으로 돌아본다)
-            way = [(f"구역 {c}", look[c]) for c in sorted((c for c in ready if c != pick), key=lambda c: -abs(look[c][0] - look[pick][0]))]
+            others = sorted((c for c in ready if c != pick), key=lambda c: -abs(look[c][0] - look[pick][0])) if self.patrol_sweep else []
+            way = [(f"구역 {c}", look[c]) for c in others]
             way.append((f"구역 {pick}", look[pick]))
             q, rest = st.get("joints_deg") or {}, self._rest()
             near_any = any(self._near(g, q) for _, g in way) or (rest is not None and self._near(rest, q))
@@ -765,6 +770,8 @@ class ArmRobot:
             body["plan_id"] = self.link.task_plan[task_id]
         self._send("arm/result", body)
         if self.patrol_on:  # 결과를 남겼다: 다시 돌아보고 다음 구역을 제안한다(ADR 0050)
+            if self.pick_why == "started":
+                self.pick_why = "welded"
             self._patrol_again()
 
     # 팔 → 서버

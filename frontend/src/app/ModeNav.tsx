@@ -7,7 +7,7 @@ import './mode-nav.css';
  * 모든 화면 위의 탭 줄(ADR 0026). 큰 탭 둘(현장 대시보드 · 연구자 대시보드)과 그 안의 작은 탭.
  * 탭은 주소의 site·cell·broker·lab·media를 들고 간다. 같은 페이지 안의 탭은 onPick이 true를 돌려주면 다시 불러오지 않는다.
  */
-export type NavKey = 'field' | 'scan' | 'twin' | 'debug' | 'records' | 'analysis' | 'devlog' | 'weldfx' | 'compare' | 'prescan' | 'live';
+export type NavKey = 'field' | 'scan' | 'settings' | 'twin' | 'debug' | 'records' | 'analysis' | 'devlog' | 'weldfx' | 'compare' | 'prescan' | 'live';
 
 interface Tab {
   key: NavKey;
@@ -45,6 +45,12 @@ export const AREAS: {
         label: '주위 인지 · 사전 준비',
         path: '/scan',
         tip: '시연 전에 한 번: 팔이 둘러보고 Spark가 3D 지도와 용접 구역(A·B·C)을 만든다(ADR 0046)',
+      },
+      {
+        key: 'settings',
+        label: '설정',
+        path: '/settings',
+        tip: '사진 같은 3D 지도(폰으로 360° 찍은 영상으로 만든 바탕): 켜고 끄기, 장소를 옮겼을 때 새로 만들기 · 바꾸기',
       },
     ],
   },

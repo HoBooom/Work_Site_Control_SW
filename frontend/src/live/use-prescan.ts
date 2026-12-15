@@ -1,5 +1,15 @@
 import { useEffect, useState } from "react";
+import { create } from "zustand";
+import { persist } from "zustand/middleware";
 import type { WorldSplat } from "../contracts/messages.gen";
+
+/**
+ * 사진 같은 바탕(사전 스캔)을 쓸지: 이 브라우저에 남는 설정(ADR 0050). 한 번 켜 두면 로봇이 다시 둘러봐도, 화면을 새로 열어도 그대로다.
+ * 끄는 곳은 설정 화면(/settings)과 3D 지도의 '사전 스캔' 단추 둘 다 같은 값이다
+ */
+export const usePrescanPref = create<{ on: boolean; set: (on: boolean) => void }>()(
+  persist((set) => ({ on: true, set: (on) => set({ on }) }), { name: "prescan-on" }),
+);
 
 /**
  * 사전 스캔 바탕(ADR 0040): 바깥에서 폰으로 한 번 돌며 찍어 만든 스플랫. 로봇의 둘러보기 지도 좌표에 맞춰 둔 것을

@@ -32,7 +32,7 @@
 .cf-cam-img { transform: rotate(180deg); /* 카메라가 거꾸로 달려 있다 */ }
 .cf-cam-empty { display: grid; place-items: center; height: 100%; color: #aaa; font-size: 14px; }
 .cf-cam-label { position: absolute; left: 10px; top: 10px; padding: 4px 10px; border-radius: 999px; font-size: 13px; background: rgba(23, 26, 32, 0.82); color: #fff; }
-.cf-tag { position: absolute; right: 10px; top: 10px; padding: 4px 10px; border-radius: 999px; background: var(--cf-green-soft); color: var(--cf-green); font-size: 13px; font-weight: 600; }
+.cf-tag { position: absolute; left: 10px; bottom: 10px; /* 좁은 칸에서 위의 이름표와 겹치지 않게 아래에 */ padding: 4px 10px; border-radius: 999px; background: var(--cf-green-soft); color: var(--cf-green); font-size: 13px; font-weight: 600; }
 .cf-tag-hot { background: #fff1dc; color: var(--cf-amber); }
 .cf-seam polyline { fill: none; stroke: var(--cf-green); stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; opacity: 0.85; }
 .cf-seam circle { fill: #fff; stroke: var(--cf-green); stroke-width: 4; }
@@ -96,3 +96,17 @@
 .cf-scan:hover:not(:disabled) { border-color: #1f8a4c; color: #1f8a4c; }
 .cf-scan:disabled { opacity: 0.55; cursor: default; }
 .cf-reply { margin-top: 6px; padding: 8px 10px; border-radius: 8px; background: #fff4e5; color: #8a4b00; font-size: 13px; }
+
+/* 인지 맵과 손목 카메라 · 용접선 사진을 나란히(ADR 0050). 패널이 좁으면 위아래로 */
+.cf { container-type: inline-size; }
+.cf-view { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 10px; align-items: stretch; }
+.cf-view-map, .cf-view-side { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.cf-view .work-pane { min-height: 300px; }
+.cf-view .cf-label { padding-top: 0; }
+@container (max-width: 520px) {
+  .cf-view { grid-template-columns: minmax(0, 1fr); }
+}
+.cf-seamshot { margin: 0; border-radius: 12px; overflow: hidden; background: #222; border: 2px solid var(--cf-green); }
+.cf-seamshot img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; }
+.cf-seamshot figcaption { padding: 6px 10px; background: #fff; font-size: 13px; color: #393c41; }
+.cf-seamshot figcaption b { color: var(--cf-green); }

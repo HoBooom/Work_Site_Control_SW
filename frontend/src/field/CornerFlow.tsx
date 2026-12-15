@@ -136,6 +136,11 @@ export function CornerFlow({
   const reply = scanReply(feed.notice, feed.now, feed.armPhase);
   const doing = task === 'running' ? (c?.task?.corner ?? picked) : null;
   const doneN = task === 'running' || task === 'paused' || task === 'estopped' ? (c?.task?.corners_done ?? 0) : task === 'completed' ? pickedList.length : 0;
+  // 작업할 용접선: 지금 용접하는(또는 고른 · 제안받은) 구역의 사진 위 이음새(초록). 코너 찾기가 그 둘러보기 사진에 그려 준 것
+  const shot = doing ?? picked;
+  const shotZone = shot ? zones.find((z) => z.id === shot) : undefined;
+  const shotSrc = shot ? zoneSrc(shotZone, examples, shot) : '';
+  const shotArms = shotZone?.arms?.length ? shotZone.arms.map((a) => Math.round(a.length_mm)) : ((shot && examples?.zones?.[shot]?.arms_mm) || []);
   const mapAt = feed.worldRx?.map?.phase === 'ready' ? new Date(feed.worldRx.map.ts).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) : null;
   return (
     <div className="cf" data-testid="corner-flow">
@@ -173,20 +178,38 @@ export function CornerFlow({
         </div>
       )}
 
-      <div className="cf-label">① 인지 맵 · 팔이 관절값대로 움직인다</div>
-      {feed.scene ? <WorkPane steps={false} inset={false} /> : <NoMap />}
-      {seam && picked ? (
-        <>
-          <div className="cf-cam" style={{ aspectRatio: `${seam.size[0]} / ${seam.size[1]}` }}>
-            <SeamEditor src={zoneSrc(zones.find((z) => z.id === picked), examples, picked)} size={seam.size} path={seam.path} onChange={seam.onChange} alt={`구역 ${picked} 사진 · 이음새 고치기`} />
-          </div>
-          <p className="cf-note" data-testid="corner-edit-note">
-            고친 선은 기록(사람 개입)으로 남는다. 실물 팔은 아직 가르친 경로 그대로 용접한다
-          </p>
-        </>
-      ) : (
-        <LiveCam zones={zones} picked={picked} showSeams />
-      )}
+      {/* 넓으면 왼쪽 ① 인지 맵 · 오른쪽 ② 손목 카메라와 고른 구역의 용접선 사진을 한눈에(ADR 0050). 좁으면 위아래로 */}
+      <div className="cf-view">
+        <div className="cf-view-map">
+          <div className="cf-label">① 인지 맵 · 팔이 관절값대로 움직인다</div>
+          {feed.scene ? <WorkPane steps={false} inset={false} /> : <NoMap />}
+        </div>
+        <div className="cf-view-side">
+          <div className="cf-label">② 로봇이 보는 화면</div>
+          {seam && picked ? (
+            <>
+              <div className="cf-cam" style={{ aspectRatio: `${seam.size[0]} / ${seam.size[1]}` }}>
+                <SeamEditor src={zoneSrc(zones.find((z) => z.id === picked), examples, picked)} size={seam.size} path={seam.path} onChange={seam.onChange} alt={`구역 ${picked} 사진 · 이음새 고치기`} />
+              </div>
+              <p className="cf-note" data-testid="corner-edit-note">
+                고친 선은 기록(사람 개입)으로 남는다. 실물 팔은 아직 가르친 경로 그대로 용접한다
+              </p>
+            </>
+          ) : (
+            <>
+              <LiveCam zones={zones} picked={picked} showSeams />
+              {shot && shotSrc && (
+                <figure className="cf-seamshot" data-testid="corner-seam-shot">
+                  <img src={shotSrc} alt={`구역 ${shot} 용접선`} />
+                  <figcaption>
+                    <b>구역 {shot}</b> 용접선(초록){shotArms.length ? ` · ${shotArms.map((L) => `${L}mm`).join(' / ')}` : ''}
+                  </figcaption>
+                </figure>
+              )}
+            </>
+          )}
+        </div>
+      </div>
 
       <div className="cf-label">
         용접 구역 {zones.length > 0 ? `· ${zones.filter((z) => z.found).length}/${zones.length} 찾음` : ''}

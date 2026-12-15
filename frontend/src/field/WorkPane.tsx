@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { VIEW_KO, type Look, type ViewMode } from "../live/live-look";
 import { LiveWorld3D } from "../live/LiveWorld3D";
 import { useLiveStore } from "../live/live-store";
-import { prescanArm, usePrescan } from "../live/use-prescan";
+import { prescanArm, usePrescan, usePrescanPref } from "../live/use-prescan";
 import { cellVisualState } from "../scene/cell-view";
 import { cellKey, useTwinStore } from "../store/twin-store";
 import { stepView } from "./field-steps";
@@ -63,7 +63,9 @@ const VIEWS: ViewMode[] = ["free", "top", "chase"];
 export function WorkPane({ steps = true, inset = true }: { steps?: boolean; inset?: boolean }) {
   const feed = useLiveStore((s) => s.feed);
   const [view, setView] = useState<ViewMode>("free");
-  const [preOn, setPreOn] = useState(true);
+  // 사진 같은 바탕을 쓸지는 설정에 남는다(/settings와 같은 값, ADR 0050): 다시 둘러봐도 · 화면을 새로 열어도 그대로
+  const preOn = usePrescanPref((s) => s.on);
+  const setPreOn = usePrescanPref((s) => s.set);
   const pre = usePrescan(preOn);
   const c = useTwinStore((s) => (feed?.cell ? s.cells[cellKey(feed.site, feed.cell)] : undefined));
   // 지도 프레임의 기둥 이름을 코너 찾기 이름(A·B·C)에 맞춘다: 고른 구역과 지도에 칠하는 자리가 같게
@@ -119,7 +121,7 @@ export function WorkPane({ steps = true, inset = true }: { steps?: boolean; inse
           />
         </Canvas>
         <div className="work-badge" data-stale={stale ? "1" : "0"}>
-          {stale ? "지도만 · 지금 화면 없음" : `실시간 · ${feed.fps ? feed.fps.toFixed(1) + "장/초" : "받는 중"}`}
+          {stale ? (feed.armJoints ? "미리 만든 지도 · 팔은 실시간" : "지도만 · 지금 화면 없음") : `실시간 · ${feed.fps ? feed.fps.toFixed(1) + "장/초" : "받는 중"}`}
         </div>
         {inset && (
         <aside className="work-inset" data-video={video ? "1" : "0"}>
@@ -148,7 +150,7 @@ export function WorkPane({ steps = true, inset = true }: { steps?: boolean; inse
             disabled={pre.state === "missing"}
             title="폰으로 미리 찍어 만든 사진 같은 바탕(주위 인지 · 사전 준비 › 외부 영상 추가에서 만든다)"
             data-testid="work-prescan"
-            onClick={() => setPreOn((v) => !v)}
+            onClick={() => setPreOn(!preOn)}
           >
             {pre.state === "loading" ? "사전 스캔 읽는 중…" : pre.state === "missing" ? "사전 스캔 없음" : "사전 스캔"}
           </button>

@@ -953,6 +953,30 @@ def test_patrol_scan_button_is_quick_and_map_mode_rebuilds(patrol):
     assert [c["id"] for c in h.out("task/proposal")[-1]["corners"] if c["ready"]] == ["B", "C"]
 
 
+def test_patrol_interrupted_weld_is_proposed_again(patrol):
+    """용접하다 '주변 둘러보기'를 누르면: 팔을 멈추고, 쉬는 자세부터 다시 돌아본 뒤 끝나지 않은 그 구역을 다시 제안한다"""
+    h = patrol
+    _operator(h)
+    _walk(h)
+    h.run(h.rt.propose("spider-1"))
+    tid = h.unit.task_id
+    h.cmd("approve", task_id=tid, corner="B")
+    mid = [v + 8 for v in LOOKS["B"]]  # 용접선 근처(바라보기 자세도 쉬는 자세도 아니다)
+    h.arm("arm/status", status("running", task_id=tid, progress=0.4, joints_deg=_at(mid)))
+    h.run(h.rt.tick())
+    n = len(h.out("arm/look"))
+    h.cmd("scan", mode="patrol")
+    assert h.unit.state == "idle" and h.out("arm/stop"), "작업을 닫고 팔을 멈춘다"
+    h.arm("arm/status", status("stopped", task_id=tid, joints_deg=_at(mid)))
+    h.run(h.rt.tick())
+    assert len(h.out("arm/look")) == n, "팔이 쉴 때까지 기다린다"
+    h.arm("arm/status", status("searching", joints_deg=_at(mid)))
+    seen = _walk(h, n)
+    assert seen[0] == "쉬는 자리" and seen[-1] == "구역 B", "멈춘 자리에서 바로 돌지 않고 쉬는 자세부터, 끝은 다시 B"
+    h.run(h.rt.propose("spider-1"))
+    assert h.out("task/proposal")[-1]["joint"]["reason"] == "구역 B 용접이 끝나지 않아 다시"
+
+
 def test_patrol_failure_is_reported_once(patrol, monkeypatch):
     h = patrol
     _operator(h)
