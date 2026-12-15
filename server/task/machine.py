@@ -163,6 +163,18 @@ def propose(u: Unit, path_px: list[Pt], confidence: float, joint: dict | None = 
     return Result(True, [state_msg(u), proposal_msg(u)], [("record", "proposed", {"frame_id": frame})])
 
 
+def refresh_corners(u: Unit, path_px: list[Pt], confidence: float, corners: list[dict]) -> Result:
+    """승인 대기 중에 다시 둘러봤다(ADR 0047): 같은 작업을 둔 채 구역 목록만 새 지도의 것으로 바꾼다. 거부·닫지 못함 기록이 생기지 않는다"""
+    if u.state not in ("proposed", "editing") or not u.proposal or not u.proposal.corners:
+        return Result(False)
+    path = [list(map(float, q)) for q in path_px]
+    new = {"path_px": path, "path": to_mm(u.H, path), "confidence": round(float(confidence), 4), "corners": corners}
+    u.proposal = replace(u.proposal, **new)
+    if u.edit_from:
+        u.edit_from = replace(u.edit_from, **new)
+    return Result(True, [proposal_msg(u)])
+
+
 def _reject(u: Unit, name: str, payload: dict, why: str) -> Result:
     return Result(False, [alarm(u, "warning", "CMD_REJECTED", f"{name} 거부: {why}", cmd_id=payload.get("cmd_id"))], [("record", "rejected", {"cmd": name, "why": why})])
 

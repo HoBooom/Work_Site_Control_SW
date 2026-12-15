@@ -7,6 +7,7 @@ import { cellKey, useTwinStore } from '../store/twin-store';
 import { LiveCam, NoMap, cornerZones } from './CornerFlow';
 import { useClock, useTaskBus } from './FieldPage';
 import { WorkPane } from './WorkPane';
+import { scanBlock } from './scan-block';
 import './corner-flow.css';
 import './scan-page.css';
 
@@ -14,7 +15,7 @@ import './scan-page.css';
  * 현장 대시보드 › 주위 인지(사전 준비) /scan (ADR 0046).
  * 둘러보기(팔이 돌며 사진 → Spark가 3D 지도 → 코너 A·B·C 찾기)는 몇 분 걸려서 작업 흐름에서 떼어 냈다.
  * 시연 전(오전)에 여기서 한 번 둘러 두면, 작업 화면(/)은 그 지도로 2단계 '용접 구역 확인'부터 한다.
- * 둘러보기 명령(cmd/scan)은 서버로 간다: 서버가 팔이 쉬고 작업이 없을 때만 팔에 보낸다.
+ * 둘러보기 명령(cmd/scan)은 서버로 간다: 서버가 팔이 쉴 때만 팔에 보낸다. 구역 확인·승인 대기 중에도 된다(ADR 0047).
  */
 const CONN_KO: Record<string, string> = { connecting: '연결 중', connected: '연결됨', reconnecting: '다시 연결 중', closed: '끊김' };
 
@@ -33,8 +34,8 @@ export default function ScanPage() {
   const task = cellVisualState(c);
   const { zones, worldReady, cornersReady } = useMemo(() => cornerZones(feed, c), [feed, c]);
   const world = feed.worldRx?.map ?? null;
-  const busy = task === 'running' || task === 'paused' || task === 'estopped' || task === 'proposed' || task === 'editing';
-  const canScan = feed.conn === 'connected' && !feed.scanning && !busy;
+  const blocked = scanBlock(task, !!c?.proposal?.corners?.length);
+  const canScan = feed.conn === 'connected' && !feed.scanning && !blocked;
   const pct = feed.scanning && feed.armStep.progress != null ? Math.round(feed.armStep.progress * 100) : null;
   const at = world ? new Date(world.ts).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : null;
   const status = feed.scanning
@@ -74,7 +75,7 @@ export default function ScanPage() {
           </div>
           <div className="sp-status" data-ready={worldReady && cornersReady ? '1' : '0'} data-testid="scan-status">
             {status}
-            {busy && !feed.scanning ? ' · 작업 중이라 둘러볼 수 없다' : ''}
+            {blocked && !feed.scanning ? ` · ${blocked}` : ''}
           </div>
           <div className="cf-label">① 3D 지도 · 이 지도를 작업 화면이 그대로 쓴다</div>
           {feed.scene ? <WorkPane steps={false} inset={false} /> : <NoMap />}

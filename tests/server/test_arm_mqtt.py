@@ -657,3 +657,67 @@ def test_corners_contract_routes():
     assert "innoworks/ship-block/+/world/corners" in C.subscriptions("ship-block")
     w = C.parse("ship-block", "innoworks/ship-block/spider-1/world/corners")
     assert w["kind"] == "corners" and w["spec"].schema == "world-corners"
+
+
+def _waiting_corners(h):
+    """미리 만든 지도로 코너 제안이 승인을 기다리는 상태"""
+    h.robot.premap = h.robot.link.premap = True
+    h.robot.link.rearm = h.robot._rearm
+    h.arm("arm/status", status("searching"))
+    h.rt.corners_message("spider-1", corners_msg("scan-morning"))
+    h.run(h.rt.propose("spider-1"))
+    assert h.unit.state == "proposed"
+    return h.unit.task_id
+
+
+def test_scan_while_waiting_keeps_task_and_refreshes_corners(corner_files, monkeypatch):
+    """승인 대기 중 둘러보기(ADR 0047): 작업은 닫히지 않고, 둘러보는 동안 승인은 막히고, 새 지도의 구역으로 바뀐다"""
+    h = corner_files
+    monkeypatch.setattr(arm_mqtt, "PLAN_GONE_MS", 0)
+    tid = _waiting_corners(h)
+    h.cmd("scan")
+    sid = h.out("arm/scan")[-1]["scan_id"]
+    h.cmd("approve", task_id=tid, corners=["A"])
+    assert h.unit.state == "proposed" and not h.out("arm/decision"), "팔이 시작을 알리기 전에도 승인을 받지 않는다"
+    h.arm("arm/status", status("scanning", progress=0.5))
+    h.run(h.rt.tick())
+    h.run(h.rt.tick())
+    assert h.unit.state == "proposed" and h.unit.task_id == tid, "둘러보는 동안 제안이 닫히지 않는다"
+    h.cmd("approve", task_id=tid, corners=["A"])
+    assert h.unit.state == "proposed" and "둘러보는 중" in h.out("alarm")[-1]["message"]
+    n = len(h.out("arm/scan"))
+    h.cmd("scan")
+    assert len(h.out("arm/scan")) == n, "두 번 시키지 않는다"
+    h.arm("arm/status", status("searching"))
+    n = len(h.out("task/proposal"))
+    h.rt.corners_message("spider-1", corners_msg(sid))
+    assert len(h.out("task/proposal")) == n + 1 and h.out("task/proposal")[-1]["task_id"] == tid
+    h.run(h.rt.tick())
+    h.run(h.rt.tick())
+    assert h.unit.state == "proposed" and h.unit.task_id == tid
+    h.cmd("approve", task_id=tid, corners=["B"])
+    d = h.out("arm/decision")[-1]
+    assert h.unit.state == "running" and d["trace"]["corner"] == "B" and sid[:20] in d["plan_id"], "새 지도의 경로로 간다"
+    n = len(h.out("arm/scan"))
+    h.cmd("scan")
+    assert len(h.out("arm/scan")) == n, "용접 중에는 둘러보지 않는다"
+
+
+def test_scan_finding_nothing_withdraws_old_corners(corner_files):
+    """다시 둘러봤는데 구역이 없으면 옛 지도의 제안을 거두고 다시 내지 않는다"""
+    h = corner_files
+    tid = _waiting_corners(h)
+    h.cmd("scan")
+    sid = h.out("arm/scan")[-1]["scan_id"]
+    h.arm("arm/status", status("scanning"))
+    h.arm("arm/status", status("searching"))
+
+    async def go():
+        h.rt.corners_message("spider-1", {"v": 1, "ts": 1, "map_id": sid, "status": "none", "corners": []})
+        for _ in range(5):
+            await asyncio.sleep(0)
+
+    h.run(go())
+    assert h.unit.state == "idle" and tid
+    h.run(h.rt.propose("spider-1"))
+    assert h.unit.state == "idle", "옛 지도로 다시 제안하지 않는다"

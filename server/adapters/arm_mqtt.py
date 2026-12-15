@@ -47,6 +47,7 @@ ACK_MS = 8000  # 승인을 보낸 뒤 이 안에 팔이 그 작업으로 running
 PLAN_FRESH_MS = 5000  # 팔은 기다리는 동안 2초마다 같은 경로를 다시 보낸다
 MAP_PLAN_MS = 10 * 60 * 1000  # 지도로 낸 경로(한 번 온다)는 팔이 그 자리에 쉬는 동안 이만큼 유효하다
 FRAME_FRESH_MS = 5000
+SCAN_ACK_MS = 5000  # 둘러보기를 보낸 뒤 팔이 scanning을 알릴 때까지 기다리는 시간(그동안 승인을 받지 않는다)
 DEFAULT_SIZE = (960, 600)
 
 
@@ -128,6 +129,7 @@ class ArmRobot:
         self.scan_outer_pan = [float(v) for v in op.split(",")] if op.count(",") == 1 else None
         self.look_on = os.environ.get("WELD_SCAN_LOOK", "1") != "0"
         self.last_scan: tuple[str, int] | None = None  # 이 서버가 마지막으로 시킨 둘러보기(scan_id, 시각)
+        self.scan_sent_ms: int | None = None  # 둘러보기를 보냈고 팔이 아직 시작을 알리지 않았다(SCAN_ACK_MS까지)
         self.looked: set[str] = set()  # 바라보기 자세를 이미 보낸 둘러보기
         self.map_seam_on = os.environ.get("WELD_MAP_SEAM", "1") != "0"
         self.rescan_on = os.environ.get("WELD_AUTO_RESCAN", "1") != "0"  # 대상이 사라지면 스스로 다시 둘러본다(ADR 0031)
@@ -167,6 +169,19 @@ class ArmRobot:
     def arm_message(self, cell: str, name: str, payload) -> None:
         if cell == self.cell:
             self.link.on_message(name, payload)
+            if name == "arm/status" and payload.get("phase") == "scanning":
+                self.scan_sent_ms = None
+
+    def scanning(self, cell: str) -> bool:
+        """팔이 둘러보는 중이거나, 방금 둘러보기를 시켰다"""
+        if cell != self.cell:
+            return False
+        if self.scan_sent_ms is not None and now_ms() - self.scan_sent_ms <= SCAN_ACK_MS:
+            return True
+        return self.link.alive and (self.link.status or {}).get("phase") == "scanning"
+
+    def resting(self, cell: str) -> bool:
+        return cell == self.cell and self.link.alive and not self.scanning(cell) and (self.link.status or {}).get("phase") in ("searching", "waiting")
 
     def _send(self, suffix: str, payload: dict) -> None:
         try:
@@ -182,6 +197,9 @@ class ArmRobot:
             self._gone_since = None
             return False
         want = self.link.task_plan.get(task_id)
+        if self.scanning(cell) and "corners" in self.link.map_traces.get(want, {}):  # 코너 제안은 둘러보는 동안에도 살아 있다(ADR 0047)
+            self._gone_since = None
+            return False
         p = self.link.fresh_plan()
         if want and p and p["plan_id"] == want:
             self._gone_since = None
@@ -241,6 +259,7 @@ class ArmRobot:
                                 **({"motion": "sweep", **({"sweep_deg_s": self.sweep_deg_s} if self.sweep_deg_s else {})} if motion == "sweep" else {}),
                                 **({"reason": reason} if reason else {})})
         self.last_scan = (scan_id, now_ms())
+        self.scan_sent_ms = now_ms()
         if reason != "target_lost":
             self.rescan_times.clear()  # 사람이 시킨 둘러보기: 스스로 둘러본 횟수를 다시 센다
         return scan_id
@@ -378,10 +397,15 @@ class ArmRobot:
 
     def corners_plan(self, cell, body: dict, state: str | None) -> str | None:
         """둘러보기로 찾은 프레임 코너(world/corners, ADR 0044) → 가르친 경로가 있는 코너를 고를 수 있는 제안으로 들고 있는다.
-        이 서버가 시킨 둘러보기이고, 팔이 쉬고 작업이 없을 때만. 들었으면 None, 아니면 까닭"""
+        이 서버가 시킨 둘러보기이고, 팔이 쉬고 작업이 없을 때. 코너 제안이 승인을 기다리는 중이면 그 작업의 경로를 새 지도의 것으로 바꿔 든다(ADR 0047).
+        들었으면 None, 아니면 까닭"""
         if cell != self.cell:
             return "이 팔이 아니다"
         mid = body.get("map_id")
+        if self.last_scan and mid == self.last_scan[0]:
+            self.scan_sent_ms = None
+        held = (self.link.plan or {}).get("plan_id")
+        refresh = state in ("proposed", "editing") and "corners" in self.link.map_traces.get(held, {})
         pid = f"corners-{mid}"[:64]
         if self.premap and body.get("status") == "ok":
             self.premap_body = body  # 이 지도로 작업이 끝날 때마다 다시 제안한다
@@ -404,7 +428,7 @@ class ArmRobot:
             why = "팔이 응답하지 않는다"
         elif (self.link.status or {}).get("phase") not in ("searching", "waiting"):
             why = f"팔이 쉬지 않는다({(self.link.status or {}).get('phase')})"
-        elif state not in (None, "idle", "completed"):
+        elif state not in (None, "idle", "completed") and not refresh:
             why = f"작업 중({state})"
         else:
             try:
@@ -437,8 +461,23 @@ class ArmRobot:
         self.link.plan_ms = now_ms()
         self.plan_map[pid] = mid
         self.link.map_traces[pid] = {"corners": traces}
+        if refresh and self.rt:
+            self.link.closed_plans.add(held)
+            self.link.task_plan[self.rt.units[cell].task_id] = pid
         log.info("%s 프레임 코너 → 제안으로(%s, 고를 수 있는 코너 %s)", cell, pid, "·".join(traces))
         return None
+
+    def corners_missing(self, cell, body: dict) -> bool:
+        """이 서버가 시킨 둘러보기에서 용접할 구역을 하나도 못 찾았다: 옛 지도의 구역도 더 쓰지 않는다(구조물이 없을 수 있다, ADR 0047)"""
+        if cell != self.cell or not self.corner_paths or not self.last_scan or body.get("map_id") != self.last_scan[0]:
+            return False
+        if body.get("status") == "ok" and any(c.get("found") for c in body.get("corners") or []):
+            return False
+        self.premap_body = None
+        held = (self.link.plan or {}).get("plan_id")
+        if held:
+            self.link.closed_plans.add(held)
+        return True
 
     def _rearm(self) -> None:
         """미리 만든 지도(ADR 0046): 들고 있던 제안이 닫혔고(용접이 끝났거나 거부) 작업이 없으면 같은 지도의 코너로 다시 제안한다"""

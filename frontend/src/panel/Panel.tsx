@@ -192,6 +192,7 @@ function UnitPanel({ config, cellId, name }: { config: SiteConfig; cellId: strin
     estop: 'btn btn-stop',
   };
   const progressShown = showsProgress(state);
+  const scanning = useLiveStore((s) => live && !!s.feed?.scanning);
   const showFlow = live && (state !== 'editing' || seamEditing);
   const confidence = c?.proposal ? Math.round((c.proposal.confidence ?? 0) * 100) : null;
   const hint = !connected
@@ -203,7 +204,9 @@ function UnitPanel({ config, cellId, name }: { config: SiteConfig; cellId: strin
         : state === 'editing' && c?.snap?.ok === false && c.snap.task_id === c.task?.task_id
         ? '수렴 실패: 그린 선이 용접선에서 멀다. 빨간 점선 가까이 다시 그린다'
         : needPick && state === 'proposed'
-          ? pickedList.length
+          ? scanning
+            ? '팔이 주변을 둘러보는 중이다. 끝나면 승인할 수 있다'
+            : pickedList.length
             ? pickedList.length > 1
               ? `구역 ${pickedList.join(' → ')} 순서로 이어서 용접한다. 승인하면 시작한다`
               : `구역 ${pickedList[0]}를 골랐다. 더 고르면 이어서 용접한다`
@@ -271,7 +274,7 @@ function UnitPanel({ config, cellId, name }: { config: SiteConfig; cellId: strin
                 key={b.id}
                 className={CLASS[b.id]}
                 data-testid={`btn-${b.id}`}
-                disabled={!b.enabled || (b.id === 'approve' && needPick && !pickedList.length) || (b.id === 'edit' && needPick && !picked)}
+                disabled={!b.enabled || (b.id === 'approve' && needPick && (!pickedList.length || scanning)) || (b.id === 'edit' && needPick && !picked)}
                 onClick={() => send(b.id)}
               >
                 {b.id === 'approve' && needPick ? (pickedList.length > 1 ? `구역 ${pickedList.join('·')} 승인 · 이어서 용접` : pickedList.length ? `구역 ${pickedList[0]} 승인 · 용접 시작` : '구역을 고른다') : b.id === 'edit' && needPick ? '✎ 경로 수정' : b.label}
