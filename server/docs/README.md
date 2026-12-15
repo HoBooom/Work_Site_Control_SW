@@ -20,7 +20,7 @@ npm run test:server                         # 단위 검사(pytest, tests/server
 WELD_SERVER=python npx playwright test -c digital-twin/harness/playwright.config.ts app.spec.ts   # 관제 화면 검사를 이 서버로
 ```
 
-구역 순찰(ADR 0050)로 띄우는 환경 값은 `server/adapters/arm_mqtt.py` 머리말에 있다: `WELD_CORNER_PATHS` · `WELD_CORNER_PREMAP=1` · `WELD_PATROL=1`(· `WELD_PATROL_AUTO` · `WELD_PATROL_SWEEP`).
+구역 순찰(ADR 0053)로 띄우는 환경 값은 `server/adapters/arm_mqtt.py` 머리말에 있다: `WELD_CORNER_PATHS` · `WELD_CORNER_PREMAP=1` · `WELD_PATROL=1`(· `WELD_PATROL_AUTO` · `WELD_PATROL_SWEEP`).
 이 맥에서는 `./x demo`가 그 값으로 서버를 띄우고 팔 자리에 가상 코너 팔(`sim/corner_arm.py`)을 붙인다.
 
 ## 책임

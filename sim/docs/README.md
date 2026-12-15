@@ -41,7 +41,7 @@ uv run --project sim --with pytest pytest sim -q                    # 검사
 
 `sim/model/`은 생성물이다. 손으로 고치지 않고 `make_model.py`나 `arm/tool.json`을 고친 뒤 다시 만든다.
 
-### 가상 코너 팔 (ADR 0050)
+### 가상 코너 팔 (ADR 0053)
 
 프레임 구역 A·B·C 시연에서 실물 팔(MIC 브리지)과 Spark(지도 · 코너 찾기) 자리를 대신한다. MuJoCo를 쓰지 않는다: 가르친 관절 각으로 움직이고, 영상 · 지도는 실물 기록(`sim/corner_assets/`)을 재생한다.
 

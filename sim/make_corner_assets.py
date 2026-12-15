@@ -1,4 +1,4 @@
-"""가상 코너 팔(sim/corner_arm.py)이 재생할 자료 묶음을 만든다(ADR 0050). 실물에서 받은 것을 줄여 저장소에 둔다.
+"""가상 코너 팔(sim/corner_arm.py)이 재생할 자료 묶음을 만든다(ADR 0053). 실물에서 받은 것을 줄여 저장소에 둔다.
 
   sim/.venv/bin/python sim/make_corner_assets.py            # 기본 자료로 sim/corner_assets/ 를 다시 만든다
 

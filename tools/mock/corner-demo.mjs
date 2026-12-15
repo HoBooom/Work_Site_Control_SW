@@ -166,6 +166,7 @@ function worldMsg(g, pts, mapId, k, ready) {
 const REST = { shoulder_pan: -3.4, shoulder_lift: -113.4, elbow_flex: 90.1, wrist_flex: 91.0, wrist_roll: 2.5 };
 const SCAN = { shoulder_lift: -70, elbow_flex: 62, wrist_flex: 78, wrist_roll: 2.5 };
 const REACH = { shoulder_lift: -28, elbow_flex: 38, wrist_flex: 82, wrist_roll: 2.5 };
+const ZONE_STEP_MS = 250;
 const mix = (a, b, k) => Object.fromEntries(Object.keys(a).map((n) => [n, Math.round((a[n] + ((b[n] ?? a[n]) - a[n]) * k) * 10) / 10]));
 
 /**
@@ -178,6 +179,7 @@ export function createCornerDemo({ cell, publish, proposeCorners }) {
   const photos = Object.fromEntries(g.corners.map((c) => [c.id, readFileSync(new URL(`frontend/public/corner/${c.id}.jpg`, root))]));
   let timers = [];
   let scanning = false;
+  let checking = false; // 용접 구역 확인 중
   let mapId = null;
   let corners = null;
   let frame = photos[g.corners[0]?.id] ?? null; // 지금 손목 카메라 그림(쉬는 자세에서는 마지막에 본 것)
@@ -227,7 +229,7 @@ export function createCornerDemo({ cell, publish, proposeCorners }) {
     later(end + 1400, () => {
       corners = g.corners.map((c) => ({
         id: c.id,
-        found: true,
+        found: c.id !== process.env.MOCK_MISS_ZONE, // 실물처럼 한 구역을 못 찾은 지도(ADR 0052)
         node_mm: c.node_mm,
         moved_mm: 0,
         score: 1.6,
@@ -236,11 +238,36 @@ export function createCornerDemo({ cell, publish, proposeCorners }) {
       }));
       publish('world/corners', { map_id: mapId, status: 'ok', frame_size: [600, 400], corners, elapsed_ms: 4900 });
     });
-    later(end + 2200, () => {
-      if (!corners) return;
-      proposeCorners(
-        corners.map((c) => ({ id: c.id, found: c.found, ready: true, score: c.score, moved_mm: c.moved_mm, node_mm: c.node_mm })),
-      );
+    return null;
+  }
+
+  /** 용접 구역 확인(ADR 0051): 지도는 그대로 두고 구역을 하나씩 바라본 뒤 제안한다. 글은 실물 브리지와 같다 */
+  function zones() {
+    if (scanning || checking) return '이미 둘러보는 중';
+    if (!corners) return '아직 3D 지도의 용접 구역이 없다. 주위 인지 · 사전 준비에서 먼저 둘러본다';
+    run = null;
+    checking = true;
+    let t = 0;
+    let from = { ...REST };
+    const go = (label, to, buf) => {
+      const a = from;
+      for (let i = 0; i <= 8; i++) later(t + i * ZONE_STEP_MS, () => status('scanning', { progress: i / 8, step: 'look', message: `${label} 바라보는 자세로`, joints_deg: mix(a, to, i / 8) }));
+      t += 9 * ZONE_STEP_MS;
+      later(t, () => {
+        if (buf) showFrame(buf);
+        status('searching', { message: `${label} 바라보는 중`, joints_deg: { ...to } });
+      });
+      from = to;
+      t += 1500;
+    };
+    for (const c of corners) {
+      const pan = -Math.round(((Math.atan2(c.node_mm[1], c.node_mm[0]) * 180) / Math.PI) * 10) / 10;
+      go(`${c.id} 구역`, { ...REACH, shoulder_pan: pan }, photos[c.id]);
+    }
+    go('구역 확인 뒤 쉬는 자리', { ...REST }, null);
+    later(t, () => {
+      checking = false;
+      proposeCorners(corners.map((c) => ({ id: c.id, found: c.found, ready: true, score: c.score, moved_mm: c.moved_mm, node_mm: c.node_mm })));
     });
     return null;
   }
@@ -277,10 +304,11 @@ export function createCornerDemo({ cell, publish, proposeCorners }) {
 
   return {
     scan,
+    zones,
     start,
     tick,
     get scanning() {
-      return scanning;
+      return scanning || checking;
     },
     get corners() {
       return corners;

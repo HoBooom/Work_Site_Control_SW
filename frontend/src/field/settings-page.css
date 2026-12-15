@@ -1,4 +1,4 @@
-/* 설정 /settings, ADR 0050. 사전 준비 화면(scan-page.css)의 카드 모양을 쓴다 */
+/* 설정 /settings, ADR 0053. 사전 준비 화면(scan-page.css)의 카드 모양을 쓴다 */
 .st-main { flex: 1; min-height: 0; overflow: auto; padding: 16px 20px 28px; display: flex; flex-direction: column; gap: 14px; max-width: 1100px; width: 100%; margin: 0 auto; box-sizing: border-box; }
 .st-card { padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; }
 .st-row { display: flex; align-items: flex-start; gap: 20px; }

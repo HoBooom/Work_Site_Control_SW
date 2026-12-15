@@ -1,13 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLiveStore } from '../live/live-store';
 import type { LiveFeed } from '../live/use-live-feed';
 import type { CellVisualState } from '../scene/cell-view';
 import type { CellState } from '../store/twin-store';
 import { WorkPane } from './WorkPane';
-import { CORNER_STEPS, cornerSteps } from './corner-steps';
-import { mergeZones, zoneTag, type Zone } from './corner-zones';
+import { CORNER_STEPS, cornerSteps, zoneCheck } from './corner-steps';
+import { mergeZones, zoneCount, zoneFrom, zoneTag, type Zone } from './corner-zones';
 import { SeamEditor } from './SeamEditor';
-import { scanBlock, scanReply } from './scan-block';
+import { mapWait, scanBlock, scanReply } from './scan-block';
 import './corner-flow.css';
 
 /**
@@ -64,7 +64,7 @@ export function LiveCam({ zones = [], picked = null, showSeams = false }: { zone
                 if (!p.some(([x, y]) => x >= 0 && y >= 0 && x < fs[0] && y < fs[1])) return null;
                 const n = p[Math.min(1, p.length - 1)];
                 return (
-                  <g key={z.id} className={`cf-seam ${z.id === picked ? 'on' : ''} ${z.found ? '' : 'miss'}`}>
+                  <g key={z.id} className={`cf-seam ${z.id === picked ? 'on' : ''} ${zoneFrom(z, zones) === 'miss' ? 'miss' : ''}`}>
                     <polyline points={p.map((q) => q.join(',')).join(' ')} />
                     <circle cx={n[0]} cy={n[1]} r={9} />
                     <text x={n[0] + 14} y={n[1] - 12}>
@@ -80,7 +80,8 @@ export function LiveCam({ zones = [], picked = null, showSeams = false }: { zone
         <div className="cf-cam-empty">카메라 영상 기다리는 중</div>
       )}
       <span className="cf-cam-label">② 손목 카메라 · 실시간</span>
-      {feed.scanning && <span className="cf-tag">{feed.looking ? '구역 돌아보는 중' : `둘러보기 ${scanPct != null ? `${scanPct}%` : ''}`}</span>}
+      {feed.scanning && !zoneCheck(feed.armStep.message, feed.armPhase) && <span className="cf-tag">둘러보기 {scanPct != null ? `${scanPct}%` : ''}</span>}
+      {zoneCheck(feed.armStep.message, feed.armPhase) && !running && <span className="cf-tag">{zoneCheck(feed.armStep.message, feed.armPhase)}</span>}
       {running && <span className="cf-tag cf-tag-hot">용접 중 · {STEP_KO[feed.armStep.step ?? ''] ?? feed.armStep.step ?? ''}</span>}
     </div>
   );
@@ -113,7 +114,7 @@ export function CornerFlow({
   picked: string | null;
   /** 고른 구역 전부, 용접 순서 */
   pickedList?: string[];
-  /** 서버가 순찰 뒤 제안한 구역이고 사람이 아직 바꾸지 않았다(ADR 0050): 카드에 'AI 제안' */
+  /** 서버가 구역을 돌아본 뒤 제안한 구역이고 사람이 아직 바꾸지 않았다(ADR 0053): 카드에 'AI 제안' */
   suggested?: string | null;
   onPick: (id: string) => void;
   pending: boolean;
@@ -125,15 +126,27 @@ export function CornerFlow({
   const feed = useLiveStore((s) => s.feed);
   const examples = useZoneExamples();
   const { zones, worldReady, cornersReady } = useMemo(() => cornerZones(feed, c), [feed, c]);
-  // 순찰은 구역마다 잠깐 선다(팔 상태가 searching으로 돌아온다): 그 사이 단계가 1 ↔ 2로 깜박이지 않게 방금 움직였으면 이어서 '주위 인지'로 본다
-  const lastLook = useRef(0);
-  if (feed?.looking) lastLook.current = Date.now();
+  // 팔이 움직이기 시작하면 앞 요청의 글은 지운다
+  const scanning = !!feed?.scanning;
+  const setNotice = feed?.setNotice;
+  useEffect(() => {
+    if (scanning) setNotice?.(null);
+  }, [scanning, setNotice]);
   if (!feed) return null;
-  const patrolling = feed.looking || (task === 'idle' && Date.now() - lastLook.current < 2500);
-  const steps = cornerSteps({ task, armPhase: patrolling ? 'scanning' : feed.armPhase, worldReady, cornersReady, suggested, looking: patrolling });
-  // 주변 둘러보기(순찰, ADR 0050): 언제든 누른다. 서버가 하던 작업을 닫고 구역을 좌우로 돌아본 뒤 다음 구역을 제안한다
-  const blocked = scanBlock(task);
-  const reply = scanReply(feed.notice, feed.now, feed.armPhase);
+  const reply = scanReply(feed.notice, feed.now, feed.armPhase, '용접 구역 확인');
+  const wait = mapWait(feed.worldRx?.map ?? null, cornersReady, feed.now, feed.armPhase, performance.now());
+  const steps = cornerSteps({
+    wait,
+    task,
+    armPhase: feed.armPhase,
+    worldReady,
+    cornersReady,
+    armMessage: feed.armStep.message,
+    askedZones: feed.asked === 'zones',
+    suggested,
+  });
+  const checking = task === 'idle' && !!zoneCheck(feed.armStep.message, feed.armPhase);
+  const zoneBlock = scanBlock(task) ?? wait;
   const doing = task === 'running' ? (c?.task?.corner ?? picked) : null;
   const doneN = task === 'running' || task === 'paused' || task === 'estopped' ? (c?.task?.corners_done ?? 0) : task === 'completed' ? pickedList.length : 0;
   // 작업할 용접선: 지금 용접하는(또는 고른 · 제안받은) 구역의 사진 위 이음새(초록). 코너 찾기가 그 둘러보기 사진에 그려 준 것
@@ -168,17 +181,24 @@ export function CornerFlow({
           {steps.headline}
           {task === 'running' && pickedList.length > 1 && doing ? ` · ${doing} (${Math.min(doneN + 1, pickedList.length)}/${pickedList.length})` : ''}
         </div>
-        <button type="button" className="cf-scan" disabled={feed.conn !== 'connected' || feed.scanning || !!blocked} title={blocked ?? '로봇이 구역을 좌우로 다시 돌아보고 다음 구역을 제안한다(지도는 그대로). 지도를 다시 만들려면 주위 인지 · 사전 준비'} onClick={() => feed.scan('patrol')} data-testid="corner-scan">
-          {feed.scanning ? '둘러보는 중…' : '주변 둘러보기'}
-        </button>
       </div>
-      {reply && !feed.scanning && /못 했다|거절|않는다/.test(reply) && (
-        <div className="cf-reply" role="status" data-testid="corner-scan-reply">
+      <button
+        type="button"
+        className={`cf-check${steps.current === 1 && !checking ? ' on' : ''}`}
+        disabled={feed.conn !== 'connected' || feed.scanning || checking || !!zoneBlock}
+        title={zoneBlock ?? '팔이 하단 용접 구역만 하나씩 보고 돌아온다. 3D 지도는 다시 만들지 않는다. 하던 작업은 닫는다'}
+        onClick={() => feed.scan('zones')}
+        data-testid="corner-check"
+      >
+        {checking ? '용접 구역 확인 중…' : feed.scanning ? '둘러보는 중…' : '용접 구역 확인'}
+      </button>
+      {reply && (
+        <p className="cf-note" role="status" data-testid="corner-check-reply">
           {reply}
-        </div>
+        </p>
       )}
 
-      {/* 넓으면 왼쪽 ① 인지 맵 · 오른쪽 ② 손목 카메라와 고른 구역의 용접선 사진을 한눈에(ADR 0050). 좁으면 위아래로 */}
+      {/* 넓으면 왼쪽 ① 인지 맵 · 오른쪽 ② 손목 카메라와 고른 구역의 용접선 사진을 한눈에(ADR 0053). 좁으면 위아래로 */}
       <div className="cf-view">
         <div className="cf-view-map">
           <div className="cf-label">① 인지 맵 · 팔이 관절값대로 움직인다</div>
@@ -212,10 +232,10 @@ export function CornerFlow({
       </div>
 
       <div className="cf-label">
-        용접 구역 {zones.length > 0 ? `· ${zones.filter((z) => z.found).length}/${zones.length} 찾음` : ''}
+        용접 구역 {zones.length > 0 ? `· ${zoneCount(zones)}` : ''}
       </div>
       <div className="cf-zones" data-testid="corner-zones">
-        {zones.length === 0 && <p className="cf-empty">아직 찾은 구역이 없다 · 주변 둘러보기를 누르면 프레임 코너를 찾는다</p>}
+        {zones.length === 0 && <p className="cf-empty">아직 찾은 구역이 없다 · 주위 인지 · 사전 준비에서 둘러보면 찾는다</p>}
         {zones.map((z) => {
           const selectable = task === 'proposed' && z.ready === true && !pending;
           const ex = examples?.zones?.[z.id];
@@ -230,7 +250,7 @@ export function CornerFlow({
               key={z.id}
               className={`cf-zc ${k >= 0 ? 'on' : ''} ${doing === z.id ? 'doing' : ''} ${done ? 'done' : ''}`}
               aria-pressed={k >= 0}
-              data-state={!z.found ? 'miss' : z.ready === false ? 'noway' : 'ok'}
+              data-state={zoneFrom(z, zones) === 'miss' ? 'miss' : z.ready === false ? 'noway' : 'ok'}
               disabled={!selectable}
               onClick={() => onPick(z.id)}
               data-testid={`corner-zone-${z.id}`}
@@ -243,7 +263,13 @@ export function CornerFlow({
                 ) : (
                   <i>그림 없음</i>
                 )}
-                {!z.thumb && ex && <em className="cf-zc-note">예시</em>}
+                {zoneFrom(z, zones) === 'taught' ? (
+                  <em className="cf-zc-note" title="이번 3D 지도에서는 못 찾아 미리 가르친 자리를 쓴다">
+                    가르친 자리
+                  </em>
+                ) : (
+                  !z.thumb && ex && <em className="cf-zc-note">예시</em>
+                )}
                 {mine && (
                   <svg className="cf-zc-edit" viewBox={`0 0 ${(z.thumb?.size ?? [600, 400]).join(' ')}`} preserveAspectRatio="xMidYMid slice" aria-label="사람이 고친 이음새">
                     <polyline points={mine.path_px.map((q) => q.join(',')).join(' ')} />

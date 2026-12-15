@@ -7,7 +7,7 @@
 #   infra/dev.sh play ship-block-weld  Mock 서버 대신 픽스처를 반복 재생(명령에는 답하지 않는다)
 #   infra/dev.sh sim                 시연: 관제 서버(weld-lab, 팔 = 가상 팔) + 가상 팔(sim/bridge.py: 훑기·지도·인식·레이저 추종, ADR 0015)
 #   SIM_ARGS="--scene pin --smoke 0.3" infra/dev.sh sim   가상 팔 옵션(sim/bridge.py --help)
-#   infra/dev.sh corner              최종 시연(ADR 0050): 관제 서버(구역 순찰 모드, 팔 = 가상 코너 팔) + 가상 코너 팔(sim/corner_arm.py: 실물 기록 재생)
+#   infra/dev.sh corner              최종 시연(ADR 0053): 관제 서버(구역 순찰 모드, 팔 = 가상 코너 팔) + 가상 코너 팔(sim/corner_arm.py: 실물 기록 재생)
 #                                    스스로 좌우로 돌아봄 → 구역 하나 제안(그 구역을 바라보며 대기) → 승인·거부·다른 구역 → 용접 → 결과 → 연구자 대시보드
 #   CORNER_ARGS="--scan-speed 1" infra/dev.sh corner   가상 코너 팔 옵션(sim/corner_arm.py --help). PATROL_AUTO=0이면 스스로 돌지 않는다
 #   LAN=1 infra/dev.sh               같은 네트워크의 태블릿에서 열 수 있게 프론트를 모든 주소에 연다(http://<맥 IP>:5173/)
@@ -45,7 +45,7 @@ case "$mode" in
     (cd sim && exec .venv/bin/python -u bridge.py --site "$arg" ${SIM_ARGS:-}) & pids+=($!)
     ;;
   corner)
-    # 실물과 같은 서버 설정(MIC의 코너 서버와 같다) + 순찰 모드. 팔과 Spark 자리는 가상 코너 팔이 실물 기록으로 대신한다(ADR 0050)
+    # 실물과 같은 서버 설정(MIC의 코너 서버와 같다) + 순찰 모드. 팔과 Spark 자리는 가상 코너 팔이 실물 기록으로 대신한다(ADR 0053)
     cell="${CELL:-spider-1}"
     (cd server && WELD_ROBOT_CELL="$cell" WELD_ONLY_CELLS="$cell" WELD_CORNER_PREMAP=1 WELD_PATROL=1 WELD_PATROL_AUTO="${PATROL_AUTO:-1}" \
       WELD_CORNER_PATHS="${CORNER_PATHS:-../tools/scan-upper-view/jogdab-20261212/ABC_final.json}" WELD_REST_Q=../sim/corner_assets/rest_q.json \

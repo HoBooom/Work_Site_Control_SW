@@ -47,9 +47,9 @@ export interface JointWork {
   phase: JointPhase;
   strokes: number[];
   seam: number;
-  /** ai: 서버가 고른 연결부(ADR 0043·0050), operator: 사람이 고른 코너(ADR 0044·0045). 사람이 아직 안 골랐으면 id가 '' */
+  /** ai: 서버가 고른 연결부(ADR 0043·0053), operator: 사람이 고른 코너(ADR 0044·0045). 사람이 아직 안 골랐으면 id가 '' */
   by: 'ai' | 'operator';
-  /** 구역(코너) 제안이다: 사람이 다른 구역을 고를 수 있고, 트윈의 구조물은 코너 작업 자리에 선다(ADR 0044·0050) */
+  /** 구역(코너) 제안이다: 사람이 다른 구역을 고를 수 있고, 트윈의 구조물은 코너 작업 자리에 선다(ADR 0044·0053) */
   corners?: boolean;
 }
 
@@ -86,8 +86,8 @@ export function jointWork(
   const cs = proposal.corners;
   if (j && !cs?.length) return { id: j.id, at: j.at ?? 'top', candidates: j.candidates, reason: j.reason ?? null, phase, strokes, seam, by: 'ai' };
   if (!cs?.length) return null;
-  const candidates = cs.filter((c) => c.found && c.ready).map((c) => c.id);
-  // 승인한 구역 → 화면에서 고른 구역 → 서버가 순찰 뒤 제안한 구역(ADR 0050)
+  const candidates = cs.filter((c) => c.ready).map((c) => c.id);
+  // 승인한 구역 → 화면에서 고른 구역 → 서버가 구역을 돌아본 뒤 제안한 구역(ADR 0053)
   const mine = task.corner ?? (picked && candidates.includes(picked) ? picked : null);
   const id = mine ?? j?.id ?? '';
   const ai = !!j && id === j.id;

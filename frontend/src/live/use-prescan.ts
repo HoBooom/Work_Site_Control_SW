@@ -4,7 +4,7 @@ import { persist } from "zustand/middleware";
 import type { WorldSplat } from "../contracts/messages.gen";
 
 /**
- * 사진 같은 바탕(사전 스캔)을 쓸지: 이 브라우저에 남는 설정(ADR 0050). 한 번 켜 두면 로봇이 다시 둘러봐도, 화면을 새로 열어도 그대로다.
+ * 사진 같은 바탕(사전 스캔)을 쓸지: 이 브라우저에 남는 설정(ADR 0053). 한 번 켜 두면 로봇이 다시 둘러봐도, 화면을 새로 열어도 그대로다.
  * 끄는 곳은 설정 화면(/settings)과 3D 지도의 '사전 스캔' 단추 둘 다 같은 값이다
  */
 export const usePrescanPref = create<{ on: boolean; set: (on: boolean) => void }>()(

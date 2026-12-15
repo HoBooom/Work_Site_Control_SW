@@ -1002,7 +1002,7 @@ export interface CmdResume {
 }
 
 /**
- * 주변 둘러보기(ADR 0019). 언제든 받는다(ADR 0049): 하던 작업은 닫고, 용접 중이면 멈추고 쉬는 자세로 돌아온 뒤 둘러본다. 긴급정지·팔 꺼짐·이미 둘러보는 중이면 CMD_REJECTED 알람. mode로 순찰(구역 바라보기 자세를 좌우로 돌아본다, ADR 0050)과 지도 다시 만들기를 가린다. 웹→서버, QoS 1, retained 금지. 토픽: innoworks/{site}/{cell}/cmd/scan
+ * 주변 둘러보기(ADR 0019). 언제든 받는다(ADR 0049): 하던 작업은 닫고, 용접 중이면 멈추고 쉬는 자세로 돌아온 뒤 둘러본다. 긴급정지·팔 꺼짐·이미 둘러보는 중이면 CMD_REJECTED 알람. 웹→서버, QoS 1, retained 금지. 토픽: innoworks/{site}/{cell}/cmd/scan
  */
 export interface CmdScan {
   v: 1;
@@ -1023,9 +1023,9 @@ export interface CmdScan {
    */
   reason?: string;
   /**
-   * patrol: 가르친 구역 바라보기 자세를 좌우로 돌아보고 한 구역을 제안한다(지도는 그대로, 수 초. 서버가 순찰 모드일 때만, 아니면 map처럼 한다). map 또는 없음: 팔이 돌며 사진을 찍어 3D 지도를 다시 만든다(수 분). ADR 0050
+   * 어디까지 둘러보나(ADR 0050). around = 하단부 59곳, frame_top = 프레임 상단부까지 78곳(주위 인지 · 사전 준비), zones = 용접 구역 확인: 3D 지도는 그대로 두고 찾아 둔 구역만 하나씩 바라본다(작업 화면, ADR 0051). 없으면 서버 기본(WELD_SCAN_PRESET)
    */
-  mode?: 'patrol' | 'map';
+  preset?: 'around' | 'frame_top' | 'zones';
 }
 
 /**
@@ -1872,7 +1872,7 @@ export interface TaskProposal {
      */
     found: boolean;
     /**
-     * 가르친 경로가 있어 용접할 수 있다(found이고 경로가 있을 때만 고를 수 있다)
+     * 가르친 경로가 있어 고를 수 있다. found가 false인데 true면 이번 지도에서 못 찾아 가르친 자리를 쓴다(ADR 0052)
      */
     ready?: boolean;
     score?: number;

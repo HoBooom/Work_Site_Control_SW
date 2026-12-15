@@ -63,7 +63,7 @@ const VIEWS: ViewMode[] = ["free", "top", "chase"];
 export function WorkPane({ steps = true, inset = true }: { steps?: boolean; inset?: boolean }) {
   const feed = useLiveStore((s) => s.feed);
   const [view, setView] = useState<ViewMode>("free");
-  // 사진 같은 바탕을 쓸지는 설정에 남는다(/settings와 같은 값, ADR 0050): 다시 둘러봐도 · 화면을 새로 열어도 그대로
+  // 사진 같은 바탕을 쓸지는 설정에 남는다(/settings와 같은 값, ADR 0053): 다시 둘러봐도 · 화면을 새로 열어도 그대로
   const preOn = usePrescanPref((s) => s.on);
   const setPreOn = usePrescanPref((s) => s.set);
   const pre = usePrescan(preOn);
@@ -179,7 +179,7 @@ export function WorkPane({ steps = true, inset = true }: { steps?: boolean; inse
             <span className="work-now-text" data-halted={sv.halted ?? ""}>
               {sv.headline}
             </span>
-            <button type="button" className="btn btn-secondary" disabled={!canScan} onClick={() => feed.scan()} data-testid="work-btn-scan">
+            <button type="button" className="btn btn-secondary" disabled={!canScan} onClick={() => feed.scan("around")} data-testid="work-btn-scan">
               {feed.looking ? "대상 바라보는 중…" : feed.scanning ? `둘러보는 중 ${feed.armStep.progress != null ? Math.round(feed.armStep.progress * 100) + "%" : ""}` : "주변 둘러보기"}
             </button>
           </div>

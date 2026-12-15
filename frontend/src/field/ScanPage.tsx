@@ -9,7 +9,8 @@ import { cellKey, useTwinStore } from '../store/twin-store';
 import { LiveCam, NoMap, cornerZones } from './CornerFlow';
 import { useClock, useTaskBus } from './FieldPage';
 import { WorkPane } from './WorkPane';
-import { scanBlock, scanReply } from './scan-block';
+import { zoneCount, zoneFrom } from './corner-zones';
+import { frameText, mapWait, scanBlock, scanReply } from './scan-block';
 import './corner-flow.css';
 import './scan-page.css';
 
@@ -56,13 +57,11 @@ export default function ScanPage() {
   const at = world ? new Date(world.ts).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : null;
   const status = feed.scanning
     ? `팔이 둘러보는 중${pct != null ? ` · ${pct}%` : ''}`
-    : world && !worldReady
-      ? 'Spark가 3D 지도를 만드는 중'
-      : worldReady && !cornersReady
-        ? 'AI가 지도에서 프레임 코너를 찾는 중'
-        : worldReady
-          ? '사전 준비 끝 · 작업 화면에서 2단계 용접 구역 확인부터 한다'
-          : '아직 지도가 없다 · 주변 둘러보기를 누른다';
+    : !world
+      ? performance.now() < 15_000
+        ? '만들어 둔 3D 지도가 있는지 확인하는 중'
+        : '아직 지도가 없다 · 주변 둘러보기를 누른다'
+      : (mapWait(world, cornersReady, feed.now, feed.armPhase, performance.now()) ?? '사전 준비 끝 · 작업 화면에서 2단계 용접 구역 확인부터 한다');
 
   return (
     <div className="sp" data-testid="scan-page">
@@ -83,9 +82,9 @@ export default function ScanPage() {
           <div className="sp-head">
             <div>
               <div className="sp-h1">1 · 주위 인지 (사전 준비)</div>
-              <div className="sp-sub">시연 전에 한 번. 팔이 돌며 찍은 사진으로 Spark가 3D 지도를 만들고 프레임 코너를 찾는다</div>
+              <div className="sp-sub">시연 전에 한 번. 팔이 프레임 상단부까지 78곳을 찍고, Spark가 3D 지도를 만들어 프레임과 용접 구역을 찾는다</div>
             </div>
-            <button className="sp-scan" disabled={!canScan} onClick={() => feed.scan()} data-testid="scan-start">
+            <button className="sp-scan" disabled={!canScan} onClick={() => feed.scan('frame_top')} data-testid="scan-start">
               {feed.scanning ? `둘러보는 중… ${pct != null ? pct + '%' : ''}` : '주변 둘러보기'}
             </button>
           </div>
@@ -113,6 +112,8 @@ export default function ScanPage() {
               <dd>{at ?? '—'}</dd>
               <dt>지도</dt>
               <dd className="sp-mono">{world?.map_id ?? '—'}</dd>
+              <dt>프레임</dt>
+              <dd data-testid="scan-frame">{frameText(world)}</dd>
             </dl>
           </div>
           <div className="sp-card" data-testid="scan-video-card">
@@ -128,14 +129,14 @@ export default function ScanPage() {
           <div className="sp-card">
             <div className="sp-card-head">
               <b>찾은 용접 구역</b>
-              <span>{cornersReady ? `${zones.filter((z) => z.found).length}/${zones.length}` : worldReady ? '찾는 중…' : '—'}</span>
+              <span>{cornersReady ? zoneCount(zones) : worldReady ? '찾는 중…' : '—'}</span>
             </div>
             <div className="sp-zones" data-testid="scan-zones">
               {zones.map((z) => (
-                <figure key={z.id} data-found={z.found ? '1' : '0'}>
+                <figure key={z.id} data-found={zoneFrom(z, zones) === 'miss' ? '0' : '1'}>
                   {z.thumb ? <img src={`data:image/jpeg;base64,${z.thumb.jpg_b64}`} alt={`구역 ${z.id}`} /> : <i>그림 없음</i>}
                   <figcaption>
-                    <b>{z.id}</b> {z.found ? `찾음${z.moved_mm != null ? ` · ${Math.round(z.moved_mm)}mm` : ''}` : '못 찾음'}
+                    <b>{z.id}</b> {z.found ? `찾음${z.moved_mm != null ? ` · ${Math.round(z.moved_mm)}mm` : ''}` : zoneFrom(z, zones) === 'taught' ? '가르친 자리' : '못 찾음'}
                   </figcaption>
                 </figure>
               ))}

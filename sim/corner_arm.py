@@ -1,4 +1,4 @@
-"""가상 코너 팔(ADR 0050): 실물 팔(MIC 브리지)과 Spark(지도 · 코너 찾기) 자리를 대신해, 관제 서버가 실물과 같은 길로 돈다.
+"""가상 코너 팔(ADR 0053): 실물 팔(MIC 브리지)과 Spark(지도 · 코너 찾기) 자리를 대신해, 관제 서버가 실물과 같은 길로 돈다.
 
 서버·웹은 실물과 구별하지 않는다. 받는 것 · 보내는 것은 실물 브리지와 같은 토픽 · 계약이다.
 
@@ -448,7 +448,7 @@ class CornerArm:
 
 
 def make_parser() -> argparse.ArgumentParser:
-    ap = argparse.ArgumentParser(description="가상 코너 팔: 실물 팔 · Spark 자리에서 실물 기록을 재생한다(ADR 0050)")
+    ap = argparse.ArgumentParser(description="가상 코너 팔: 실물 팔 · Spark 자리에서 실물 기록을 재생한다(ADR 0053)")
     ap.add_argument("--broker", default="localhost")
     ap.add_argument("--port", type=int, default=1883)
     ap.add_argument("--site", default="ship-block")

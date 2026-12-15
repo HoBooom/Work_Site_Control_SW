@@ -47,7 +47,7 @@ innoworks/{site}/{cell}/vision/metrics   서버→웹  지연·신뢰도·외란
 innoworks/{site}/{cell}/alarm            서버→웹  QoS 1
 innoworks/{site}/{cell}/status           서버→웹  online/offline, retained, LWT
 innoworks/{site}/{cell}/cmd/{이름}        웹→서버  edit_start, edit_cancel, drag, approve, reject, confirm, scan, estop, resume. QoS 1
-                                         scan.mode(ADR 0050): patrol = 가르친 구역 바라보기 자세를 좌우로 돌아보고 한 구역을 제안(지도는 그대로), 없음·map = 지도 다시 만들기
+                                         scan.preset: around 하단부 · frame_top 상단부까지(ADR 0050) · zones 용접 구역 확인: 지도는 그대로, 팔이 구역만 본다(ADR 0051). 서버가 순찰 모드면 스스로도 시작한다(ADR 0053)
 innoworks/operator/{client_id}/heartbeat 웹→서버  1초마다, QoS 0
 innoworks/{site}/{cell}/arm/plan         젯슨 팔→서버  찾은 경로(픽셀), 결정 전까지 2초마다 같은 plan_id
 innoworks/{site}/{cell}/arm/frame        젯슨 팔→서버  카메라 JPEG 바이트(JSON 아님)

@@ -2,6 +2,7 @@ import mqtt from "mqtt";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   TOPIC_PREFIX,
+  type CmdScan,
   type LiveMap,
   type WorldPhoto,
   type WorldLive,
@@ -96,7 +97,9 @@ export function useLiveFeed({ liveMap = true }: { liveMap?: boolean } = {}) {
   const [armStep, setArmStep] = useState<{
     progress: number | null;
     step: string | null;
+    message?: string | null;
   }>({ progress: null, step: null });
+  const [asked, setAsked] = useState<CmdScan["preset"] | null>(null);
   const [notice, setNotice] = useState<{ text: string; at: number } | null>(
     null,
   );
@@ -212,6 +215,7 @@ export function useLiveFeed({ liveMap = true }: { liveMap?: boolean } = {}) {
           phase?: string;
           progress?: number;
           step?: string;
+          message?: string;
           joints_deg?: Record<string, number>;
         };
         const q = statusJoints(st.joints_deg, st.phase);
@@ -225,7 +229,7 @@ export function useLiveFeed({ liveMap = true }: { liveMap?: boolean } = {}) {
         if (st.phase === "running" || st.phase === "scanning")
           lastMove.current = at;
         setArmPhase(st.phase ?? null);
-        setArmStep({ progress: st.progress ?? null, step: st.step ?? null });
+        setArmStep({ progress: st.progress ?? null, step: st.step ?? null, message: st.message ?? null });
       } else if (name === "alarm") {
         const al = p as { code?: string; message?: string };
         if (al.code === "CMD_REJECTED" && al.message?.startsWith("scan"))
@@ -349,17 +353,18 @@ export function useLiveFeed({ liveMap = true }: { liveMap?: boolean } = {}) {
   const targetState =
     targetRx && worldRx && targetRx.map_id === worldRx.map.map_id ? targetRx : null;
   const targetLost = lostMap != null;
-  /** mode 없음 = 지도 다시 만들기(사전 준비), "patrol" = 구역을 좌우로 돌아보고 한 구역을 제안(ADR 0050) */
-  const scan = (mode?: "patrol") => {
+  /** 어디까지 둘러보나(ADR 0050): around = 하단부, frame_top = 프레임 상단부까지. 없으면 서버 기본 */
+  const scan = (preset?: CmdScan["preset"]) => {
     const c = client.current;
     if (!c || !cell) return;
     const cmd_id = crypto.randomUUID();
     c.publish(
       `${TOPIC_PREFIX}/${site}/${cell}/cmd/scan`,
-      JSON.stringify({ v: 1, ts: Date.now(), cmd_id, operator, ...(mode === "patrol" ? { mode } : {}) }),
+      JSON.stringify({ v: 1, ts: Date.now(), cmd_id, operator, ...(preset ? { preset } : {}) }),
       { qos: 1 },
     );
-    setNotice({ text: "둘러보기를 요청했다(서버 → 팔)", at: Date.now() });
+    setAsked(preset ?? null);
+    setNotice({ text: `${preset === "zones" ? "용접 구역 확인을" : "둘러보기를"} 요청했다(서버 → 팔)`, at: Date.now() });
   };
   const lat = rx ? latency(rx.map.ts, rx.at, now) : null;
   const stale = !rx || (lat?.ageMs ?? 0) > STALE_MS;
@@ -397,6 +402,8 @@ export function useLiveFeed({ liveMap = true }: { liveMap?: boolean } = {}) {
     worldRx,
     armJoints,
     armStep,
+    /** 이 화면에서 마지막으로 시킨 둘러보기 */
+    asked,
     notice,
     setNotice,
     frameUrl,

@@ -13,7 +13,7 @@
 ./x map <scan> --publish # 위 + 화면(world·world/photo·world/splat)에 낸다. world/look·weld는 내지 않는다
 ./x frame [scan…]        # 지도 점을 프레임 실측과 견준다(표 + data/rebuild/frame-map.png). 화면의 각재는 지도 계산이 스스로 낸다(world.frame)
 # 화면: http://localhost:5174/ = 작업 화면 · 로봇 트윈(왼쪽 패널에 인지 맵, ADR 0042) · /admin?view=prescan = 폰 영상 올려 사전 스캔 다시 만들기
-./x demo                # 최종 시연(이 맥만으로, http://localhost:5173/, ADR 0050): 스스로 돌아봄 → 구역 하나 제안(바라보며 대기) → 승인·거부·다른 구역 → 용접 → 결과 → /admin
+./x demo                # 최종 시연(이 맥만으로, http://localhost:5173/, ADR 0053): 스스로 돌아봄 → 구역 하나 제안(바라보며 대기) → 승인·거부·다른 구역 → 용접 → 결과 → /admin
                         #   팔 · Spark 자리는 가상 코너 팔(sim/corner_arm.py: 실물 기록 재생). CORNER_ARGS="--scan-speed 1" · PATROL_AUTO=0(스스로 돌지 않음). npm run demo:corner도 같다
 ./x demo joints [떠 둔 화면]   # 예전 시연: 연결부 A·B·C 중 C 제안 → 승인 → 트윈의 스파이더 용접 → 완료 알림(http://localhost:5173/?snap=frame-demo, ADR 0043)
 node tools/mock/record_demo.mjs   # ./x demo가 떠 있을 때: 제안 → 승인 → 용접 → 완료 → 합격을 1920×1080으로 녹화(data/demo/joint-demo.mp4)

@@ -98,7 +98,7 @@ function UnitPanel({ config, cellId, name }: { config: SiteConfig; cellId: strin
   const taskId = c?.task?.task_id ?? null;
   const corners = c?.proposal?.task_id === taskId ? (c?.proposal?.corners ?? null) : null;
   const needPick = !!corners?.length;
-  // 서버가 순찰 뒤 제안한 구역(ADR 0050): 사람이 따로 고르지 않았으면 이것이 고른 구역이다(바로 승인할 수 있다). 다른 구역을 누르면 그것으로 바뀐다
+  // 서버가 순찰 뒤 제안한 구역(ADR 0053): 사람이 따로 고르지 않았으면 이것이 고른 구역이다(바로 승인할 수 있다). 다른 구역을 누르면 그것으로 바뀐다
   const suggested = needPick && c?.proposal?.joint && corners?.some((z) => z.id === c.proposal?.joint?.id && z.ready) ? c.proposal.joint : null;
   const mine = pickedListFor(picks, cellId, taskId);
   const bySuggestion = !!suggested && !mine.length && !c?.task?.corner;
@@ -224,7 +224,7 @@ function UnitPanel({ config, cellId, name }: { config: SiteConfig; cellId: strin
           : live && state === 'idle'
             ? scanning
               ? '로봇이 용접 구역을 돌아보는 중이다. 끝나면 용접할 구역을 제안한다'
-              : '로봇의 제안을 기다리는 중 · 주변 둘러보기를 누르면 바로 다시 돌아본다'
+              : '로봇의 제안을 기다리는 중 · 용접 구역 확인을 누르면 바로 다시 돌아본다'
             : (HINT[state] ?? '');
   return (
     <div className="unit" data-testid="unit-panel" data-cell={cellId} data-state={state} data-pending={pending ? '1' : '0'}>

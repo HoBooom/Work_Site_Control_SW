@@ -1,4 +1,4 @@
-// 최종 시연(ADR 0050)을 화면에서 끝까지 돌려 본다. ./x demo가 떠 있을 때(5173) 돌린다.
+// 최종 시연(ADR 0053)을 화면에서 끝까지 돌려 본다. ./x demo가 떠 있을 때(5173) 돌린다.
 //   node tools/mock/check_corner_demo.mjs [--shots <폴더>] [--url http://localhost:5173/] [--width 1600] [--height 1000]
 // 순서(화면은 서버가 보낸 상태로만 바뀐다. 이 스크립트는 사람이 누를 단추만 누른다):
 //   1 스스로 돌아봄 → 구역 제안    2 거부 → 다시 돌아봄 → 다음 구역 제안    3 다른 구역을 골라 승인 → 용접 → 합격
@@ -69,7 +69,7 @@ for (let i = 0; i < 200; i++) {
   await sleep(500);
 }
 // 처음부터 보려고 한 번 돌아보게 한다(지금 제안이 있으면 닫힌다)
-await page.getByTestId('corner-scan').click();
+await page.getByTestId('corner-check').click();
 await sleep(1200);
 mark('주변 둘러보기 누름 → 로봇이 구역을 돌아본다', { 머리글: await text('corner-headline') });
 await sleep(2500);
@@ -121,7 +121,7 @@ await page.getByTestId('btn-approve').click();
 await waitState('running', 10_000);
 await sleep(6000);
 t = Date.now();
-await page.getByTestId('corner-scan').click();
+await page.getByTestId('corner-check').click();
 await waitState('idle', 10_000);
 const patrol4 = await waitState('proposed');
 const d = await suggested();

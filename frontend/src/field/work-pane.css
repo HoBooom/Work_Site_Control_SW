@@ -44,7 +44,7 @@
 .work-job[data-phase='done'] .work-job-cands i[data-on='1'] { background: #2a9d5c; }
 .work-inset[data-video='1'] { width: 46%; max-width: 300px; }
 .work-inset video { display: block; width: 100%; aspect-ratio: 750 / 470; object-fit: cover; background: #171a20; }
-/* 좁은 칸(구역 흐름에서 손목 카메라와 나란히, ADR 0050): 도움말 칩을 숨기고 단추를 작게 */
+/* 좁은 칸(구역 흐름에서 손목 카메라와 나란히, ADR 0053): 도움말 칩을 숨기고 단추를 작게 */
 .work-stage { container-type: inline-size; }
 @container (max-width: 430px) {
   .work-tip { display: none; }
