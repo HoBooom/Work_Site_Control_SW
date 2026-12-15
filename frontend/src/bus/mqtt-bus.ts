@@ -1,6 +1,6 @@
 import mqtt, { type MqttClient } from 'mqtt';
 import { TOPIC_PREFIX } from '../contracts/messages.gen';
-import { parseCellTopic } from './topics';
+import { busTopics, parseCellTopic } from './topics';
 import { validateCommand, validatePayload } from './validate';
 import type { CommandPayloads, CommandSuffix } from '../contracts/messages.gen';
 
@@ -64,7 +64,7 @@ export const defaultBrokerUrl = () => {
 
 /**
  * M5: MQTT 브로커 → store. 픽스처 재생기 자리를 대신한다(씬은 그대로).
- * `innoworks/{site}/#`를 구독하고, 셀 토픽 payload를 계약 스키마로 검사해 맞는 것만 store에 넣는다(contracts "검증은 받는 쪽").
+ * 사이트의 계약 셀 토픽(busTopics)을 구독하고, 셀 토픽 payload를 계약 스키마로 검사해 맞는 것만 store에 넣는다(contracts "검증은 받는 쪽").
  * 끊기면 1초마다 다시 붙는다. retained 메시지가 다시 와서 상태가 복구된다(DY-08).
  */
 export function connectBus({ url, site, operator = 'op-anon', apply, now, onChange }: Options): Bus {
@@ -87,7 +87,7 @@ export function connectBus({ url, site, operator = 'op-anon', apply, now, onChan
   });
   client.on('connect', () => {
     stats.state = 'connected';
-    client.subscribe(`${TOPIC_PREFIX}/${site}/#`, { qos: 1 });
+    client.subscribe(busTopics(site, import.meta.env.VITE_BUS_LIVE_MAP !== '0'), { qos: 1 });
     changed();
   });
   client.on('reconnect', () => {
