@@ -1023,9 +1023,9 @@ export interface CmdScan {
    */
   reason?: string;
   /**
-   * 어디까지 둘러보나(ADR 0050). around = 하단부 59곳(작업 화면 · 로봇 트윈), frame_top = 프레임 상단부까지 78곳(주위 인지 · 사전 준비). 없으면 서버 기본(WELD_SCAN_PRESET)
+   * 어디까지 둘러보나(ADR 0050). around = 하단부 59곳, frame_top = 프레임 상단부까지 78곳(주위 인지 · 사전 준비), zones = 용접 구역 확인: 3D 지도는 그대로 두고 찾아 둔 구역만 하나씩 바라본다(작업 화면, ADR 0051). 없으면 서버 기본(WELD_SCAN_PRESET)
    */
-  preset?: 'around' | 'frame_top';
+  preset?: 'around' | 'frame_top' | 'zones';
 }
 
 /**

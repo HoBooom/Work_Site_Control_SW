@@ -97,7 +97,9 @@ export function useLiveFeed({ liveMap = true }: { liveMap?: boolean } = {}) {
   const [armStep, setArmStep] = useState<{
     progress: number | null;
     step: string | null;
+    message?: string | null;
   }>({ progress: null, step: null });
+  const [asked, setAsked] = useState<CmdScan["preset"] | null>(null);
   const [notice, setNotice] = useState<{ text: string; at: number } | null>(
     null,
   );
@@ -213,6 +215,7 @@ export function useLiveFeed({ liveMap = true }: { liveMap?: boolean } = {}) {
           phase?: string;
           progress?: number;
           step?: string;
+          message?: string;
           joints_deg?: Record<string, number>;
         };
         const q = statusJoints(st.joints_deg, st.phase);
@@ -226,7 +229,7 @@ export function useLiveFeed({ liveMap = true }: { liveMap?: boolean } = {}) {
         if (st.phase === "running" || st.phase === "scanning")
           lastMove.current = at;
         setArmPhase(st.phase ?? null);
-        setArmStep({ progress: st.progress ?? null, step: st.step ?? null });
+        setArmStep({ progress: st.progress ?? null, step: st.step ?? null, message: st.message ?? null });
       } else if (name === "alarm") {
         const al = p as { code?: string; message?: string };
         if (al.code === "CMD_REJECTED" && al.message?.startsWith("scan"))
@@ -360,7 +363,8 @@ export function useLiveFeed({ liveMap = true }: { liveMap?: boolean } = {}) {
       JSON.stringify({ v: 1, ts: Date.now(), cmd_id, operator, ...(preset ? { preset } : {}) }),
       { qos: 1 },
     );
-    setNotice({ text: "둘러보기를 요청했다(서버 → 팔)", at: Date.now() });
+    setAsked(preset ?? null);
+    setNotice({ text: `${preset === "zones" ? "용접 구역 확인을" : "둘러보기를"} 요청했다(서버 → 팔)`, at: Date.now() });
   };
   const lat = rx ? latency(rx.map.ts, rx.at, now) : null;
   const stale = !rx || (lat?.ageMs ?? 0) > STALE_MS;
@@ -398,6 +402,8 @@ export function useLiveFeed({ liveMap = true }: { liveMap?: boolean } = {}) {
     worldRx,
     armJoints,
     armStep,
+    /** 이 화면에서 마지막으로 시킨 둘러보기 */
+    asked,
     notice,
     setNotice,
     frameUrl,

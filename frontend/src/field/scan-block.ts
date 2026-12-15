@@ -12,16 +12,16 @@ export function scanBlock(task: string): string | null {
 const REPLY_MS = 15_000;
 
 /** 둘러보기를 누른 뒤 사람에게 보여 줄 글. 거절은 다시 누를 때까지 남긴다(잠깐 떴다 사라지면 안 눌린 것처럼 보인다) */
-export function scanReply(notice: { text: string; at: number } | null, now: number, armPhase: string | null): string | null {
+export function scanReply(notice: { text: string; at: number } | null, now: number, armPhase: string | null, what = '둘러보기'): string | null {
   if (!notice || armPhase === 'scanning') return null;
   const why = /^scan 거부: (.*)$/s.exec(notice.text)?.[1];
   if (why) {
     if (/작업 중\(\w+\)/.test(why)) return '둘러보기 거절됨 · 로봇 서버가 아직 예전 코드라 작업 중에는 둘러보기를 받지 않는다(서버 업데이트 필요)';
-    if (/계약에 맞지 않는/.test(why)) return '둘러보기 거절됨 · 로봇 서버가 아직 상단부 둘러보기를 모른다(서버 업데이트 필요)';
-    return `둘러보기를 못 했다 · ${why}`;
+    if (/계약에 맞지 않는/.test(why)) return `${what} 거절됨 · 로봇 서버가 아직 이 명령을 모른다(서버 업데이트 필요)`;
+    return `${what}${what === '둘러보기' ? '를' : '을'} 못 했다 · ${why}`;
   }
-  if (armPhase === 'running' || armPhase === 'stopped') return '하던 용접을 멈추고 쉬는 자세로 돌아가는 중 · 이어서 둘러본다';
-  return now - notice.at < REPLY_MS ? notice.text : '둘러보기를 요청했지만 팔이 움직이지 않는다 · 서버와 팔 연결을 확인한다';
+  if (armPhase === 'running' || armPhase === 'stopped') return '하던 용접을 멈추고 쉬는 자세로 돌아가는 중 · 이어서 ' + (what === '둘러보기' ? '둘러본다' : `${what}을 한다`);
+  return now - notice.at < REPLY_MS ? notice.text : `${what}${what === '둘러보기' ? '를' : '을'} 요청했지만 팔이 움직이지 않는다 · 서버와 팔 연결을 확인한다`;
 }
 
 /** 둘러보기 지도가 찾은 프레임(world.frame, ADR 0037)을 한 줄로. 상단부까지 둘러봐야(frame_top) 찾는다 */

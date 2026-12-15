@@ -234,10 +234,12 @@ export async function startMockServer(opts = {}) {
       if (demo && cell === corner && name === 'scan') {
         const task = u.taskId;
         const busy = demo.scanning;
-        const out = busy ? null : supersede(u); // 어느 단계든 하던 작업을 닫고 둘러본다(ADR 0049)
-        const why = busy ? '이미 둘러보는 중이다' : out ? demo.scan() : u.state === 'estopped' ? '긴급정지 상태다. 안전을 확인하고 재개한 뒤에 한다' : '불합격이 이어져 멈췄다. 관리자가 확인하고 재개한 뒤에 한다';
+        const zones = payload.preset === 'zones';
+        const noMap = zones && !demo.corners ? '아직 3D 지도의 용접 구역이 없다. 주위 인지 · 사전 준비에서 먼저 둘러본다' : null;
+        const out = busy || noMap ? null : supersede(u); // 어느 단계든 하던 작업을 닫고 둘러본다(ADR 0049)
+        const why = busy ? '이미 둘러보는 중이다' : noMap ? noMap : out ? (zones ? demo.zones() : demo.scan()) : u.state === 'estopped' ? '긴급정지 상태다. 안전을 확인하고 재개한 뒤에 한다' : '불합격이 이어져 멈췄다. 관리자가 확인하고 재개한 뒤에 한다';
         if (out) {
-          if (task) eps?.command(u, 'reject', { operator: payload.operator, reason: '주변 둘러보기로 중단' }, task);
+          if (task) eps?.command(u, 'reject', { operator: payload.operator, reason: zones ? '용접 구역 확인으로 중단' : '주변 둘러보기로 중단' }, task);
           sendAll(cell, out);
         }
         if (log) console.log(`[mock] ${cell} scan → ${why ?? `둘러보기 시작(시연, ${payload.preset ?? '기본'})`}`);

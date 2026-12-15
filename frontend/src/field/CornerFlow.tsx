@@ -4,7 +4,7 @@ import type { LiveFeed } from '../live/use-live-feed';
 import type { CellVisualState } from '../scene/cell-view';
 import type { CellState } from '../store/twin-store';
 import { WorkPane } from './WorkPane';
-import { CORNER_STEPS, cornerSteps } from './corner-steps';
+import { CORNER_STEPS, cornerSteps, zoneCheck } from './corner-steps';
 import { mergeZones, zoneTag, type Zone } from './corner-zones';
 import { SeamEditor } from './SeamEditor';
 import { scanBlock, scanReply } from './scan-block';
@@ -80,7 +80,8 @@ export function LiveCam({ zones = [], picked = null, showSeams = false }: { zone
         <div className="cf-cam-empty">카메라 영상 기다리는 중</div>
       )}
       <span className="cf-cam-label">② 손목 카메라 · 실시간</span>
-      {feed.scanning && <span className="cf-tag">둘러보기 {scanPct != null ? `${scanPct}%` : ''}</span>}
+      {feed.scanning && !zoneCheck(feed.armStep.message, feed.armPhase) && <span className="cf-tag">둘러보기 {scanPct != null ? `${scanPct}%` : ''}</span>}
+      {zoneCheck(feed.armStep.message, feed.armPhase) && !running && <span className="cf-tag">{zoneCheck(feed.armStep.message, feed.armPhase)}</span>}
       {running && <span className="cf-tag cf-tag-hot">용접 중 · {STEP_KO[feed.armStep.step ?? ''] ?? feed.armStep.step ?? ''}</span>}
     </div>
   );
@@ -129,8 +130,17 @@ export function CornerFlow({
     if (scanning) setNotice?.(null);
   }, [scanning, setNotice]);
   if (!feed) return null;
-  const reply = scanReply(feed.notice, feed.now, feed.armPhase);
-  const steps = cornerSteps({ task, armPhase: feed.armPhase, worldReady, cornersReady });
+  const reply = scanReply(feed.notice, feed.now, feed.armPhase, '용접 구역 확인');
+  const steps = cornerSteps({
+    task,
+    armPhase: feed.armPhase,
+    worldReady,
+    cornersReady,
+    armMessage: feed.armStep.message,
+    askedZones: feed.asked === 'zones',
+  });
+  const checking = task === 'idle' && !!zoneCheck(feed.armStep.message, feed.armPhase);
+  const zoneBlock = scanBlock(task) ?? (worldReady && cornersReady ? null : '3D 지도가 아직 없다 · 주위 인지 · 사전 준비에서 먼저 둘러본다');
   const doing = task === 'running' ? (c?.task?.corner ?? picked) : null;
   const doneN = task === 'running' || task === 'paused' || task === 'estopped' ? (c?.task?.corners_done ?? 0) : task === 'completed' ? pickedList.length : 0;
   const mapAt = feed.worldRx?.map?.phase === 'ready' ? new Date(feed.worldRx.map.ts).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) : null;
@@ -161,25 +171,23 @@ export function CornerFlow({
           {task === 'running' && pickedList.length > 1 && doing ? ` · ${doing} (${Math.min(doneN + 1, pickedList.length)}/${pickedList.length})` : ''}
         </div>
       </div>
-
-      <div className="cf-label cf-label-scan">
-        <span>① 인지 맵 · 팔이 관절값대로 움직인다</span>
-        <button
-          type="button"
-          className="cf-scan"
-          disabled={feed.conn !== 'connected' || feed.scanning || !!scanBlock(task)}
-          title={scanBlock(task) ?? '하단부 59곳만 다시 둘러본다. 하던 작업은 닫는다. 상단부까지는 주위 인지 · 사전 준비에서'}
-          onClick={() => feed.scan('around')}
-          data-testid="corner-scan"
-        >
-          {feed.scanning ? '둘러보는 중…' : '주변 둘러보기 (하단부)'}
-        </button>
-      </div>
+      <button
+        type="button"
+        className={`cf-check${steps.current === 1 && !checking ? ' on' : ''}`}
+        disabled={feed.conn !== 'connected' || feed.scanning || checking || !!zoneBlock}
+        title={zoneBlock ?? '팔이 하단 용접 구역만 하나씩 보고 돌아온다. 3D 지도는 다시 만들지 않는다. 하던 작업은 닫는다'}
+        onClick={() => feed.scan('zones')}
+        data-testid="corner-check"
+      >
+        {checking ? '용접 구역 확인 중…' : feed.scanning ? '둘러보는 중…' : '용접 구역 확인'}
+      </button>
       {reply && (
-        <p className="cf-note" role="status" data-testid="corner-scan-reply">
+        <p className="cf-note" role="status" data-testid="corner-check-reply">
           {reply}
         </p>
       )}
+
+      <div className="cf-label">① 인지 맵 · 팔이 관절값대로 움직인다</div>
       {feed.scene ? <WorkPane steps={false} inset={false} /> : <NoMap />}
       {seam && picked ? (
         <>

@@ -292,15 +292,15 @@ class Runtime:
         elif u.state == "paused" and u.pause_code == "FAIL_STREAK":
             why = "불합격이 이어져 멈췄다. 관리자가 확인하고 재개한 뒤에 한다"
         else:
-            why = ask(cell, dry=True)
+            why = ask(cell, dry=True, preset=payload.get("preset"))
         if why:
             log.info("%s scan → 거부: %s", cell, why)
             self._send(cell, [m.alarm(u, "warning", "CMD_REJECTED", f"scan 거부: {why}", cmd_id=payload.get("cmd_id"))])
             return
         was = u.state
         # 먼저 예약한다: 작업을 닫는 순간 옛 지도로 새 제안이 나오지 않게
-        ask(cell, moving=was in ("running", "paused"), preset=payload.get("preset"))  # 사전 준비 = 상단부까지, 작업 화면 = 하단부(ADR 0050)
-        await self._apply(cell, m.supersede(u, "주변 둘러보기로 중단", payload.get("operator")))
+        ask(cell, moving=was in ("running", "paused"), preset=payload.get("preset"))  # 사전 준비 = 상단부까지(ADR 0050), 작업 화면 = 구역 확인(ADR 0051)
+        await self._apply(cell, m.supersede(u, "용접 구역 확인으로 중단" if payload.get("preset") == "zones" else "주변 둘러보기로 중단", payload.get("operator")))
         log.info("%s scan → 둘러보기 시작(%s에서, %s)", cell, was, payload.get("preset") or "기본")
 
     def scan(self, cell: str | None, payload: dict) -> None:
