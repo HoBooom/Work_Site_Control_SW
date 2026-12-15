@@ -163,16 +163,24 @@ def propose(u: Unit, path_px: list[Pt], confidence: float, joint: dict | None = 
     return Result(True, [state_msg(u), proposal_msg(u)], [("record", "proposed", {"frame_id": frame})])
 
 
-def refresh_corners(u: Unit, path_px: list[Pt], confidence: float, corners: list[dict]) -> Result:
-    """승인 대기 중에 다시 둘러봤다(ADR 0047): 같은 작업을 둔 채 구역 목록만 새 지도의 것으로 바꾼다. 거부·닫지 못함 기록이 생기지 않는다"""
-    if u.state not in ("proposed", "editing") or not u.proposal or not u.proposal.corners:
+def supersede(u: Unit, reason: str, operator: str | None = None) -> Result:
+    """사람이 주변 둘러보기를 눌렀다(ADR 0049): 어느 단계든 하던 작업을 까닭과 함께 닫고 처음(주위 인지)으로. 긴급정지는 사람이 먼저 푼다.
+    용접 중이었으면 팔을 멈춘다(effects 'stop')"""
+    if u.state == "estopped":
         return Result(False)
-    path = [list(map(float, q)) for q in path_px]
-    new = {"path_px": path, "path": to_mm(u.H, path), "confidence": round(float(confidence), 4), "corners": corners}
-    u.proposal = replace(u.proposal, **new)
-    if u.edit_from:
-        u.edit_from = replace(u.edit_from, **new)
-    return Result(True, [proposal_msg(u)])
+    was, task, code = u.state, u.task_id, u.pause_code
+    u.state, u.task_id, u.proposal, u.edit_from, u.progress, u.done = "idle", None, None, None, 0.0, 0.0
+    u.resume_to = u.pause_code = None
+    u.corner, u.corners, u.corners_done = None, None, 0
+    out = [state_msg(u)] + ([snap_cleared(u)] if was == "editing" else [])
+    if was == "paused" and code:
+        out.append(alarm(u, "warning", code, "둘러보기로 작업을 닫았다", False, pause_id(u, code)))
+    effects: list[tuple] = [("stop",)] if was == "running" else []
+    if task:
+        if was in ("proposed", "editing"):
+            effects.append(("reject", task))
+        effects.append(("record", "rejected_plan", {"task_id": task, "reason": reason, "operator": operator}))
+    return Result(True, out, effects + [("reset",)])
 
 
 def _reject(u: Unit, name: str, payload: dict, why: str) -> Result:

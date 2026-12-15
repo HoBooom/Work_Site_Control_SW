@@ -17,6 +17,11 @@ describe('cornerSteps', () => {
     expect(cornerSteps({ ...base, task: 'running' }).current).toBe(3);
     expect(cornerSteps({ ...base, task: 'completed' }).current).toBe(4);
   });
+  it('용접 중에 둘러보기를 누르면 작업이 닫히고 주위 인지로 돌아간다', () => {
+    const v = cornerSteps({ ...base, worldReady: true, cornersReady: true, armPhase: 'running' });
+    expect(v.current).toBe(0);
+    expect(v.headline).toContain('멈추고');
+  });
   it('멈춤은 위에 크게', () => {
     const v = cornerSteps({ ...base, task: 'estopped' });
     expect(v.halted).toBe('estopped');

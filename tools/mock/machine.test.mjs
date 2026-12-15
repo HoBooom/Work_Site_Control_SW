@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import Ajv from 'ajv';
 import { apply, homography, snapToSeam } from './geometry.mjs';
-import { RUN_MS, command, createUnit, pause, propose, proposeCorners, tick } from './machine.mjs';
+import { RUN_MS, command, createUnit, pause, propose, proposeCorners, supersede, tick } from './machine.mjs';
 
 const root = new URL('../../', import.meta.url);
 const ajv = new Ajv({ strict: true });
@@ -242,5 +242,17 @@ describe('코너 용접 시연(ADR 0044)', () => {
     const a = command(u, 'approve', { ...base, corner: 'A' }, 0);
     assertContract(a.out);
     assert.equal(a.out.find((m) => m.suffix === 'task/state').payload.corner, 'A');
+  });
+  it('둘러보기를 누르면 어느 단계든 작업을 닫고, 긴급정지면 그대로 둔다(ADR 0049)', () => {
+    const u = createUnit({ cell: 'spider-1', frame });
+    proposeCorners(u, corners);
+    command(u, 'approve', { task_id: u.taskId, cmd_id: 'c1', operator: 'op', corner: 'A' }, 0);
+    assert.equal(u.state, 'running');
+    assertContract(supersede(u));
+    assert.equal(u.state, 'idle');
+    assert.equal(u.taskId, null);
+    command(u, 'estop', { cmd_id: 'c2', operator: 'op' }, 0);
+    assert.equal(supersede(u), null);
+    assert.equal(u.state, 'estopped');
   });
 });

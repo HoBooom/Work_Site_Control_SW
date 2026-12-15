@@ -206,6 +206,16 @@ export function command(u, name, payload, now) {
   }
 }
 
+/** 사람이 둘러보기를 눌렀다(ADR 0049): 어느 단계든 하던 작업을 닫고 처음으로(서버 task/machine.py supersede와 같다). 긴급정지면 null */
+export function supersede(u) {
+  if (u.state === 'estopped' || (u.state === 'paused' && u.pauseCode === 'FAIL_STREAK')) return null;
+  const out = u.state === 'editing' ? [snapCleared(u)] : [];
+  if (u.state === 'paused' && u.pauseCode) out.push(alarm(u, 'warning', u.pauseCode, '둘러보기로 작업을 닫았다', false, { alarm_id: `${u.cell}-heartbeat` }));
+  if (u.proposal?.corners) u.corner = true; // 코너 시연 셀: 스스로 제안하지 않고 새 지도의 구역을 기다린다
+  Object.assign(u, { state: 'idle', taskId: null, proposal: null, pauseCode: null, resumeTo: null, progress: 0 });
+  return [stateMsg(u), ...out];
+}
+
 /** 웹 heartbeat가 끊기면 실행 중인 로봇을 일시정지한다 */
 export function pause(u, why) {
   if (u.state !== 'running') return [];

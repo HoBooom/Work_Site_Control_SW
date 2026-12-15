@@ -275,7 +275,7 @@ def test_arm_latency_becomes_metric(h):
 
 
 def test_scan_goes_to_idle_arm_only(h):
-    """작업 전 둘러보기(cmd/scan, ADR 0019): 쉬는 팔에만 arm/scan. 승인 대기 중·꺼진 팔·Mock 로봇은 거부 알람"""
+    """작업 전 둘러보기(cmd/scan, ADR 0019): 쉬는 팔에 바로 arm/scan. 둘러보는 중·꺼진 팔·Mock 로봇은 거부 알람(승인 대기·용접 중은 아래 ADR 0049 검사)"""
     h.cmd("scan")
     assert not h.out("arm/scan") and h.out("alarm")[-1]["code"] == "CMD_REJECTED", "팔이 꺼져 있으면(상태가 안 오면) 거부"
     h.arm("arm/status", status("searching"))
@@ -289,7 +289,7 @@ def test_scan_goes_to_idle_arm_only(h):
     assert h.unit.state == "proposed"
     n = len(h.out("arm/scan"))
     h.cmd("scan")
-    assert len(h.out("arm/scan")) == n and "작업 중" in h.out("alarm")[-1]["message"], "승인 대기 중에는 둘러보지 않는다"
+    assert len(h.out("arm/scan")) == n and "이미 둘러보는 중" in h.out("alarm")[-1]["message"] and h.unit.state == "proposed"
     h.run(h.rt.command("spider-2", "scan", {**OP}))
     assert "둘러보기를 하지 않는다" in [m["payload"] for c, m in h.sent if c == "spider-2" and m["suffix"] == "alarm"][-1]["message"]
 
@@ -465,6 +465,7 @@ def test_target_lost_withdraws_proposal_and_limits(h):
     h.arm("arm/status", status("searching"))
     h.cmd("scan")
     sid = h.out("arm/scan")[-1]["scan_id"]
+    h.arm("arm/status", status("scanning"))
     h.arm("arm/status", status("waiting", plan_id="p-1"))
     h.arm("arm/plan", plan())
     h.run(h.rt.propose("spider-1"))
@@ -659,65 +660,165 @@ def test_corners_contract_routes():
     assert w["kind"] == "corners" and w["spec"].schema == "world-corners"
 
 
-def _waiting_corners(h):
-    """미리 만든 지도로 코너 제안이 승인을 기다리는 상태"""
+# ── 언제든 둘러보기(ADR 0049) ──
+REST = [-12.0, -114.0, 21.5, 111.0, -5.0]  # corner_files의 쉬는 자세와 같게 아래에서 써 둔다
+
+
+def _at(q):
+    return dict(zip(arm_mqtt.JOINTS, q))
+
+
+def _waiting(h):
+    """미리 만든 지도로 코너 제안이 승인을 기다린다"""
+    import json
+    from pathlib import Path
+
+    Path(h.robot.rest_q_file).write_text(json.dumps(REST))
     h.robot.premap = h.robot.link.premap = True
     h.robot.link.rearm = h.robot._rearm
-    h.arm("arm/status", status("searching"))
+    h.arm("arm/status", status("searching", joints_deg=_at(REST)))
     h.rt.corners_message("spider-1", corners_msg("scan-morning"))
     h.run(h.rt.propose("spider-1"))
     assert h.unit.state == "proposed"
     return h.unit.task_id
 
 
-def test_scan_while_waiting_keeps_task_and_refreshes_corners(corner_files, monkeypatch):
-    """승인 대기 중 둘러보기(ADR 0047): 작업은 닫히지 않고, 둘러보는 동안 승인은 막히고, 새 지도의 구역으로 바뀐다"""
-    h = corner_files
-    monkeypatch.setattr(arm_mqtt, "PLAN_GONE_MS", 0)
-    tid = _waiting_corners(h)
-    h.cmd("scan")
+def _finish_scan(h):
+    """보낸 둘러보기를 끝까지 돌리고 새 지도의 구역을 받는다"""
     sid = h.out("arm/scan")[-1]["scan_id"]
-    h.cmd("approve", task_id=tid, corners=["A"])
-    assert h.unit.state == "proposed" and not h.out("arm/decision"), "팔이 시작을 알리기 전에도 승인을 받지 않는다"
     h.arm("arm/status", status("scanning", progress=0.5))
-    h.run(h.rt.tick())
-    h.run(h.rt.tick())
-    assert h.unit.state == "proposed" and h.unit.task_id == tid, "둘러보는 동안 제안이 닫히지 않는다"
-    h.cmd("approve", task_id=tid, corners=["A"])
-    assert h.unit.state == "proposed" and "둘러보는 중" in h.out("alarm")[-1]["message"]
-    n = len(h.out("arm/scan"))
-    h.cmd("scan")
-    assert len(h.out("arm/scan")) == n, "두 번 시키지 않는다"
-    h.arm("arm/status", status("searching"))
-    n = len(h.out("task/proposal"))
-    h.rt.corners_message("spider-1", corners_msg(sid))
-    assert len(h.out("task/proposal")) == n + 1 and h.out("task/proposal")[-1]["task_id"] == tid
-    h.run(h.rt.tick())
-    h.run(h.rt.tick())
-    assert h.unit.state == "proposed" and h.unit.task_id == tid
-    h.cmd("approve", task_id=tid, corners=["B"])
-    d = h.out("arm/decision")[-1]
-    assert h.unit.state == "running" and d["trace"]["corner"] == "B" and sid[:20] in d["plan_id"], "새 지도의 경로로 간다"
-    n = len(h.out("arm/scan"))
-    h.cmd("scan")
-    assert len(h.out("arm/scan")) == n, "용접 중에는 둘러보지 않는다"
-
-
-def test_scan_finding_nothing_withdraws_old_corners(corner_files):
-    """다시 둘러봤는데 구역이 없으면 옛 지도의 제안을 거두고 다시 내지 않는다"""
-    h = corner_files
-    tid = _waiting_corners(h)
-    h.cmd("scan")
-    sid = h.out("arm/scan")[-1]["scan_id"]
-    h.arm("arm/status", status("scanning"))
-    h.arm("arm/status", status("searching"))
-
-    async def go():
-        h.rt.corners_message("spider-1", {"v": 1, "ts": 1, "map_id": sid, "status": "none", "corners": []})
-        for _ in range(5):
-            await asyncio.sleep(0)
-
-    h.run(go())
-    assert h.unit.state == "idle" and tid
     h.run(h.rt.propose("spider-1"))
-    assert h.unit.state == "idle", "옛 지도로 다시 제안하지 않는다"
+    assert h.unit.state == "idle", "둘러보는 동안 옛 지도로 제안하지 않는다"
+    h.arm("arm/status", status("searching", joints_deg=_at(REST)))
+    h.run(h.rt.propose("spider-1"))
+    assert h.unit.state == "idle", "새 지도의 구역이 올 때까지 기다린다"
+    h.rt.corners_message("spider-1", corners_msg("scan-morning"))
+    h.run(h.rt.propose("spider-1"))
+    assert h.unit.state == "idle", "다시 온 옛 지도의 구역은 받지 않는다"
+    h.rt.corners_message("spider-1", corners_msg(sid))
+    h.run(h.rt.propose("spider-1"))
+    assert h.unit.state == "proposed" and h.unit.proposal.corners
+
+
+@pytest.mark.parametrize("stage", ["proposed", "editing", "completed"])
+def test_scan_from_resting_stages_starts_at_once(corner_files, stage):
+    h = corner_files
+    tid = _waiting(h)
+    if stage == "editing":
+        h.cmd("edit_start", task_id=tid)
+    elif stage == "completed":
+        h.cmd("approve", task_id=tid, corners=["A"])
+        h.arm("arm/status", status("running", task_id=tid, progress=0.5))
+        h.arm("arm/status", status("done", task_id=tid, progress=1.0))
+        h.run(h.rt.tick())
+        h.arm("arm/status", status("searching", joints_deg=_at(REST)))
+    assert h.unit.state == stage
+    h.cmd("scan")
+    assert len(h.out("arm/scan")) == 1 and not h.out("arm/look"), "팔이 쉬고 있으면 바로 시작한다"
+    assert h.unit.state == "idle" and h.out("task/state")[-1]["task_id"] is None, "하던 작업은 닫힌다(1단계로)"
+    h.cmd("scan")
+    assert len(h.out("arm/scan")) == 1 and "이미 둘러보는 중" in h.out("alarm")[-1]["message"]
+    _finish_scan(h)
+    assert h.unit.task_id != tid
+
+
+def test_scan_while_welding_stops_returns_then_scans(corner_files, monkeypatch):
+    """용접 중: 멈춤 → 쉬는 자세 확인 → 둘러보기. 멈춘 자리에서 바로 돌지 않는다"""
+    monkeypatch.setattr(arm_mqtt, "SETTLE_MS", 0)
+    h = corner_files
+    tid = _waiting(h)
+    h.cmd("approve", task_id=tid, corners=["A", "B"])
+    h.arm("arm/status", status("running", task_id=tid, progress=0.5))
+    h.cmd("scan")
+    assert h.out("arm/stop")[-1]["reason"] == "pause" and h.unit.state == "idle"
+    h.run(h.rt.tick())
+    assert not h.out("arm/scan") and not h.out("arm/look"), "아직 움직이는 중"
+    off = [v + 20 for v in REST]
+    h.arm("arm/status", status("stopped", task_id=tid))
+    h.arm("arm/status", status("searching", joints_deg=_at(off)))
+    h.run(h.rt.tick())
+    look = h.out("arm/look")[-1]
+    assert look["joints_deg"] == _at(REST) and not h.out("arm/scan"), "먼저 쉬는 자세로"
+    h.run(h.rt.tick())
+    h.arm("arm/status", status("scanning", step="look"))
+    h.run(h.rt.tick())
+    assert not h.out("arm/scan")
+    h.arm("arm/status", status("searching", message="쉬는 자리 바라보는 중", joints_deg=_at(REST)))
+    h.run(h.rt.tick())
+    assert len(h.out("arm/scan")) == 1 and len(h.out("arm/decision")) == 1, "다음 코너는 보내지 않는다"
+    _finish_scan(h)
+
+
+def test_scan_not_sent_when_arm_does_not_reach_rest(corner_files, monkeypatch):
+    monkeypatch.setattr(arm_mqtt, "SETTLE_MS", 0)
+    h = corner_files
+    tid = _waiting(h)
+    h.cmd("approve", task_id=tid, corners=["A"])
+    h.arm("arm/status", status("running", task_id=tid))
+    h.cmd("scan")
+    off = _at([v + 20 for v in REST])
+    h.arm("arm/status", status("searching", joints_deg=off))
+    h.run(h.rt.tick())
+    h.arm("arm/status", status("scanning", step="look"))
+    h.arm("arm/status", status("searching", message="부하가 크다", joints_deg=off))
+    h.run(h.rt.tick())
+    assert not h.out("arm/scan") and "쉬는 자세로 돌아오지 못했다" in h.out("alarm")[-1]["message"]
+    assert h.robot.req is None and not h.robot.link.hold
+
+
+def test_scan_refused_keeps_task(corner_files, monkeypatch):
+    """긴급정지·팔 꺼짐·불합격 연속이면 거절하고 작업은 그대로"""
+    h = corner_files
+    tid = _waiting(h)
+    with monkeypatch.context() as mp:
+        mp.setattr(arm_mqtt, "ALIVE_MS", -1)
+        h.cmd("scan")
+        assert h.unit.state == "proposed" and "응답하지 않는다" in h.out("alarm")[-1]["message"]
+    h.cmd("estop")
+    h.cmd("scan")
+    assert h.unit.state == "estopped" and "긴급정지" in h.out("alarm")[-1]["message"]
+    h.unit.state, h.unit.pause_code = "paused", "FAIL_STREAK"
+    h.cmd("scan")
+    assert h.unit.state == "paused" and h.unit.task_id == tid and not h.out("arm/scan")
+
+
+def test_scan_failure_or_no_answer_goes_back_to_old_map(corner_files, monkeypatch):
+    h = corner_files
+    _waiting(h)
+    h.cmd("scan")
+    h.arm("arm/status", status("scanning"))
+    h.arm("arm/status", status("searching", message="정지 명령(pause)", joints_deg=_at(REST)))
+    h.run(h.rt.tick())
+    assert "도중에 그만뒀다" in h.out("alarm")[-1]["message"]
+    h.run(h.rt.propose("spider-1"))
+    assert h.unit.state == "proposed", "옛 지도로 계속 일할 수 있다"
+    h.cmd("scan")
+    monkeypatch.setattr(arm_mqtt, "SCAN_ACK_MS", -1)
+    h.run(h.rt.tick())
+    assert "시작하지 않았다" in h.out("alarm")[-1]["message"] and not h.robot.link.hold
+
+
+def test_estop_cancels_waiting_scan(corner_files, monkeypatch):
+    monkeypatch.setattr(arm_mqtt, "SETTLE_MS", 0)
+    h = corner_files
+    tid = _waiting(h)
+    h.cmd("approve", task_id=tid, corners=["A"])
+    h.arm("arm/status", status("running", task_id=tid))
+    h.cmd("scan")
+    h.cmd("estop")
+    h.arm("arm/status", status("searching", joints_deg=_at(REST)))
+    h.run(h.rt.tick())
+    assert not h.out("arm/scan") and h.unit.state == "estopped"
+
+
+def test_scan_from_paused_clears_alarm(corner_files):
+    h = corner_files
+    tid = _waiting(h)
+    h.cmd("approve", task_id=tid, corners=["A"])
+    h.arm("arm/status", status("running", task_id=tid))
+    h.arm("arm/status", status("failed", task_id=tid, message="부하"))
+    h.run(h.rt.tick())
+    assert h.unit.state == "paused"
+    h.cmd("scan")
+    a = h.out("alarm")[-1]
+    assert h.unit.state == "idle" and a["code"] == "ROBOT_FAULT" and a["active"] is False and h.robot.req["stage"] == "settle"

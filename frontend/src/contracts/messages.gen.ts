@@ -1002,7 +1002,7 @@ export interface CmdResume {
 }
 
 /**
- * 주변 둘러보기(ADR 0019). 팔이 쉬고 있을 때만 받는다(작업 중이면 서버가 CMD_REJECTED 알람). 웹→서버, QoS 1, retained 금지. 토픽: innoworks/{site}/{cell}/cmd/scan
+ * 주변 둘러보기(ADR 0019). 언제든 받는다(ADR 0049): 하던 작업은 닫고, 용접 중이면 멈추고 쉬는 자세로 돌아온 뒤 둘러본다. 긴급정지·팔 꺼짐·이미 둘러보는 중이면 CMD_REJECTED 알람. 웹→서버, QoS 1, retained 금지. 토픽: innoworks/{site}/{cell}/cmd/scan
  */
 export interface CmdScan {
   v: 1;

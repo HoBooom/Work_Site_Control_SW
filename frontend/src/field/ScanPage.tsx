@@ -17,7 +17,7 @@ import './scan-page.css';
  * 현장 대시보드 › 주위 인지(사전 준비) /scan (ADR 0046).
  * 둘러보기(팔이 돌며 사진 → Spark가 3D 지도 → 코너 A·B·C 찾기)는 몇 분 걸려서 작업 흐름에서 떼어 냈다.
  * 시연 전(오전)에 여기서 한 번 둘러 두면, 작업 화면(/)은 그 지도로 2단계 '용접 구역 확인'부터 한다.
- * 둘러보기 명령(cmd/scan)은 서버로 간다: 서버가 팔이 쉴 때만 팔에 보낸다. 구역 확인·승인 대기 중에도 된다(ADR 0047).
+ * 둘러보기 명령(cmd/scan)은 서버로 간다: 어느 단계에서 눌러도 서버가 하던 작업을 닫고 둘러보며, 작업 단계는 1단계로 돌아간다(ADR 0049).
  */
 const CONN_KO: Record<string, string> = { connecting: '연결 중', connected: '연결됨', reconnecting: '다시 연결 중', closed: '끊김' };
 
@@ -44,14 +44,14 @@ export default function ScanPage() {
     window.addEventListener('keydown', esc);
     return () => window.removeEventListener('keydown', esc);
   }, [video]);
-  const blocked = scanBlock(task, !!c?.proposal?.corners?.length);
+  const blocked = scanBlock(task);
   const canScan = feed.conn === 'connected' && !feed.scanning && !blocked;
   // 팔이 움직이기 시작하면 앞 요청의 글은 지운다
   const { scanning, setNotice } = feed;
   useEffect(() => {
     if (scanning) setNotice(null);
   }, [scanning, setNotice]);
-  const reply = scanReply(feed.notice, feed.now, scanning);
+  const reply = scanReply(feed.notice, feed.now, feed.armPhase);
   const pct = feed.scanning && feed.armStep.progress != null ? Math.round(feed.armStep.progress * 100) : null;
   const at = world ? new Date(world.ts).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : null;
   const status = feed.scanning

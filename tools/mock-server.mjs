@@ -13,7 +13,7 @@ import { pathToFileURL } from 'node:url';
 import Ajv from 'ajv';
 import mqtt from 'mqtt';
 import { makeFrame } from './mock/frames.mjs';
-import { command, createUnit, pause, propose, proposeCorners, snapshot, tick } from './mock/machine.mjs';
+import { command, createUnit, pause, propose, proposeCorners, snapshot, supersede, tick } from './mock/machine.mjs';
 import { createCornerDemo } from './mock/corner-demo.mjs';
 import { createEpisodeWriter } from './mock/episodes.mjs';
 
@@ -232,13 +232,16 @@ export async function startMockServer(opts = {}) {
       const u = units.get(cell);
       if (!u) continue;
       if (demo && cell === corner && name === 'scan') {
-        const why = u.state === 'idle' || u.state === 'completed' || (u.state === 'proposed' && u.proposal?.corners) ? demo.scan() : `${u.state} 상태`; // 승인 대기 중에도(ADR 0047)
+        const task = u.taskId;
+        const busy = demo.scanning;
+        const out = busy ? null : supersede(u); // 어느 단계든 하던 작업을 닫고 둘러본다(ADR 0049)
+        const why = busy ? '이미 둘러보는 중이다' : out ? demo.scan() : u.state === 'estopped' ? '긴급정지 상태다. 안전을 확인하고 재개한 뒤에 한다' : '불합격이 이어져 멈췄다. 관리자가 확인하고 재개한 뒤에 한다';
+        if (out) {
+          if (task) eps?.command(u, 'reject', { operator: payload.operator, reason: '주변 둘러보기로 중단' }, task);
+          sendAll(cell, out);
+        }
         if (log) console.log(`[mock] ${cell} scan → ${why ?? '둘러보기 시작(시연)'}`);
         if (why) send(cell, { suffix: 'alarm', payload: { alarm_id: `${cell}-scan-${Date.now()}`, severity: 'warning', code: 'CMD_REJECTED', message: `scan 거부: ${why}`, active: true, ...(payload.cmd_id ? { cmd_id: payload.cmd_id } : {}) } });
-        continue;
-      }
-      if (demo && cell === corner && name === 'approve' && demo.scanning) {
-        send(cell, { suffix: 'alarm', payload: { alarm_id: `${cell}-scan-${Date.now()}`, severity: 'warning', code: 'CMD_REJECTED', message: 'approve 거부: 팔이 둘러보는 중이다. 끝난 뒤 승인한다', active: true, cmd_id: payload.cmd_id } });
         continue;
       }
       const task = u.taskId;

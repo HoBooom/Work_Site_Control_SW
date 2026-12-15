@@ -264,6 +264,9 @@ class Runtime:
 
     async def command(self, cell: str | None, name: str, payload: dict) -> None:
         if name == "scan":
+            if payload.get("reason") != "target_lost":
+                await self._scan_by_person(cell, payload)
+                return
             self.scan(cell, payload)
             return
         targets = list(self.units) if cell is None else [cell]
@@ -271,19 +274,38 @@ class Runtime:
             u = self.units.get(c)
             if not u:
                 continue
-            scanning = getattr(self.robot, "scanning", None)
-            if name == "approve" and u.state == "proposed" and u.proposal and u.proposal.corners and scanning and scanning(c):  # 팔이 둘러보는 중(ADR 0047): 끝난 뒤 승인한다
-                r = m._reject(u, name, payload, "팔이 둘러보는 중이다. 끝난 뒤 승인한다")
-            else:
-                r = m.command(u, name, payload)
+            r = m.command(u, name, payload)
             log.info("%s %s → %s", c, name, u.state if r.accepted else "거부")
             await self._apply(c, r)
 
+    async def _scan_by_person(self, cell: str | None, payload: dict) -> None:
+        """사람이 누른 둘러보기(ADR 0049): 어느 단계든 하던 작업을 닫고 둘러본다. 용접 중이면 팔을 멈추고 쉬는 자세로 돌아온 뒤 시작한다.
+        안 되는 때: 긴급정지, 불합격 연속으로 멈춤(관리자 확인), 팔이 꺼짐, 이미 둘러보는 중. 이때 작업은 그대로 둔다"""
+        u = self.units.get(cell) if cell else None
+        ask = getattr(self.robot, "request_scan", None)
+        if not u or not ask:
+            self.scan(cell, payload)
+            return
+        why = None
+        if u.state == "estopped":
+            why = "긴급정지 상태다. 안전을 확인하고 재개한 뒤에 한다"
+        elif u.state == "paused" and u.pause_code == "FAIL_STREAK":
+            why = "불합격이 이어져 멈췄다. 관리자가 확인하고 재개한 뒤에 한다"
+        else:
+            why = ask(cell, dry=True)
+        if why:
+            log.info("%s scan → 거부: %s", cell, why)
+            self._send(cell, [m.alarm(u, "warning", "CMD_REJECTED", f"scan 거부: {why}", cmd_id=payload.get("cmd_id"))])
+            return
+        was = u.state
+        # 먼저 예약한다: 작업을 닫는 순간 옛 지도로 새 제안이 나오지 않게
+        ask(cell, moving=was in ("running", "paused"))
+        await self._apply(cell, m.supersede(u, "주변 둘러보기로 중단", payload.get("operator")))
+        log.info("%s scan → 둘러보기 시작(%s에서)", cell, was)
+
     def scan(self, cell: str | None, payload: dict) -> None:
         """작업 전 둘러보기(cmd/scan, ADR 0019). 작업 상태 머신은 바꾸지 않는다: 둘러보기는 작업이 아니라 센서 동작이다.
-        제안 전(idle)이나 끝난 뒤(completed)에 팔에 보낸다. 코너 제안이면 승인을 기다리는 동안에도 보낸다(ADR 0047): 가르친 관절 경로라 팔이 다녀와도
-        쓸 수 있고, 새 지도가 오면 같은 작업의 구역 목록만 바뀐다. 영상 픽셀로 낸 경로는 팔이 움직이면 쓸모없어져 승인 대기 중에도 거부한다.
-        수정·실행·정지 중이면 거부한다"""
+        제안 전(idle)이나 끝난 뒤(completed)만 팔에 보낸다. 승인 대기·수정·실행 중이면 거부한다(팔이 움직이면 제안 경로가 쓸모없어진다)"""
         u = self.units.get(cell) if cell else None
         if not u:
             return
@@ -293,10 +315,6 @@ class Runtime:
         why = None
         if f is None or not f(cell, dry=True):
             why = "이 로봇은 둘러보기를 하지 않는다(실물·가상 팔만)"
-        elif u.state == "proposed" and u.proposal and u.proposal.corners:
-            resting = getattr(self.robot, "resting", None)
-            if resting and not resting(cell):
-                why = "팔이 움직이는 중이다. 쉬는 자세로 돌아온 뒤에 한다"
         elif u.state not in ("idle", "completed"):
             why = f"작업 중({u.state})에는 둘러보지 않는다. 끝나거나 거부한 뒤에 한다"
         if why:
@@ -368,15 +386,8 @@ class Runtime:
         """둘러보기로 찾은 프레임 코너(world/corners, ADR 0044). 팔 어댑터가 가르친 경로가 있는 코너를 들고 있으면, 비전 단계가 고를 수 있는 제안으로 낸다"""
         f = getattr(self.robot, "corners_plan", None)
         u = self.units.get(cell)
-        if not f or not u:
-            return
-        if f(cell, payload, u.state) is None:
-            plan = self.robot.link.plan
-            if u.state in ("proposed", "editing"):  # 승인 대기 중에 다시 둘러봤다(ADR 0047): 작업은 그대로, 구역만 새로
-                self._send(cell, m.refresh_corners(u, plan["path_px"], plan["confidence"], plan["corners"]).out)
-                log.info("%s 구역 새로 고침 %s", cell, u.task_id)
-        elif self.robot.corners_missing(cell, payload) and u.state in ("proposed", "editing"):
-            self.submit(cell, "reject", {"task_id": u.task_id, "operator": "system", "reason": "다시 둘러보니 용접할 구역을 찾지 못했다"})
+        if f and u:
+            f(cell, payload, u.state)
 
     def env_message(self, source: str, payload: dict) -> None:
         """환경 값(env/{source}): 마지막 값을 들고, 열려 있는 작업 기록에 남긴다. 계약 검사는 앞에서 했다"""
@@ -419,6 +430,10 @@ class Runtime:
     async def tick(self) -> None:
         now = now_ms()
         for cell, u in self.units.items():
+            step = getattr(self.robot, "scan_tick", None)  # 예약한 둘러보기(ADR 0049): 팔이 쉬는 자세로 돌아오면 보낸다
+            why = step(cell) if step else None
+            if why:
+                self._send(cell, [m.alarm(u, "warning", "CMD_REJECTED", f"scan 거부: {why}")])
             if u.state != "idle":
                 self._idle_since[cell] = now
             elif now - self._idle_since[cell] >= self.propose_ms:

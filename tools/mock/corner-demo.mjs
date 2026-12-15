@@ -200,7 +200,9 @@ export function createCornerDemo({ cell, publish, proposeCorners }) {
 
   function scan() {
     if (scanning) return '이미 둘러보는 중';
-    if (run) return '용접 중';
+    run = null; // 용접 중이었으면 멈추고 둘러본다(ADR 0049)
+    timers.forEach(clearTimeout); // 앞 둘러보기·용접이 남긴 예약을 거둔다
+    timers = [];
     scanning = true;
     corners = null;
     const t0 = Date.now();

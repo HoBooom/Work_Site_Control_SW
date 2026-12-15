@@ -11,7 +11,7 @@ export const TABS: { tab: Tab; label: string }[] = [
   { tab: 'other', label: '개입·중단' },
 ];
 
-export const OUTCOME_LABEL: Record<EpisodeRow['outcome'], string> = { ok: '합격', fail: '불합격', rejected: '거부', open: '닫지 못함' };
+export const OUTCOME_LABEL: Record<EpisodeRow['outcome'], string> = { ok: '합격', fail: '불합격', rejected: '거부·중단', open: '닫지 못함' };
 
 export const CAUSE_LABEL: Record<Cause, string> = {
   vision: '인식',
@@ -152,7 +152,7 @@ export const EVENT_LABEL: Record<string, string> = {
   edit_started: '수정 시작',
   edit_cancelled: '수정 취소',
   approved: '승인',
-  rejected_plan: '거부',
+  rejected_plan: '거부·중단',
   completed: '실행 끝',
   confirmed: '확인',
   estop: '긴급정지',

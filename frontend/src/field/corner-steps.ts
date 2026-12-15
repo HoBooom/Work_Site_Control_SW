@@ -31,16 +31,19 @@ export interface CornerStepView {
 
 export function cornerSteps(i: CornerStepInput): CornerStepView {
   const halted = i.task === 'estopped' || i.task === 'paused' || i.task === 'offline' ? i.task : null;
+  // 둘러보기를 눌러 작업이 닫혔는데 팔이 아직 용접 자리에서 돌아오는 중(ADR 0049)
+  const returning = i.task === 'idle' && (i.armPhase === 'running' || i.armPhase === 'stopped');
   let current: number;
   if (i.task === 'completed') current = 4;
   else if (i.task === 'running' || i.task === 'paused' || i.task === 'estopped') current = 3;
   else if (i.task === 'proposed' || i.task === 'editing') current = 2;
-  else if (i.armPhase === 'scanning' || !i.worldReady) current = 0;
+  else if (i.armPhase === 'scanning' || returning || !i.worldReady) current = 0;
   else current = 1;
   let headline: string;
   if (halted === 'estopped') headline = '긴급정지됨 · 안전을 확인한 뒤 재개한다';
   else if (halted === 'paused') headline = '일시정지됨 · 확인 뒤 재개한다';
   else if (halted === 'offline') headline = '로봇 서버와 끊겼다';
+  else if (returning) headline = '용접을 멈추고 쉬는 자세로 돌아가는 중 · 이어서 주위를 둘러본다';
   else if (current === 0 && i.armPhase !== 'scanning') headline = '주위 인지(사전 준비)가 아직 없다 · 주위 인지 화면에서 미리 둘러본다';
   else if (current === 0) headline = '주위 인지 중 · 팔이 둘러보며 지도를 만든다(사전 준비)';
   else if (current === 1 && i.cornersReady) headline = '코너를 찾았다 · 서버가 승인 요청을 만드는 중';
