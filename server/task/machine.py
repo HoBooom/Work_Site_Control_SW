@@ -7,7 +7,7 @@ Mock 서버(tools/mock/machine.mjs)와 같은 표를 따른다.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from snap.geometry import Pt, remaining, to_mm
@@ -63,7 +63,10 @@ class Result:
 
 
 def state_msg(u: Unit) -> Msg:
-    return {"suffix": "task/state", "payload": {"state": u.state, "task_id": u.task_id}}
+    body = {"state": u.state, "task_id": u.task_id}
+    if u.corner and u.task_id and u.state in ("running", "paused", "estopped", "completed"):
+        body["corner"] = u.corner  # 고른 코너(ADR 0045): 웹이 트윈에서 같은 연결부를 칠한다
+    return {"suffix": "task/state", "payload": body}
 
 
 def proposal_msg(u: Unit) -> Msg:
@@ -175,6 +178,12 @@ def command(u: Unit, name: str, payload: dict) -> Result:
             return _reject(u, name, payload, f"{u.state} 상태")
         if payload.get("frame_id") != u.frame_id:
             return _reject(u, name, payload, f"멈춘 프레임({u.frame_id})이 아니다")
+        if u.proposal.corners:
+            # 코너 제안(ADR 0045): 구역 사진 위에 고친 이음새다. 카메라 프레임 픽셀이 아니므로 맞춤도, 팔에 보낼 경로로 바꾸지도 않는다.
+            # 사람이 고쳤다는 것만 남기고 구역 목록은 그대로 둔다: 승인하면 고른 코너의 가르친 경로로 간다
+            u.proposal = replace(u.proposal, edited=True)
+            u.state = "proposed"
+            return Result(True, [state_msg(u), proposal_msg(u), snap_cleared(u)], [("seam_edit", u.frame_id, payload["path_px"])])
         return Result(True, [], [("snap", u.frame_id, payload["path_px"])])
     if name == "edit_cancel":
         if u.state != "editing":
@@ -260,7 +269,7 @@ def _hold(u: Unit) -> None:
     if u.state == "running" and u.proposal and u.progress > u.done:
         frac = (u.progress - u.done) / (1 - u.done) if u.done < 1 else 1.0
         rest = remaining(u.proposal.path_px, frac)
-        u.proposal = Proposal(rest, to_mm(u.H, rest), u.proposal.confidence, u.proposal.edited)
+        u.proposal = replace(u.proposal, path_px=rest, path=to_mm(u.H, rest))  # 구역 목록(corners)·연결부(joint)도 남는다: 재개한 뒤 다시 승인할 수 있게
         u.done = u.progress
     if u.state == "editing":
         u.proposal = u.edit_from or u.proposal

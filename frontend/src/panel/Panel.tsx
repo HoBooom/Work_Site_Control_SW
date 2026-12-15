@@ -10,8 +10,10 @@ import { jobName, showsProgress, uiState } from './ui-state';
 import { useSelection } from '../scene/selection';
 import { cellKey, useTwinStore } from '../store/twin-store';
 import { WorkPane } from '../field/WorkPane';
-import { useLiveStore } from '../live/live-store';
-import { CornerFlow, LiveCam } from '../field/CornerFlow';
+import { CornerFlow, LiveCam, NoMap } from '../field/CornerFlow';
+import { pickedFor, useCornerPick } from '../field/corner-pick';
+import { SEAM_SIZE, seamStart } from '../field/SeamEditor';
+import { armAttached, useLiveStore } from '../live/live-store';
 
 /**
  * 사이드 패널(UI-01, UI-02). 로봇을 고르지 않았으면 로봇 목록, 고르면 그 로봇의 영상·작업·메트릭.
@@ -29,8 +31,9 @@ function RobotList({ config }: { config: SiteConfig }) {
   const states = useTwinStore(useShallow((s) => config.cells.map((c) => cellVisualState(s.cells[cellKey(config.site, c.id)]))));
   const jobs = useTwinStore(useShallow((s) => config.cells.map((c) => s.cells[cellKey(config.site, c.id)]?.proposal?.surface ?? null)));
   const joints = useTwinStore(useShallow((s) => config.cells.map((c) => s.cells[cellKey(config.site, c.id)]?.proposal?.joint?.id ?? null)));
-  // 실물 팔의 인지 맵(ADR 0042): 받은 것이 있으면 로봇 목록 아래에 바로 띄운다
-  const liveName = useLiveStore((s) => (s.feed?.scene ? (config.cells.find((c) => c.id === s.feed?.cell)?.name ?? null) : null));
+  // 실물 팔 흐름(ADR 0042·0044): 로봇 목록 아래에 ① 주변 인지(3D 지도) · ② 로봇이 보는 화면(손목 카메라 · 용접 구역 · 승인)
+  const hasMap = useLiveStore((s) => !!s.feed?.scene);
+  const liveName = useLiveStore((s) => (armAttached(s, s.feed?.cell) ? (config.cells.find((c) => c.id === s.feed?.cell)?.name ?? null) : null));
   return (
     <div className="panel-list" data-testid="robot-list">
       <div className="panel-list-head">
@@ -62,7 +65,7 @@ function RobotList({ config }: { config: SiteConfig }) {
             <div className="panel-live-head">{liveName} · 로봇이 본 작업 화면</div>
             {/* ① 인지 맵(관절값대로 움직이는 팔) ② 손목 카메라 실시간(용접 중이면 아크광). 로봇을 누르면 그 작업 흐름 */}
             <div className="panel-live" data-testid="robot-list-live">
-              <WorkPane steps={false} inset={false} />
+              {hasMap ? <WorkPane steps={false} inset={false} /> : <NoMap />}
               <LiveCam />
             </div>
           </>
@@ -85,13 +88,26 @@ function UnitPanel({ config, cellId, name }: { config: SiteConfig; cellId: strin
   const progress = c?.progress?.task_id === c?.task?.task_id ? (c?.progress?.progress ?? 0) : 0;
   const [pending, setPending] = useState<{ cmdId: string; task: unknown; snap: unknown; kind: 'cmd' | 'drag' } | null>(null);
   // 실물 팔이면 코너 용접 흐름(ADR 0044 7절)을 이 패널에서 한다. 경로를 고칠 때(그리기)만 카메라 그리기 화면
-  const live = useLiveStore((s) => s.feed?.cell === cellId && !!s.feed.scene);
-  // 고른 용접 구역: 화면에만 둔다(승인할 때 cmd/approve.corner로 싣는다). 작업이 바뀌면 지운다
-  const [pick, setPick] = useState<{ task: string | null; id: string } | null>(null);
+  // 지도가 아직 없어도 팔이 붙어 있으면 연다: 첫 '주변 둘러보기'를 여기서 누른다
+  const live = useLiveStore((s) => armAttached(s, cellId));
+  // 고른 용접 구역: 화면에만 둔다(승인할 때 cmd/approve.corner로 싣는다). 오른쪽 트윈도 같은 것을 칠한다(corner-pick). 승인 뒤에는 서버가 알린 코너
+  const picks = useCornerPick((s) => s.picks);
+  const setPick = useCornerPick((s) => s.pick);
   const taskId = c?.task?.task_id ?? null;
-  const picked = pick && pick.task === taskId ? pick.id : null;
+  const picked = c?.task?.corner ?? pickedFor(picks, cellId, taskId);
   const corners = c?.proposal?.task_id === taskId ? (c?.proposal?.corners ?? null) : null;
   const needPick = !!corners?.length;
+  // 경로 수정(ADR 0045): 고른 구역 사진 위 이음새 세 점의 초안. 보낸 것은 corner-pick(edits)에 남는다
+  const edit = useCornerPick((s) => (taskId ? s.edits[taskId] : undefined));
+  const markEdited = useCornerPick((s) => s.edited);
+  const [draft, setDraft] = useState<[number, number][] | null>(null);
+  useEffect(() => {
+    if (state !== 'editing') setDraft(null);
+  }, [state]);
+  const seamEditing = live && needPick && state === 'editing' && !!picked;
+  const photo = useLiveStore((s) => s.feed?.cornersRx?.corners.find((z) => z.id === picked)?.thumb?.size) as [number, number] | undefined;
+  const seamSize = photo ?? SEAM_SIZE;
+  const seam = draft ?? (edit && edit.corner === picked ? edit.path_px : seamStart(seamSize));
 
   // 서버 응답: 작업 상태가 바뀌었거나, 수렴 결과(task/snap)가 왔거나, 이 명령의 거부 알람이 왔으면 기다림을 끝낸다
   useEffect(() => {
@@ -148,6 +164,12 @@ function UnitPanel({ config, cellId, name }: { config: SiteConfig; cellId: strin
     setPending({ cmdId, task: c.task, snap: c.snap, kind: 'drag' });
   };
 
+  const sendSeam = () => {
+    if (!taskId || !picked || !c?.proposal?.frame_id) return;
+    markEdited(taskId, picked, seam);
+    sendDrag(seam, c.proposal.frame_id);
+  };
+
   const connected = !!bus && c?.online !== false;
   const all = controlsFor(state, !!pending, connected);
   const stop = all.find((b) => b.id === 'estop');
@@ -164,13 +186,15 @@ function UnitPanel({ config, cellId, name }: { config: SiteConfig; cellId: strin
     estop: 'btn btn-stop',
   };
   const progressShown = showsProgress(state);
-  const showFlow = live && state !== 'editing';
+  const showFlow = live && (state !== 'editing' || seamEditing);
   const confidence = c?.proposal ? Math.round((c.proposal.confidence ?? 0) * 100) : null;
   const hint = !connected
     ? '서버와 연결이 끊겼다'
     : pending
       ? '서버 응답을 기다리는 중…'
-      : state === 'editing' && c?.snap?.ok === false && c.snap.task_id === c.task?.task_id
+      : seamEditing
+        ? `구역 ${picked} 사진 위 점 세 개를 진짜 이음새에 맞춘다`
+        : state === 'editing' && c?.snap?.ok === false && c.snap.task_id === c.task?.task_id
         ? '수렴 실패: 그린 선이 용접선에서 멀다. 빨간 점선 가까이 다시 그린다'
         : needPick && state === 'proposed'
           ? picked
@@ -219,7 +243,7 @@ function UnitPanel({ config, cellId, name }: { config: SiteConfig; cellId: strin
         </div>
 
         {showFlow ? (
-          <CornerFlow task={state} c={c} picked={picked} onPick={(id) => setPick({ task: taskId, id })} pending={!!pending} />
+          <CornerFlow task={state} c={c} picked={picked} onPick={(id) => setPick(cellId, taskId, id)} pending={!!pending} edit={edit} seam={seamEditing ? { path: seam, size: seamSize, onChange: setDraft } : null} />
         ) : (
           <CameraView site={site} cellId={cellId} name={name} onDraw={sendDrag} drawPending={pending?.kind === 'drag'} />
         )}
@@ -239,12 +263,17 @@ function UnitPanel({ config, cellId, name }: { config: SiteConfig; cellId: strin
                 key={b.id}
                 className={CLASS[b.id]}
                 data-testid={`btn-${b.id}`}
-                disabled={!b.enabled || (b.id === 'approve' && needPick && !picked)}
+                disabled={!b.enabled || ((b.id === 'approve' || b.id === 'edit') && needPick && !picked)}
                 onClick={() => send(b.id)}
               >
-                {b.id === 'approve' && needPick ? (picked ? `구역 ${picked} 승인 · 용접 시작` : '구역을 고른다') : b.label}
+                {b.id === 'approve' && needPick ? (picked ? `구역 ${picked} 승인 · 용접 시작` : '구역을 고른다') : b.id === 'edit' && needPick ? '✎ 경로 수정' : b.label}
               </button>
             ))}
+            {seamEditing && (
+              <button className="btn btn-primary btn-wide" data-testid="btn-seam-send" disabled={!!pending || !connected} onClick={sendSeam}>
+                이 경로로 맞춤
+              </button>
+            )}
           </div>
         )}
       </div>

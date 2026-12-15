@@ -23,7 +23,7 @@ import type { AppDebugApi } from './debug';
 import { operatorId } from './operator';
 import { ModeNav } from './ModeNav';
 import { LiveFeedBridge } from '../live/LiveFeedBridge';
-import { useLiveStore } from '../live/live-store';
+import { armAttached, useLiveStore } from '../live/live-store';
 // 글꼴: 쓰는 굵기(400·500)만 로컬 파일로 묶는다. 현장 장비가 인터넷에 못 붙어도 된다(ADR 0006)
 import 'pretendard/dist/web/static/Pretendard-Regular.css';
 import 'pretendard/dist/web/static/Pretendard-Medium.css';
@@ -120,7 +120,7 @@ export function App() {
 
 const PANEL_W = 440;
 /** 실물 인지 맵이 패널에 뜰 때의 너비(ADR 0042). 사람이 손잡이를 건드린 뒤에는 바꾸지 않는다 */
-const PANEL_LIVE_W = 560;
+const PANEL_LIVE_W = 600;
 const PANEL_MIN = 320;
 const clampPanel = (w: number, total: number) => Math.round(Math.max(PANEL_MIN, Math.min(w, total * 0.62)));
 
@@ -150,7 +150,8 @@ function Shell(props: {
   const [panelW, setPanelW] = useState(PANEL_W);
   const [dragging, setDragging] = useState(false);
   const main = useRef<HTMLElement>(null);
-  const hasLive = useLiveStore((s) => !!s.feed?.scene);
+  // 실물 팔 흐름(① 주변 인지 · ② 로봇이 보는 화면)이 붙으면 패널을 넓힌다
+  const hasLive = useLiveStore((s) => armAttached(s, s.feed?.cell));
   const resized = useRef(false);
   useEffect(() => {
     if (hasLive && !resized.current) setPanelW(clampPanel(PANEL_LIVE_W, main.current?.getBoundingClientRect().width ?? window.innerWidth));

@@ -556,6 +556,27 @@ def test_corners_pick_approve_trace(corner_files):
     assert h.robot.corners_plan("spider-1", corners_msg(sid), "running")
 
 
+def test_corner_seam_edit_keeps_corners_and_taught_path(corner_files):
+    """구역 사진 위에 고친 이음새(ADR 0045)는 기록으로만 남는다: 구역 목록이 그대로고, 승인하면 고른 코너의 가르친 경로로 간다"""
+    h = corner_files
+    h.arm("arm/status", status("searching"))
+    h.cmd("scan")
+    sid = h.out("arm/scan")[-1]["scan_id"]
+    h.arm("arm/status", status("searching"))
+    h.robot.corners_plan("spider-1", corners_msg(sid), "idle")
+    h.run(h.rt.propose("spider-1"))
+    before = h.unit.proposal
+    tid = h.unit.task_id
+    h.cmd("edit_start", task_id=tid)
+    h.cmd("drag", task_id=tid, frame_id=h.unit.frame_id, path_px=[[250, 240], [300, 200], [355, 245]])
+    assert h.unit.state == "proposed" and h.unit.proposal.edited
+    assert h.unit.proposal.corners == before.corners and h.unit.proposal.path_px == before.path_px
+    h.cmd("approve", task_id=tid, corner="B")
+    d = h.out("arm/decision")[-1]
+    assert d["edited"] and d["trace"]["corner"] == "B" and d["trace"]["joints_path"] == CORNER_Q
+    assert d["path_px"] == before.path_px, "사진 픽셀을 팔에 보내지 않는다"
+
+
 def test_corners_contract_routes():
     assert "innoworks/ship-block/+/world/corners" in C.subscriptions("ship-block")
     w = C.parse("ship-block", "innoworks/ship-block/spider-1/world/corners")

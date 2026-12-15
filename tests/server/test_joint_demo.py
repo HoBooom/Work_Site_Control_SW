@@ -21,7 +21,7 @@ def test_proposal_carries_the_chosen_joint():
     r = m.propose(u, SEAM, 0.9, joint=DEMO["pick"])
     assert_contract(r.out)
     body = next(x["payload"] for x in r.out if x["suffix"] == "task/proposal")
-    assert body["joint"]["id"] == "C" and body["joint"]["at"] == "bottom" and body["joint"]["candidates"] == ["A", "B", "C"]
+    assert body["joint"]["id"] == "A" and body["joint"]["at"] == "bottom" and body["joint"]["candidates"] == ["A", "B", "C"]
     plain = new_unit()
     r2 = m.propose(plain, SEAM, 0.9)
     assert "joint" not in next(x["payload"] for x in r2.out if x["suffix"] == "task/proposal"), "연결부 작업이 아니면 싣지 않는다"
@@ -34,7 +34,7 @@ def test_demo_vision_proposes_only_for_the_demo_cell():
     frame = lambda cell: Frame(cell=cell, image=np.zeros((720, 1280, 3), np.uint8), ts=0, meta={"seam_px": seam})  # noqa: E731
     a = v.infer(frame("spider-1"))
     b = v.infer(frame("spider-2"))
-    assert a.joint["id"] == "C" and len(a.path_px) == 2
+    assert a.joint["id"] == "A" and len(a.path_px) == 2
     assert b.path_px == [] and b.joint is None, "시연에서 다른 로봇은 쉰다"
 
 
@@ -53,7 +53,7 @@ def test_demo_robot_stays_put_and_reaches_the_joint():
 
 
 def test_ik_in_the_demo_file_matches_the_urdf():
-    """궤적의 용접 구간 관절 각을 URDF로 다시 풀면 토치 끝이 C의 용접선 위에 있다(만든 스크립트와 따로 계산)"""
+    """궤적의 용접 구간 관절 각을 URDF로 다시 풀면 토치 끝이 고른 연결부의 용접선 위에 있다(만든 스크립트와 따로 계산)"""
     import xml.etree.ElementTree as ET
 
     root = Path(__file__).resolve().parents[2]

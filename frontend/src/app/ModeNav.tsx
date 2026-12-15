@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import 'pretendard/dist/web/static/Pretendard-Regular.css';
 import 'pretendard/dist/web/static/Pretendard-Medium.css';
 import './mode-nav.css';
@@ -16,6 +16,10 @@ interface Tab {
   view?: string;
   tip: string;
   testId?: string;
+  /** 탭 줄 대신 '도구' 메뉴 안에 둔다 */
+  menu?: boolean;
+  /** 탭 줄에 없다(주소로만 연다). 그 화면을 열고 있을 때만 탭 하나로 보인다 */
+  hidden?: boolean;
 }
 
 export const AREAS: {
@@ -42,49 +46,37 @@ export const AREAS: {
     id: 'research',
     label: '연구자 대시보드',
     device: '맥북',
+    // 탭 셋: 현황 · 작업 기록 · 도구(메뉴). 실험 전시 화면(용접 외란·지도 비교·개발 기록)은 탭에서 빼고 주소로만 연다
     tabs: [
+      {
+        key: 'analysis',
+        label: '현황',
+        path: '/admin',
+        view: 'analysis',
+        tip: '지금 할 일, 합격률 추이, 모델 버전별 합격률, 불합격 원인',
+        testId: 'admin-view-analysis',
+      },
+      {
+        key: 'records',
+        label: '작업 기록',
+        path: '/admin',
+        tip: '현장에서 가져온 작업 한 건씩(영상·경로·판정), 불합격 확인',
+        testId: 'admin-view-list',
+      },
       {
         key: 'debug',
         label: '실시간 디버그',
         path: '/admin',
         view: 'debug',
         tip: '토픽마다 받은 수·속도·마지막 내용, 인식 요약',
+        menu: true,
       },
       {
-        key: 'records',
-        label: '작업 기록',
-        path: '/admin',
-        tip: '현장에서 가져온 작업 기록, 불합격 확인',
-        testId: 'admin-view-list',
-      },
-      {
-        key: 'analysis',
-        label: '분석',
-        path: '/admin',
-        view: 'analysis',
-        tip: '하루 분석',
-        testId: 'admin-view-analysis',
-      },
-      {
-        key: 'devlog',
-        label: '개발 기록',
-        path: '/admin',
-        view: 'devlog',
-        tip: '개발 기록과 설계 결정(ADR)을 그림과 함께',
-      },
-      {
-        key: 'weldfx',
-        label: '용접 외란',
-        path: '/admin',
-        view: 'weldfx',
-        tip: '가상 아크광·연기를 입힌 영상과 지도 복원, 방법마다 숫자',
-      },
-      {
-        key: 'compare',
-        label: '지도 비교',
-        path: '/admin',
-        view: 'compare',
-        tip: '떠 둔 화면 둘을 현장 대시보드 그대로 나란히, 정확도·시간 표',
+        key: 'live',
+        label: '인식 실험',
+        path: '/live',
+        tip: '보이는 모습·출처·보기를 모두 바꿔 보는 실물 인식 화면',
+        menu: true,
       },
       {
         key: 'prescan',
@@ -92,12 +84,31 @@ export const AREAS: {
         path: '/admin',
         view: 'prescan',
         tip: '폰으로 돌며 찍은 영상을 올려 현장 화면의 사진 같은 바탕을 다시 만든다',
+        menu: true,
       },
       {
-        key: 'live',
-        label: '인식 실험',
-        path: '/live',
-        tip: '보이는 모습·출처·보기를 모두 바꿔 보는 실물 인식 화면',
+        key: 'weldfx',
+        label: '용접 외란',
+        path: '/admin',
+        view: 'weldfx',
+        tip: '가상 아크광·연기를 입힌 영상과 지도 복원, 방법마다 숫자',
+        hidden: true,
+      },
+      {
+        key: 'compare',
+        label: '지도 비교',
+        path: '/admin',
+        view: 'compare',
+        tip: '떠 둔 화면 둘을 현장 대시보드 그대로 나란히, 정확도·시간 표',
+        hidden: true,
+      },
+      {
+        key: 'devlog',
+        label: '개발 기록',
+        path: '/admin',
+        view: 'devlog',
+        tip: '개발 기록과 설계 결정(ADR)을 그림과 함께',
+        hidden: true,
       },
     ],
   },
@@ -126,10 +137,43 @@ export function areaOf(key: NavKey) {
 export function ModeNav(props: { current: NavKey; right?: ReactNode; onPick?: (key: NavKey) => boolean }) {
   const { current, right, onPick } = props;
   const area = areaOf(current);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = (e: MouseEvent | KeyboardEvent) => {
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
+    };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', close);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', close);
+    };
+  }, [menuOpen]);
   const click = (key: NavKey) => (e: React.MouseEvent) => {
+    setMenuOpen(false);
     if (e.metaKey || e.ctrlKey || e.shiftKey) return;
     if (onPick?.(key)) e.preventDefault();
   };
+  // 탭 줄: 메뉴·숨김이 아닌 탭, 그리고 지금 연 숨김 탭(주소로 열었을 때 어디인지 보이게)
+  const barTabs = area.tabs.filter((t) => !t.menu && (!t.hidden || t.key === current));
+  const menuTabs = area.tabs.filter((t) => t.menu);
+  const menuOn = menuTabs.find((t) => t.key === current);
+  const tab = (t: Tab) => (
+    <a
+      key={t.key}
+      role="tab"
+      aria-selected={t.key === current}
+      className="mode-tab"
+      href={tabHref(t)}
+      title={t.tip}
+      onClick={click(t.key)}
+      data-testid={t.testId ?? `nav-${t.key}`}
+    >
+      {t.label}
+    </a>
+  );
   return (
     <nav className="mode-nav" aria-label="화면" data-area={area.id} data-testid="mode-nav">
       <div className="mode-areas" role="tablist" aria-label="대시보드">
@@ -145,21 +189,44 @@ export function ModeNav(props: { current: NavKey; right?: ReactNode; onPick?: (k
         })}
       </div>
       <div className="mode-tabs" role="tablist" aria-label={area.label}>
-        {area.tabs.map((t) => (
-          <a
-            key={t.key}
-            role="tab"
-            aria-selected={t.key === current}
-            className="mode-tab"
-            href={tabHref(t)}
-            title={t.tip}
-            onClick={click(t.key)}
-            data-testid={t.testId ?? `nav-${t.key}`}
-          >
-            {t.label}
-          </a>
-        ))}
+        {barTabs.map(tab)}
       </div>
+      {menuTabs.length > 0 && (
+        <div className="mode-menu" ref={menuRef} data-testid="nav-tools">
+          <button
+            type="button"
+            className="mode-tab mode-menu-btn"
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            aria-selected={!!menuOn}
+            onClick={() => setMenuOpen((v) => !v)}
+            data-testid="nav-tools-btn"
+          >
+            {menuOn ? `도구 · ${menuOn.label}` : '도구'}
+            <span className="mode-menu-caret" aria-hidden>
+              ▾
+            </span>
+          </button>
+          {menuOpen && (
+            <div className="mode-menu-list" role="menu">
+              {menuTabs.map((t) => (
+                <a
+                  key={t.key}
+                  role="menuitem"
+                  aria-current={t.key === current ? 'page' : undefined}
+                  className="mode-menu-item"
+                  href={tabHref(t)}
+                  onClick={click(t.key)}
+                  data-testid={t.testId ?? `nav-${t.key}`}
+                >
+                  <span className="mode-menu-label">{t.label}</span>
+                  <span className="mode-menu-tip">{t.tip}</span>
+                </a>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
       <div className="mode-right">{right}</div>
     </nav>
   );

@@ -112,7 +112,8 @@ def env_at(rng: random.Random, ts: int, day_wind: float, hour: float) -> dict:
     }
 
 
-def make_one(rng: random.Random, out: Path, *, site: str, cell: str, seq: int, ts: int, day_wind: float, model: str, now_ms: int, frames: bool) -> dict:
+def make_one(rng: random.Random, out: Path, *, site: str, cell: str, seq: int, ts: int, day_wind: float, model: str, now_ms: int, frames: bool, learn: float = 0.5) -> dict:
+    """learn: 기간 안에서 몇째 날인가(0 첫날 ~ 1 마지막 날). 검수 기록이 쌓일수록 사람이 고치는 일이 준다(발표 '데이터가 쌓일수록 개입이 준다')"""
     hour = datetime.fromtimestamp(ts / 1000).hour + datetime.fromtimestamp(ts / 1000).minute / 60
     env0 = env_at(rng, ts, day_wind, hour)
     wind, lux = env0["weather"]["values"]["wind_mps"], env0["site-sensor"]["values"]["illuminance_lux"]
@@ -150,7 +151,8 @@ def make_one(rng: random.Random, out: Path, *, site: str, cell: str, seq: int, t
     path, conf, edited = ai, confidence, False
 
     # 사람이 고친다: 많이 빗나갔으면 대개 고친다
-    if rng.random() < (0.75 if miss > 6 else 0.12):
+    # 기간 처음엔 1.7배, 끝엔 0.3배(가운데 날과 --trend 없이는 예전과 같다)
+    if rng.random() < (0.75 if miss > 6 else 0.12) * (1 + 1.4 * (0.5 - learn)):
         if rng.random() < 0.3:  # 먼저 너무 멀리 그려 수렴에 실패
             far = jitter(rng, seam, rng.choice([-1, 1]) * rng.uniform(45, 70), 4)
             row = {"ts": t, "ok": False, "drawn_px": far, "score": round(rng.uniform(0.1, 0.35), 4)}
@@ -175,7 +177,7 @@ def make_one(rng: random.Random, out: Path, *, site: str, cell: str, seq: int, t
     roll = rng.random()
     if roll < 0.02 and now_ms - ts < 2 * 86400_000:  # 닫지 못한 것(최근 것만)
         pass
-    elif roll < 0.08 and not edited:  # 거부
+    elif roll < 0.02 + 0.06 * (1 + 1.4 * (0.5 - learn)) and not edited:  # 거부(고치기처럼 기간이 갈수록 준다)
         ep.update(ended_ts=t, outcome="rejected", reject={"ts": t, "reason": rng.choice(["선이 다르다", "작업물이 아직 안 왔다", "위치가 어긋났다"]), "operator": operator})
         ep["env"]["end"] = env_at(rng, t, day_wind, hour)
         events.append({"ts": t, "kind": "rejected_plan", "detail": {"task_id": task_id, "operator": operator}})
@@ -228,7 +230,8 @@ def make_one(rng: random.Random, out: Path, *, site: str, cell: str, seq: int, t
     return ep
 
 
-def generate(out: Path, *, count: int = 200, days: int = 14, seed: int = 7, end: date | None = None, frames: bool = True) -> list[dict]:
+def generate(out: Path, *, count: int = 200, days: int = 14, seed: int = 7, end: date | None = None, frames: bool = True, trend: bool = False) -> list[dict]:
+    """trend: 기간이 갈수록 사람이 고치고 거부하는 일이 준다(현황의 사람 개입률 추이 시연용). 끄면 예전과 같은 기록"""
     rng = random.Random(seed)
     end = end or date.today()
     now_ms = int(datetime.combine(end, datetime.min.time()).timestamp() * 1000) + 17 * 3600_000  # 마지막 날 17시를 "지금"으로
@@ -249,7 +252,7 @@ def generate(out: Path, *, count: int = 200, days: int = 14, seed: int = 7, end:
             site = rng.choice(sites)
             cell = rng.choice(SITES[site]["cells"])
             seqs[cell] = seqs.get(cell, 0) + 1
-            made.append(make_one(rng, out, site=site, cell=cell, seq=seqs[cell], ts=ts, day_wind=day_wind, model=model if site == "ship-block" else "rule-line-1", now_ms=now_ms, frames=frames))
+            made.append(make_one(rng, out, site=site, cell=cell, seq=seqs[cell], ts=ts, day_wind=day_wind, model=model if site == "ship-block" else "rule-line-1", now_ms=now_ms, frames=frames, learn=k / max(1, days - 1) if trend else 0.5))
         (out / day.isoformat() / ".fake").write_text("lab/make_fake.py가 만든 가짜 기록\n", "utf-8")
     return made
 
@@ -273,6 +276,7 @@ def main(argv: list[str]) -> None:
     p.add_argument("--seed", type=int, default=7)
     p.add_argument("--end", default=None, help="마지막 날(YYYY-MM-DD). 없으면 오늘")
     p.add_argument("--no-frames", action="store_true", help="그림 없이(빠르다)")
+    p.add_argument("--trend", action="store_true", help="기간이 갈수록 사람 개입(고침·거부)이 준다")
     p.add_argument("--clean", action="store_true", help="앞서 만든 가짜 기록을 지우고 다시 만든다")
     a = p.parse_args(argv)
     out = Path(a.out)
@@ -280,7 +284,7 @@ def main(argv: list[str]) -> None:
         print(f"지움: 날짜 폴더 {clean(out)}개")
     elif out.is_dir() and any(out.iterdir()):
         sys.exit(f"{out}에 이미 기록이 있다. 다시 만들려면 --clean(가짜 기록만 지운다)")
-    made = generate(out, count=a.count, days=a.days, seed=a.seed, end=date.fromisoformat(a.end) if a.end else None, frames=not a.no_frames)
+    made = generate(out, count=a.count, days=a.days, seed=a.seed, end=date.fromisoformat(a.end) if a.end else None, frames=not a.no_frames, trend=a.trend)
     by: dict[str, int] = {}
     for ep in made:
         by[ep["outcome"]] = by.get(ep["outcome"], 0) + 1

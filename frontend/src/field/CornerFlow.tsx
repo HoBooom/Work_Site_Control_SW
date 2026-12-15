@@ -5,6 +5,8 @@ import type { CellVisualState } from '../scene/cell-view';
 import type { CellState } from '../store/twin-store';
 import { WorkPane } from './WorkPane';
 import { CORNER_STEPS, cornerSteps } from './corner-steps';
+import { mergeZones, zoneTag, type Zone } from './corner-zones';
+import { SeamEditor } from './SeamEditor';
 import './corner-flow.css';
 
 /**
@@ -15,17 +17,6 @@ import './corner-flow.css';
  */
 
 type Pt = [number, number];
-export interface Zone {
-  id: string;
-  found: boolean;
-  ready: boolean | null; // null = 서버가 아직 묻지 않음
-  moved_mm?: number;
-  node_mm?: number[];
-  path_px?: Pt[];
-  arms?: { length_mm: number; end_mm?: number[] }[];
-  thumb?: { seq: number; jpg_b64: string };
-}
-
 /** frontend/public/corner/zones.json: 화면 그림용 정적 정보(계약 메시지가 아니다) */
 interface ZoneExamples {
   zones?: Record<string, { arms_mm: number[]; taught?: boolean }>;
@@ -38,14 +29,7 @@ export function cornerZones(feed: LiveFeed | null, c: CellState | undefined): { 
   const world = feed?.worldRx?.map ?? null;
   const cr = feed?.cornersRx && world && feed.cornersRx.map_id === world.map_id ? feed.cornersRx : null;
   const proposal = c?.proposal && c.proposal.task_id === c?.task?.task_id ? c.proposal : null;
-  const fromMap = cr?.corners ?? [];
-  const fromServer = proposal?.corners;
-  const zones = fromServer?.length
-    ? (fromServer.map((z) => {
-        const m = fromMap.find((q) => q.id === z.id);
-        return { ...z, ready: !!z.ready, arms: m?.arms, thumb: m?.thumb };
-      }) as Zone[])
-    : (fromMap.map((z) => ({ ...z, ready: null })) as Zone[]);
+  const zones = mergeZones(proposal?.corners, cr?.corners);
   return { zones, worldReady: world?.phase === 'ready', cornersReady: !!cr };
 }
 
@@ -101,18 +85,34 @@ export function LiveCam({ zones = [], picked = null, showSeams = false }: { zone
   );
 }
 
+/** 첫 둘러보기 전: 지도 자리 */
+export function NoMap() {
+  const scanning = useLiveStore((s) => !!s.feed?.scanning);
+  return (
+    <div className="cf-nomap" data-testid="corner-nomap">
+      {scanning ? '지도를 쌓는 중…' : '아직 지도가 없다 · 로봇을 누르고 ‘주변 둘러보기’를 하면 팔이 돌며 만든다'}
+    </div>
+  );
+}
+
 export function CornerFlow({
   task,
   c,
   picked,
   onPick,
   pending,
+  edit,
+  seam,
 }: {
   task: CellVisualState;
   c: CellState | undefined;
   picked: string | null;
   onPick: (id: string) => void;
   pending: boolean;
+  /** 사람이 고친 이음새(이 작업). 그 구역 카드에 '✎ 수정됨'과 고친 선 */
+  edit?: { corner: string; path_px: Pt[] };
+  /** 경로를 고치는 중이면 초안: ② 자리에 구역 사진과 끌 수 있는 세 점을 보인다 */
+  seam?: { path: Pt[]; size: Pt; onChange: (p: Pt[]) => void } | null;
 }) {
   const feed = useLiveStore((s) => s.feed);
   const examples = useZoneExamples();
@@ -141,8 +141,19 @@ export function CornerFlow({
       </div>
 
       <div className="cf-label">① 인지 맵 · 팔이 관절값대로 움직인다</div>
-      <WorkPane steps={false} inset={false} />
-      <LiveCam zones={zones} picked={picked} showSeams />
+      {feed.scene ? <WorkPane steps={false} inset={false} /> : <NoMap />}
+      {seam && picked ? (
+        <>
+          <div className="cf-cam" style={{ aspectRatio: `${seam.size[0]} / ${seam.size[1]}` }}>
+            <SeamEditor src={zoneSrc(zones.find((z) => z.id === picked), examples, picked)} size={seam.size} path={seam.path} onChange={seam.onChange} alt={`구역 ${picked} 사진 · 이음새 고치기`} />
+          </div>
+          <p className="cf-note" data-testid="corner-edit-note">
+            고친 선은 기록(사람 개입)으로 남는다. 실물 팔은 아직 가르친 경로 그대로 용접한다
+          </p>
+        </>
+      ) : (
+        <LiveCam zones={zones} picked={picked} showSeams />
+      )}
 
       <div className="cf-label">
         용접 구역 {zones.length > 0 ? `· ${zones.filter((z) => z.found).length}/${zones.length} 찾음` : ''}
@@ -153,20 +164,8 @@ export function CornerFlow({
           const selectable = task === 'proposed' && z.ready === true && !pending;
           const ex = examples?.zones?.[z.id];
           const arms = z.arms?.length ? z.arms.map((a) => Math.round(a.length_mm)) : (ex?.arms_mm ?? []);
-          const tag =
-            z.id === picked && doing
-              ? '용접 중'
-              : z.id === picked
-                ? '✓ 선택됨'
-                : !z.found
-                  ? '못 찾음'
-                  : z.ready === false
-                    ? '경로 없음'
-                    : selectable
-                      ? '선택'
-                      : z.ready
-                        ? '용접 가능'
-                        : '확인 중';
+          const mine = edit?.corner === z.id ? edit : null;
+          const tag = zoneTag(z, { picked, doing: doing ?? '', selectable }) + (mine ? ' · ✎ 수정됨' : '');
           return (
             <button
               key={z.id}
@@ -185,6 +184,11 @@ export function CornerFlow({
                   <i>그림 없음</i>
                 )}
                 {!z.thumb && ex && <em className="cf-zc-note">예시</em>}
+                {mine && (
+                  <svg className="cf-zc-edit" viewBox={`0 0 ${(z.thumb?.size ?? [600, 400]).join(' ')}`} preserveAspectRatio="xMidYMid slice" aria-label="사람이 고친 이음새">
+                    <polyline points={mine.path_px.map((q) => q.join(',')).join(' ')} />
+                  </svg>
+                )}
                 <b className="cf-zc-id">{z.id}</b>
               </span>
               <span className="cf-zc-foot">
@@ -197,4 +201,10 @@ export function CornerFlow({
       </div>
     </div>
   );
+}
+
+/** 구역 사진: 이번 둘러보기 사진 → 예전 예시 그림 */
+function zoneSrc(z: Zone | undefined, ex: ZoneExamples | null, id: string): string {
+  if (z?.thumb) return `data:image/jpeg;base64,${z.thumb.jpg_b64}`;
+  return ex?.zones?.[id] ? `${import.meta.env.BASE_URL}corner/${id}.jpg` : '';
 }

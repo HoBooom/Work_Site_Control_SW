@@ -34,7 +34,11 @@ export function createUnit({ cell, frame, runMs = RUN_MS, failStop = FAIL_STOP }
   };
 }
 
-const stateMsg = (u) => ({ suffix: 'task/state', payload: { state: u.state, task_id: u.taskId } });
+const stateMsg = (u) => ({
+  suffix: 'task/state',
+  // 고른 코너(ADR 0045): 그 작업이 끝날 때까지 싣는다. 웹이 트윈에서 같은 연결부를 칠한다
+  payload: { state: u.state, task_id: u.taskId, ...(u.corner && u.taskId && ['running', 'paused', 'estopped', 'completed'].includes(u.state) ? { corner: u.corner } : {}) },
+});
 const proposalMsg = (u) => ({
   suffix: 'task/proposal',
   payload: {
@@ -43,8 +47,9 @@ const proposalMsg = (u) => ({
     path: u.proposal.path,
     confidence: u.proposal.confidence,
     frame_id: u.frameId,
-    frame_size: u.frame.size,
+    frame_size: u.proposal.frameSize ?? u.frame.size,
     path_px: u.proposal.path_px,
+    ...(u.proposal.corners ? { corners: u.proposal.corners } : {}),
   },
 });
 const alarm = (u, severity, code, message, active = true, extra = {}) => ({
@@ -70,6 +75,21 @@ export function propose(u, now, confidence = 0.88) {
   return [stateMsg(u), proposalMsg(u)];
 }
 
+/**
+ * 코너 용접 시연(ADR 0044): 둘러보기로 찾은 코너 가운데 고를 수 있는 것을 제안한다. 승인할 때 corner를 꼭 싣는다
+ * @param {{ id: string, found: boolean, ready?: boolean }[]} corners
+ */
+export function proposeCorners(u, corners) {
+  if (u.state !== 'idle' && u.state !== 'completed') return [];
+  u.taskId = `t-${u.cell}-${String(++u.taskSeq).padStart(4, '0')}`;
+  newFrame(u);
+  const path_px = u.frame.seam_px.map((p) => [...p]);
+  u.proposal = { path_px, path: toMm(u.frame.H, path_px), confidence: 0.8, corners, edited: false };
+  u.corner = null;
+  u.state = 'proposed';
+  return [stateMsg(u), proposalMsg(u)];
+}
+
 const reject = (u, cmd, payload, why) => ({
   accepted: false,
   out: [alarm(u, 'warning', 'CMD_REJECTED', `${cmd} 거부: ${why}`, true, { cmd_id: payload.cmd_id })],
@@ -89,6 +109,15 @@ export function command(u, name, payload, now) {
     case 'drag': {
       if (u.state !== 'editing') return reject(u, name, payload, `${u.state} 상태`);
       if (payload.frame_id !== u.frameId) return reject(u, name, payload, `멈춘 프레임(${u.frameId})이 아니다`);
+      if (u.proposal?.corners) {
+        // 코너 경로 수정(ADR 0045): 사람이 구역 사진 위에 다시 놓은 이음새(가지 끝 → 마디 → 가지 끝)를 그대로 받는다(시연은 맞춤 없음).
+        // 고친 것은 기록(사람 개입)으로 남고, 승인하면 그 경로로 간다
+        const path_px = payload.path_px.map((p) => [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10]);
+        u.proposal = { ...u.proposal, path_px, frameSize: [600, 400], edited: true };
+        u.state = 'proposed';
+        const snap = { suffix: 'task/snap', payload: { task_id: u.taskId, ok: true, path: u.proposal.path, frame_id: u.frameId, frame_size: [600, 400], path_px } };
+        return { accepted: true, out: [snap, stateMsg(u), proposalMsg(u), snapCleared(u)] };
+      }
       const s = snapToSeam(u.frame.seam_px, payload.path_px);
       const snap = { suffix: 'task/snap', payload: { task_id: u.taskId, ok: s.ok, surface: u.frame.surface, path: toMm(u.frame.H, s.path_px), frame_id: u.frameId, frame_size: u.frame.size, path_px: s.path_px } };
       if (!s.ok) return { accepted: true, out: [snap, alarm(u, 'info', 'SNAP_FAILED', '그린 선이 용접선에서 멀다. 다시 그린다', true, { alarm_id: `${u.cell}-snap` })] };
@@ -104,6 +133,12 @@ export function command(u, name, payload, now) {
     }
     case 'approve': {
       if (u.state !== 'proposed') return reject(u, name, payload, `${u.state} 상태`);
+      if (u.proposal?.corners) {
+        const c = u.proposal.corners.find((x) => x.id === payload.corner);
+        if (!c) return reject(u, name, payload, '고른 코너가 없다(corner를 싣는다)');
+        if (!c.ready) return reject(u, name, payload, `코너 ${c.id}는 용접할 수 없다`);
+        u.corner = c.id;
+      }
       u.state = 'running';
       u.startedAt = now;
       u.progress = 0;

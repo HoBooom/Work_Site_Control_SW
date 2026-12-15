@@ -14,6 +14,11 @@
       "enum": ["idle", "proposed", "editing", "running", "completed", "paused", "estopped"],
       "description": "idle 대기, proposed 승인 대기, editing 수정 중, running 실행 중, completed 확인 대기, paused 일시정지, estopped 긴급정지"
     },
-    "task_id": { "type": ["string", "null"], "description": "서버가 발급. idle이면 null" }
+    "task_id": { "type": ["string", "null"], "description": "서버가 발급. idle이면 null" },
+    "corner": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9]?$",
+      "description": "코너 제안(ADR 0044)을 승인할 때 고른 코너. 그 작업이 끝날 때까지(running·paused·estopped·completed) 싣는다. 웹이 트윈에서 같은 연결부를 칠한다(ADR 0045)"
+    }
   }
 }

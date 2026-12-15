@@ -88,6 +88,14 @@ export interface DailyAnalysis {
      * 관리자 현장 확인을 기다리는 불합격
      */
     check_pending: number;
+    /**
+     * 사람이 개입했거나 중단된 작업 수: 사람이 경로를 고침 · 거부 · 도중 정지 · 닫지 못함(목록의 '개입·중단' 탭과 같은 기준). 없으면 옛 서버
+     */
+    intervened?: number;
+    /**
+     * 0~1. 분모가 0이면 null
+     */
+    intervention_rate?: number | null;
   };
   /**
    * 날짜마다 하나, range의 모든 날(기록이 없는 날은 n=0, rate=null)
@@ -99,6 +107,14 @@ export interface DailyAnalysis {
     fail: AnalysisCount;
     judged: AnalysisCount;
     rate: AnalysisRatio;
+    /**
+     * 그날 사람이 개입했거나 중단된 작업 수(totals.intervened와 같은 기준)
+     */
+    intervened?: number;
+    /**
+     * 0~1. 분모가 0이면 null
+     */
+    intervention_rate?: number | null;
   }[];
   /**
    * 모델 버전마다. 버전이 적히지 않은 기록은 model '(없음)'
@@ -1919,6 +1935,10 @@ export interface TaskState {
    * 서버가 발급. idle이면 null
    */
   task_id: string | null;
+  /**
+   * 코너 제안(ADR 0044)을 승인할 때 고른 코너. 그 작업이 끝날 때까지(running·paused·estopped·completed) 싣는다. 웹이 트윈에서 같은 연결부를 칠한다(ADR 0045)
+   */
+  corner?: string;
 }
 
 /**

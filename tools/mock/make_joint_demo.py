@@ -140,7 +140,7 @@ def main() -> None:
     ap.add_argument("--scale", type=float, default=3.0, help="실물 프레임을 몇 배로 키워 스파이더 옆에 세우나")
     ap.add_argument("--front", type=float, default=0.45, help="스파이더 몸통 가운데에서 고른 연결부 기둥까지(m, +x)")
     ap.add_argument("--side", type=float, default=0.5, help="고른 연결부 다리를 스파이더 옆으로 비킨 거리(m, -y)")
-    ap.add_argument("--pick", default="C")
+    ap.add_argument("--pick", default="A")
     ap.add_argument("--video", default="", help="현장 용접 영상(왼쪽 현장 보기 · 오른쪽 팔 카메라). 아크 시각을 재고 팔 카메라 쪽을 잘라 둔다")
     ap.add_argument("--reason", default="", help="고른 까닭 한 줄(없으면 '찾은 연결부 · 작업 지시 순서')")
     a = ap.parse_args()
@@ -148,8 +148,12 @@ def main() -> None:
     w, fr = world_frame(a.snap)
     s = a.scale
     prof = fr["profile_mm"] / 1000
-    J = {j["id"]: np.array(j["at_mm"]) / 1000 for j in fr["joints"]}
-    bars = [(b["id"], b["kind"], np.array(b["a_mm"]) / 1000, np.array(b["b_mm"]) / 1000) for b in fr["bars"]]
+    # 지도 프레임(frame_fit.py)은 한쪽 끝부터 A라 부른다. 가르친 코너 이름(corner_service.py DEFAULT_CORNERS)은 반대쪽부터 A다: 코너 이름에 맞춘다
+    letters = sorted({j["id"].split("-")[0] for j in fr["joints"]})
+    name = dict(zip(letters, reversed(letters)))
+    ren = lambda i: "-".join(name.get(x, x) for x in i.split("-"))  # noqa: E731
+    J = {ren(j["id"]): np.array(j["at_mm"]) / 1000 for j in fr["joints"]}
+    bars = [(ren(b["id"]), b["kind"], np.array(b["a_mm"]) / 1000, np.array(b["b_mm"]) / 1000) for b in fr["bars"]]
     z0 = min(min(b[2][2], b[3][2]) for b in bars) - prof / 2  # 프레임 밑면(작업대 윗면)
     ids = sorted({k.split("-")[0] for k in J})
     tops = {i: J[f"{i}-top"] for i in ids}
@@ -241,6 +245,7 @@ def main() -> None:
         "site": SITE,
         "cell": CELL,
         "made_from": {"snap": a.snap, "map_id": w.get("map_id"), "scale": s, "profile_real_mm": fr["profile_mm"], "note": "실물 프레임(로봇 둘러보기 지도)을 s배로 키워 스파이더 옆에 세운 것. 방향은 현장과 같다(다리가 팔 쪽). 치수는 실물 × s"},
+        "stand": {"rotate_z_deg": -90, "center_m": [0.17, 0.52]},  # 코너 작업에서 화면이 구조물을 돌려 세우는 각(좌표·궤적은 그대로)
         "frame": {"profile_m": round(w_t, 4), "bars": tb, "joints": tj},
         "targets": [{"id": i, "at": "bottom", "strokes": [[p.round(4).tolist() for p in st] for st in strokes[i]], "real_dist_mm": round(dist[i] * 1000) if dist else None} for i in ids],
         "pick": {"id": a.pick, "at": "bottom", "candidates": ids, "reason": reason},

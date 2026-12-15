@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { TaskProposal, TaskState } from '../contracts/messages.gen';
 import type { V3 } from './frame';
-import { jointDemoFor, jointStrokes, jointWork, strokeProgress } from './joint-demo';
+import { jointDemoFor, jointStrokes, jointWork, standPose, strokeProgress } from './joint-demo';
 
 const proposal = (joint?: TaskProposal['joint']): TaskProposal => ({ v: 1, ts: 1, task_id: 't-1', path: [[0, 0], [1, 0]], ...(joint ? { joint } : {}) });
 const task = (state: TaskState['state'], task_id = 't-1'): TaskState => ({ v: 1, ts: 1, task_id, state }) as TaskState;
@@ -29,6 +29,23 @@ describe('프레임 연결부 작업 (ADR 0043)', () => {
     const body: V3 = [0, 1.2, 0.46]; // Mock 스파이더 1 몸통(ship-block-basic 픽스처)
     // a = 기둥 쪽, b = 다리 끝: 다리는 기둥에서 스파이더가 선 쪽(x)으로 뻗는다
     expect(Math.sign(leg.b[0] - leg.a[0])).toBe(Math.sign(body[0] - leg.a[0]));
+  });
+
+  it('코너 작업: 시계방향 90° 돌려 세우고, 스파이더 1 카메라에서 왼쪽부터 A·B·C, 다리는 스파이더 쪽', () => {
+    const d = jointDemoFor('ship-block', 'spider-1')!;
+    const { position: p, yaw } = standPose(d, 'operator');
+    expect((yaw * 180) / Math.PI).toBeCloseTo(-90);
+    const at = (q: V3) => [p[0] + Math.cos(yaw) * q[0] - Math.sin(yaw) * q[1], p[1] + Math.sin(yaw) * q[0] + Math.cos(yaw) * q[1]];
+    const [A, B, C] = ['A', 'B', 'C'].map((id) => at(d.frame.joints.find((j) => j.id === `${id}-bottom`)!.at));
+    // 카메라(site-config spider-1): eye (-2.2, 2.8) → target (0.1, 0.95). 화면 오른쪽 = 보는 쪽 × 위
+    const right = (q: number[]) => (q[0] + 2.2) * -1.85 + (q[1] - 2.8) * -2.3;
+    expect(right(A)).toBeLessThan(right(B));
+    expect(right(B)).toBeLessThan(right(C));
+    expect(Math.hypot(A[0] - B[0], A[1] - B[1])).toBeLessThan(Math.hypot(C[0] - B[0], C[1] - B[1]) / 2); // A·B가 붙어 있다
+    const leg = d.frame.bars.find((b) => b.id === 'leg-A')!;
+    for (const q of [A, B, C]) expect(q[1]).toBeGreaterThan(0.04); // 중심 거더(y 0) 앞, 스파이더와 같은 칸
+    expect(at(leg.b)[1]).toBeGreaterThan(at(leg.a)[1]); // 스파이더 몸통은 y 1.2
+    expect(standPose(d, 'ai').yaw).toBe(0); // 관절 궤적이 있는 시연은 그대로
   });
 
   it('제안에 연결부가 없거나 다른 작업이면 없다', () => {

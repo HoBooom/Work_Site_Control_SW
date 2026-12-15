@@ -43,6 +43,7 @@ export function cornerSteps(i: CornerStepInput): CornerStepView {
   else if (halted === 'offline') headline = '로봇 서버와 끊겼다';
   else if (current === 0 && i.armPhase !== 'scanning') headline = '주변 둘러보기를 눌러 시작한다';
   else if (current === 1 && i.cornersReady) headline = '코너를 찾았다 · 서버가 승인 요청을 만드는 중';
+  else if (i.task === 'editing') headline = '경로 수정 중 · 사진 위 점 세 개를 진짜 이음새에 맞춘다';
   else headline = CORNER_STEPS[current].doing;
   return { current, halted, headline };
 }

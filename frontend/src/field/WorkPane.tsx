@@ -1,5 +1,5 @@
 import { Canvas } from "@react-three/fiber";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { VIEW_KO, type Look, type ViewMode } from "../live/live-look";
 import { LiveWorld3D } from "../live/LiveWorld3D";
 import { useLiveStore } from "../live/live-store";
@@ -7,9 +7,11 @@ import { prescanArm, usePrescan } from "../live/use-prescan";
 import { cellVisualState } from "../scene/cell-view";
 import { cellKey, useTwinStore } from "../store/twin-store";
 import { stepView } from "./field-steps";
-import { AT_KO, jointDemoFor, jointStrokes, jointWork, JOINT_PHASE_KO, type JointPhase, type JointWork } from "../scene/joint-demo";
+import { AT_KO, CORNER_PHASE_KO, jointDemoFor, jointStrokes, jointWork, JOINT_PHASE_KO, type JointPhase, type JointWork } from "../scene/joint-demo";
 import type { LiveWorld } from "../live/live-world";
 import { approachPose, ARM_REST } from "../live/live-arm";
+import { pickedFor, useCornerPick } from "./corner-pick";
+import { frameNames, renameFrame } from "./corner-zones";
 import "./work-pane.css";
 
 /**
@@ -44,6 +46,9 @@ function DemoVideo({ url, duration, phase, progress }: { url: string; duration: 
   return <video ref={ref} src={url} muted playsInline preload="auto" data-testid="work-video" />;
 }
 
+/** 사전 스캔 바탕이 없어도 팔이 관절 각을 보내면 팔 모델을 그린다(밑동 원판 대신). 색은 실물 팔의 흰 몸통 */
+const ARM_SHAPE = { rgb: [0.9, 0.9, 0.92] as [number, number, number] };
+
 /** 패널 안에서 고르는 보는 방향: 돌려 보기(마우스로 돌리고 확대, 기본) · 위에서 · 뒤 위에서 */
 const VIEWS: ViewMode[] = ["free", "top", "chase"];
 
@@ -58,13 +63,21 @@ export function WorkPane({ steps = true, inset = true }: { steps?: boolean; inse
   const [preOn, setPreOn] = useState(true);
   const pre = usePrescan(preOn);
   const c = useTwinStore((s) => (feed?.cell ? s.cells[cellKey(feed.site, feed.cell)] : undefined));
+  // 지도 프레임의 기둥 이름을 코너 찾기 이름(A·B·C)에 맞춘다: 고른 구역과 지도에 칠하는 자리가 같게
+  const map = feed?.worldRx?.map;
+  const corners = feed?.cornersRx && feed.cornersRx.map_id === map?.map_id ? feed.cornersRx.corners : null;
+  const around = useMemo(() => {
+    const a = feed?.around ?? null;
+    return a?.frame ? { ...a, frame: renameFrame(a.frame, frameNames(map?.frame?.joints, corners)) } : a;
+  }, [feed?.around, map, corners]);
   if (!feed?.scene) return null;
   const task = cellVisualState(c);
   // 프레임 연결부 작업(ADR 0043): 서버가 고른 연결부와 용접 진행
   const progress = c?.progress?.task_id === c?.task?.task_id ? (c?.progress?.progress ?? 0) : 0;
   const demo = jointDemoFor(feed.site, feed.cell ?? "");
-  const work = jointWork(c?.proposal, c?.task, progress, demo?.weld_windows);
-  const armJoints = feed.armJoints ?? demoArm(feed.around, feed.yawDeg, work, work?.phase === "running" ? progress : work?.phase === "done" ? 1 : 0, demo?.weld_windows ?? []);
+  const picked = useCornerPick((s) => pickedFor(s.picks, feed?.cell, c?.task?.task_id));
+  const work = jointWork(c?.proposal, c?.task, progress, demo?.weld_windows, picked);
+  const armJoints = feed.armJoints ?? demoArm(around, feed.yawDeg, work, work?.phase === "running" ? progress : work?.phase === "done" ? 1 : 0, demo?.weld_windows ?? []);
   const video = work && demo?.video ? demo.video : null;
   const target = feed.objs.find((o) => o.kind === "target") ?? null;
   const sv = stepView({
@@ -84,16 +97,16 @@ export function WorkPane({ steps = true, inset = true }: { steps?: boolean; inse
       <div className="work-stage">
         <Canvas shadows camera={{ fov: 45, near: 0.002, far: 5, position: [0.25, -0.25, 0.2] }} dpr={[1, 2]}>
           <LiveWorld3D
-            world={feed.scene}
+            world={feed.scene === feed.around && around ? around : feed.scene}
             mode={view}
-            around={feed.around}
+            around={around}
             showLive={!!feed.world}
             look={look}
             photo={feed.photo}
             splat={splat}
             seen={pre.splat ? 0 : undefined}
             frameStyle={pre.splat ? "wire" : "solid"}
-            prescanArm={prescanArm(pre.splat)}
+            prescanArm={prescanArm(pre.splat) ?? (feed.armJoints ? ARM_SHAPE : null)}
             armYawDeg={feed.yawDeg}
             armJoints={armJoints}
             jointWork={work}
@@ -137,10 +150,10 @@ export function WorkPane({ steps = true, inset = true }: { steps?: boolean; inse
           </button>
         </div>
         {view === "free" && <div className="work-tip">끌어서 돌리기 · 휠로 확대 · 오른쪽 단추로 옮기기</div>}
-        {work && (
+        {work?.id && (
           <div className="work-job" data-phase={work.phase} data-testid="work-job">
             <b>연결부 {work.id} · {AT_KO[work.at]}</b>
-            <span>{JOINT_PHASE_KO[work.phase]}{work.phase === "running" ? ` · ${Math.round(work.seam * 100)}%` : ""}</span>
+            <span>{(work.by === "operator" ? CORNER_PHASE_KO : JOINT_PHASE_KO)[work.phase]}{work.phase === "running" ? ` · ${Math.round(work.seam * 100)}%` : ""}</span>
             {work.phase === "proposed" && work.reason && <small>{work.reason}</small>}
             <span className="work-job-cands">{work.candidates.map((x) => <i key={x} data-on={x === work.id ? "1" : "0"}>{x}</i>)}</span>
           </div>

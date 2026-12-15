@@ -12,6 +12,9 @@ export interface JointDemoData {
   site: string;
   cell: string;
   made_from: { snap: string; map_id: string | null; scale: number; profile_real_mm: number };
+  /** 코너 작업(사람이 고르는 A·B·C)에서 구조물을 제 가운데에서 세로축으로 돌려 세우는 각(위에서 보아 −90 = 시계방향)과
+   * 세운 뒤의 가운데 자리(사이트 m). 제자리에서만 돌리면 기둥이 중심 거더(y 0) 뒤로 가서 가려진다: 거더 바로 앞, 다리가 스파이더 앞발을 비키는 자리. 자료의 좌표·관절 궤적은 그대로다 */
+  stand?: { rotate_z_deg: number; center_m?: [number, number] };
   frame: {
     profile_m: number;
     bars: { id: string; kind: string; a: V3; b: V3 }[];
@@ -44,6 +47,8 @@ export interface JointWork {
   phase: JointPhase;
   strokes: number[];
   seam: number;
+  /** ai: 서버가 고른 연결부(ADR 0043), operator: 사람이 고른 코너(ADR 0044·0045). 사람이 아직 안 골랐으면 id가 '' */
+  by: 'ai' | 'operator';
 }
 
 const PHASE: Partial<Record<TaskState['state'], JointPhase>> = {
@@ -60,19 +65,38 @@ export function strokeProgress(progress: number, windows: [number, number][]): n
   return windows.map(([a, b]) => Math.max(0, Math.min(1, (progress - a) / Math.max(1e-6, b - a))));
 }
 
+/**
+ * 연결부 작업의 지금. 서버가 고른 연결부(proposal.joint, ADR 0043)가 있으면 그것,
+ * 없고 코너 제안(proposal.corners, ADR 0044)이면 승인한 코너(task/state.corner) → 아직 승인 전이면 화면에서 고른 코너(picked)를 트윈의 같은 이름 연결부(아래 마디)로 칠한다(ADR 0045)
+ */
 export function jointWork(
   proposal: TaskProposal | null | undefined,
   task: TaskState | null | undefined,
   progress: number,
   windows: [number, number][] = [[0.27, 0.87]],
+  picked: string | null = null,
 ): JointWork | null {
-  const j = proposal?.joint;
-  if (!j || !task || task.task_id !== proposal.task_id) return null;
+  if (!proposal || !task || task.task_id !== proposal.task_id) return null;
   const phase = PHASE[task.state] ?? 'idle';
   const strokes = phase === 'done' ? windows.map(() => 1) : phase === 'proposed' ? windows.map(() => 0) : strokeProgress(progress, windows);
   const seam = strokes.reduce((s, x) => s + x, 0) / Math.max(1, strokes.length);
-  return { id: j.id, at: j.at ?? 'top', candidates: j.candidates, reason: j.reason ?? null, phase, strokes, seam };
+  const j = proposal.joint;
+  if (j) return { id: j.id, at: j.at ?? 'top', candidates: j.candidates, reason: j.reason ?? null, phase, strokes, seam, by: 'ai' };
+  const cs = proposal.corners;
+  if (!cs?.length) return null;
+  const candidates = cs.filter((c) => c.found && c.ready).map((c) => c.id);
+  const id = task.corner ?? (picked && candidates.includes(picked) ? picked : '');
+  return { id, at: 'bottom', candidates, reason: null, phase, strokes: id ? strokes : windows.map(() => 0), seam: id ? seam : 0, by: 'operator' };
 }
+
+/** 사람이 고른 코너일 때 단계 글씨(제안 단계는 'AI 제안'이 아니다) */
+export const CORNER_PHASE_KO: Record<JointPhase, string> = {
+  proposed: '선택됨 · 승인 대기',
+  running: '용접 중',
+  paused: '멈춤',
+  done: '용접 완료',
+  idle: '',
+};
 
 export const JOINT_PHASE_KO: Record<JointPhase, string> = {
   proposed: 'AI 제안 · 승인 대기',
@@ -81,6 +105,21 @@ export const JOINT_PHASE_KO: Record<JointPhase, string> = {
   done: '용접 완료',
   idle: '',
 };
+
+/**
+ * 구조물을 세우는 자리(ADR 0045): 제 가운데(위에서 본 상자의 가운데)를 중심으로 세로축 회전.
+ * 서버가 고른 연결부(ADR 0043 --demo frame-joints)는 스파이더 팔이 실제로 그 용접선을 따라가는 궤적이 있어 돌리지 않는다
+ */
+export function standPose(data: JointDemoData, by: JointWork['by'] | null): { position: V3; yaw: number } {
+  const yaw = by === 'ai' ? 0 : ((data.stand?.rotate_z_deg ?? 0) * Math.PI) / 180;
+  if (!yaw) return { position: [0, 0, 0], yaw: 0 };
+  const pts = data.frame.bars.flatMap((b) => [b.a, b.b]);
+  const mid = (i: 0 | 1) => (Math.min(...pts.map((p) => p[i])) + Math.max(...pts.map((p) => p[i]))) / 2;
+  const [x, y] = [mid(0), mid(1)];
+  const [c, s] = [Math.cos(yaw), Math.sin(yaw)];
+  const [X, Y] = data.stand?.center_m ?? [x, y];
+  return { position: [X - (c * x - s * y), Y - (s * x + c * y), 0], yaw };
+}
 
 export const AT_KO: Record<JointAt, string> = { top: '위 마디', bottom: '아래 마디' };
 

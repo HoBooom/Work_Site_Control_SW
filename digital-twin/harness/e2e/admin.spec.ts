@@ -207,7 +207,9 @@ test.describe('연구자 대시보드: 가짜 기록', () => {
     expect(await attrs('an-factor', 'data-key')).toEqual(a.factors.map((f) => f.key));
     expect(await attrs('an-factor', 'data-flag')).toEqual(a.factors.map((f) => (f.flag ? '1' : '0')));
     await expect(page.getByTestId('an-flag')).toHaveCount(a.factors.filter((f) => f.flag).length);
-    expect(await attrs('an-notable', 'data-kind')).toEqual(a.notable.map((n) => n.kind));
+    // 현황의 경보 띠는 바로 할 일(확인 대기 · 연속 불합격)을 먼저 놓는다
+    const order = ['pending_checks', 'fail_streak', 'model_change', 'drop_day'];
+    expect(await attrs('an-notable', 'data-kind')).toEqual(a.notable.map((n) => n.kind).sort((x, y) => order.indexOf(x) - order.indexOf(y)));
     await expect(page.getByTestId('an-text')).toHaveAttribute('data-source', 'template');
     // 서버 문장의 '[주의] … **굵게** …'를 화면은 꼬리표 + 굵은 글씨로 그린다. 글자는 그대로다
     await expect(page.getByTestId('an-text').locator('li')).toHaveText(

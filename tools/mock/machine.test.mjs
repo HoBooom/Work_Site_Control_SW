@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import Ajv from 'ajv';
 import { apply, homography, snapToSeam } from './geometry.mjs';
-import { RUN_MS, command, createUnit, pause, propose, tick } from './machine.mjs';
+import { RUN_MS, command, createUnit, pause, propose, proposeCorners, tick } from './machine.mjs';
 
 const root = new URL('../../', import.meta.url);
 const ajv = new Ajv({ strict: true });
@@ -202,5 +202,45 @@ describe('작업 상태 머신 @L2', () => {
     assert.ok(rejected(command(u, 'approve', { ...op, task_id: 't-old' }, 0)));
     command(u, 'edit_start', { ...op, task_id: u.taskId }, 0);
     assert.ok(rejected(command(u, 'drag', { ...op, task_id: u.taskId, frame_id: 'f-old', path_px: [[0, 0], [1, 1]] }, 1)));
+  });
+});
+
+describe('코너 용접 시연(ADR 0044)', () => {
+  const corners = [
+    { id: 'A', found: true, ready: true },
+    { id: 'B', found: true, ready: false },
+  ];
+  it('찾은 코너를 고를 수 있는 제안으로 내고, 계약을 지킨다', () => {
+    const u = createUnit({ cell: 'spider-1', frame });
+    const out = proposeCorners(u, corners);
+    assertContract(out);
+    assert.equal(u.state, 'proposed');
+    assert.deepEqual(out.find((m) => m.suffix === 'task/proposal').payload.corners, corners);
+  });
+  it('승인에는 고를 수 있는 코너가 실려야 한다', () => {
+    const u = createUnit({ cell: 'spider-1', frame });
+    proposeCorners(u, corners);
+    const base = { task_id: u.taskId, cmd_id: 'c1', operator: 'op' };
+    assert.equal(command(u, 'approve', base, 0).accepted, false);
+    assert.equal(command(u, 'approve', { ...base, corner: 'B' }, 0).accepted, false);
+    assert.equal(command(u, 'approve', { ...base, corner: 'A' }, 0).accepted, true);
+    assert.equal(u.state, 'running');
+    assertContract(tick(u, u.runMs + 1));
+    assert.equal(u.state, 'completed');
+  });
+  it('사람이 고친 이음새를 받아 수정됨으로 남기고, 승인하면 task/state에 고른 코너를 싣는다', () => {
+    const u = createUnit({ cell: 'spider-1', frame });
+    proposeCorners(u, corners);
+    const base = { task_id: u.taskId, cmd_id: 'c1', operator: 'op' };
+    assert.equal(command(u, 'edit_start', base, 0).accepted, true);
+    const path_px = [[250, 240], [300, 200], [355, 245]];
+    const r = command(u, 'drag', { ...base, frame_id: u.frameId, path_px }, 0);
+    assert.equal(r.accepted, true);
+    assertContract(r.out);
+    assert.equal(u.state, 'proposed');
+    assert.equal(u.proposal.edited, true);
+    const a = command(u, 'approve', { ...base, corner: 'A' }, 0);
+    assertContract(a.out);
+    assert.equal(a.out.find((m) => m.suffix === 'task/state').payload.corner, 'A');
   });
 });

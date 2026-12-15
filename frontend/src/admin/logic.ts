@@ -4,10 +4,11 @@ import type { Cause, EventRow, Filters, Tab, TraceRow } from './api';
 
 export const TABS: { tab: Tab; label: string }[] = [
   { tab: 'all', label: '전체' },
-  { tab: 'ok', label: '성공' },
-  { tab: 'fail', label: 'false' },
+  { tab: 'ok', label: '합격' },
+  { tab: 'fail', label: '불합격' },
   { tab: 'check', label: '확인 대기' },
-  { tab: 'other', label: '그 밖의 신호' },
+  // 사람이 고쳤거나 거부했거나, 도중에 멈췄거나 닫지 못한 작업
+  { tab: 'other', label: '개입·중단' },
 ];
 
 export const OUTCOME_LABEL: Record<EpisodeRow['outcome'], string> = { ok: '합격', fail: '불합격', rejected: '거부', open: '닫지 못함' };
@@ -253,6 +254,37 @@ export function rateChart(series: DailyAnalysis['series'], w: number, h: number,
     ticks: ticks.filter((_, i) => i % every === 0 || i === n - 1),
     y: (r: number) => yAt(r),
   };
+}
+
+/**
+ * 날짜별 사람 개입률 막대(합격률 그래프와 같은 0~100% 축, 같은 x). 작업이 없거나 옛 서버라 값이 없는 날은 뺀다.
+ * 개입 = 사람이 고침 · 거부 · 도중 정지 · 닫지 못함(목록의 '개입·중단' 탭과 같은 기준)
+ */
+export function interventionBars(series: DailyAnalysis['series'], w: number, h: number, box = { l: 44, r: 12, t: 12, b: 30 }) {
+  const n = series.length;
+  const step = n <= 1 ? w - box.l - box.r : (w - box.l - box.r) / (n - 1);
+  const bw = Math.max(4, Math.min(28, step * 0.45));
+  const base = h - box.b;
+  return series.flatMap((d, i) => {
+    const r = d.intervention_rate;
+    if (r === null || r === undefined || !d.n) return [];
+    const cx = box.l + (n <= 1 ? (w - box.l - box.r) / 2 : i * step);
+    const top = box.t + (1 - r) * (h - box.t - box.b);
+    return [{ day: d.day, x: Math.round((cx - bw / 2) * 10) / 10, y: Math.round(top * 10) / 10, w: Math.round(bw * 10) / 10, h: Math.round((base - top) * 10) / 10, rate: r, intervened: d.intervened ?? 0, n: d.n }];
+  });
+}
+
+/** 기간 앞 절반과 뒤 절반의 사람 개입률 [앞, 뒤]. 날이 둘 미만이거나 값이 없으면(옛 서버) null */
+export function interventionHalves(series: DailyAnalysis['series']): [number, number] | null {
+  if (series.length < 2 || series.some((d) => d.n > 0 && d.intervened === undefined)) return null;
+  const h = Math.floor(series.length / 2);
+  const part = (s: DailyAnalysis['series']) => {
+    const n = s.reduce((x, d) => x + d.n, 0);
+    return n ? s.reduce((x, d) => x + (d.intervened ?? 0), 0) / n : null;
+  };
+  const a = part(series.slice(0, h));
+  const b = part(series.slice(h));
+  return a === null || b === null ? null : [a, b];
 }
 
 /** 요인을 둘로 나눈 자리: '6.6 m/s 이상 40.4% · 미만 15.7%'(불합격률) */

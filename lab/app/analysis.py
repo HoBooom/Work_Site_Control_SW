@@ -82,6 +82,16 @@ def _r(x: float | None, nd: int = 4) -> float | None:
     return None if x is None else round(x, nd)
 
 
+def intervened(row: dict) -> bool:
+    """사람이 개입했거나 중단된 작업: 사람이 경로를 고침 · 거부 · 도중 정지 · 닫지 못함. 목록의 '개입·중단' 탭(index.py의 other)과 같은 기준"""
+    return row["outcome"] in ("rejected", "open") or bool(row["edited"]) or bool(row["stops"])
+
+
+def _intervention(rows: list[dict]) -> dict:
+    k = sum(1 for r in rows if intervened(r))
+    return {"intervened": k, "intervention_rate": _r(k / len(rows)) if rows else None}
+
+
 def _counts(rows: list[dict]) -> dict:
     ok = sum(1 for r in rows if r["outcome"] == "ok")
     fail = sum(1 for r in rows if r["outcome"] == "fail")
@@ -252,6 +262,7 @@ def analyze(items: list[tuple[dict, dict]], *, day_from: str | None = None, day_
     t = _counts(rows)
     fails = [r for r in rows if r["outcome"] == "fail"]
     t.update(rejected=sum(1 for r in rows if r["outcome"] == "rejected"), open=sum(1 for r in rows if r["outcome"] == "open"), check_pending=sum(1 for r in fails if r.get("check_state") == "pending"))
+    t.update(_intervention(rows))
     out["totals"] = t
 
     by_day: dict[str, list[dict]] = {}
@@ -259,8 +270,9 @@ def analyze(items: list[tuple[dict, dict]], *, day_from: str | None = None, day_
         by_day.setdefault(r["day"], []).append(r)
     series = []
     for d in _days(lo, hi) if lo and hi and lo <= hi else []:
-        c = _counts(by_day.get(d, []))
-        series.append({"day": d, "n": c["n"], "ok": c["ok"], "fail": c["fail"], "judged": c["judged"], "rate": c["rate"]})
+        day_rows = by_day.get(d, [])
+        c = _counts(day_rows)
+        series.append({"day": d, "n": c["n"], "ok": c["ok"], "fail": c["fail"], "judged": c["judged"], "rate": c["rate"], **_intervention(day_rows)})
     out["series"] = series
 
     models = []

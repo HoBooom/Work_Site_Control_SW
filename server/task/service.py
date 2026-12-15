@@ -112,6 +112,8 @@ class Runtime:
                 await self._freeze(cell, eff[1])
             elif kind == "snap":
                 await self._snap(cell, eff[1], eff[2])
+            elif kind == "seam_edit":  # 구역 사진 위에 고친 이음새(ADR 0045): 맞춤 없이 사람이 고친 것으로 남긴다
+                self._safe(self.episodes.edit, u.task_id, now_ms(), True, eff[2], eff[2], 1.0, self.frame(eff[1]))
             elif kind == "record":
                 self._record(cell, eff[1], eff[2])
             elif kind == "reject":
