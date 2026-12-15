@@ -31,7 +31,7 @@
 - 레이저 점: 빨간 테두리 + 흰 가운데, 맞춘 줄기 꺾은선(`beam_px`), 갈라진 점은 한 점으로, 3점 연달아 없으면 멈춤. 노출 낮추기(`--exposure 20`)는 있지만 사용자 요청으로 끄고(`--exposure 0`) 돌렸다.
 
 ## 남은 것 (순서대로)
-1. MIC 상태 확인: 밤에 MIC가 닿지 않아 **내 브리지를 못 끄고 팀원 서비스(weld-arm-bridge)를 못 되돌렸다**. `ssh mic-711on@192.168.0.72` → `bash ~/scan-upper-view/bridge.sh status|stop`.
+1. MIC 상태 확인: 밤에 MIC가 닿지 않아 **내 브리지를 못 끄고 팀원 서비스(weld-arm-bridge)를 못 되돌렸다**. `ssh <MIC>`(주소는 `infra/machines.env`) → `bash ~/scan-upper-view/bridge.sh status|stop`.
 2. 브래킷 검은 면 번짐: 사용자가 테이프 다시 붙일 수 있음 → 모습이 바뀌면 C2 다시 찍기(`visit_corners.py --only C2`) + 레이블링(`data/label/index.html`, 서버 seam-label 8765).
 3. 이음새에서 mm로 얼마나 벗어났나 재기(지금은 '점을 찾았나'만). 흰 판처럼 엉뚱한 곳에 찍혀도 '찾음'이 되므로 점이 이음새 선 위인지도 판정에 넣기.
 4. C1도 같은 방식으로(다시 찍기 + 레이블링). `run_traces.py --only`가 거르지 않고 C1까지 돈다(고칠 것).

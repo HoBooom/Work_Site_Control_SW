@@ -4,7 +4,7 @@
 마지막 시점(last)이 오면 frame_joints.find_joints로 3D 이음부를 풀고 용접 순서를 정해 world/joints(retained)로 낸다.
 결과 그림·목록은 --save-dir/<scan_id>/frame_joints.{json,jpg}(world.py가 같은 폴더에 시점을 남긴다).
 
-  python reality/frame_joints_live.py --broker 100.124.18.38:1883 --site ship-block --cell spider-up
+  python reality/frame_joints_live.py --broker <MIC 주소>:1883 --site ship-block --cell spider-up
 """
 
 from __future__ import annotations

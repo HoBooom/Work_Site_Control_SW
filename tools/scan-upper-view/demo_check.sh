@@ -3,7 +3,7 @@
 #   bash ~/scan-upper-view/demo_check.sh
 set -u
 B=innoworks/ship-block/spider-up
-SPARK=${SPARK:-100.114.72.71}
+SPARK=${SPARK:?SPARK=<Spark 주소> 를 준다(기계 주소는 저장소에 적지 않는다. 예: SPARK=… bash demo_check.sh)}
 ok=0; ng=0
 say() { if [ "$1" = OK ]; then ok=$((ok+1)); printf "  [OK] %s\n" "$2"; else ng=$((ng+1)); printf "  [NG] %s\n" "$2"; fi; }
 echo "시연 준비 확인 $(date +%T)"

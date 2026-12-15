@@ -8,7 +8,7 @@ running() { [ -f "$PIDF" ] && kill -0 "$(cat "$PIDF")" 2>/dev/null; }
 case "${1:-status}" in
   start)
     running && { echo "이미 돈다 pid $(cat "$PIDF")"; exit 0; }
-    PATH="$ENV/bin:$PATH" nohup "$ENV/bin/python" -u reality/frame_joints_live.py --broker 100.124.18.38:1883 \
+    PATH="$ENV/bin:$PATH" nohup "$ENV/bin/python" -u reality/frame_joints_live.py --broker "${BROKER:?BROKER=<MIC 주소>:1883 을 준다(기계 주소는 저장소에 적지 않는다. 예: BROKER=… bash joints.sh start)}" \
       --site ship-block --cell spider-up --save-dir data/scans >>"$LOG" 2>&1 </dev/null &
     echo $! >"$PIDF"; echo "이음부 찾기 pid $(cat "$PIDF")" ;;
   stop) running && kill "$(cat "$PIDF")" && echo "이음부 찾기 내림"; rm -f "$PIDF" ;;

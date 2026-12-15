@@ -8,7 +8,7 @@ running() { [ -f "$PIDF" ] && kill -0 "$(cat "$PIDF")" 2>/dev/null; }
 case "${1:-status}" in
   start)
     running && { echo "이미 돈다 pid $(cat "$PIDF")"; exit 0; }
-    PATH="$ENV/bin:/usr/local/cuda/bin:$PATH" nohup "$ENV/bin/python" -u reality/corner_service.py --broker "${BROKER:-100.124.18.38:1883}" \
+    PATH="$ENV/bin:/usr/local/cuda/bin:$PATH" nohup "$ENV/bin/python" -u reality/corner_service.py --broker "${BROKER:?BROKER=<MIC 주소>:1883 을 준다(기계 주소는 저장소에 적지 않는다. 예: BROKER=… bash corner.sh start)}" \
       --site ship-block --cell "${CELL:-spider-1}" --scans "${SCANS:-/home/hobong/welding-hitl/data/scans}" \
       --weights data/seam-dataset/merged-1213/model/real_seam_unet.pt --out-dir data/corner-fits >>"$LOG" 2>&1 &
     echo $! >"$PIDF"; echo "코너 찾기 pid $(cat "$PIDF")" ;;

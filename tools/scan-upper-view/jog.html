@@ -37,7 +37,8 @@
 </div>
 <div id="log"></div>
 <script>
-const HOST = "ws://192.168.0.72:9001", B = "innoworks/ship-block/spider-up/";
+// 브로커(MIC) 주소는 저장소에 적지 않는다: 주소 끝에 ?host=<MIC 주소> 를 붙이거나, MIC가 이 파일을 내주면 그 주소를 쓴다
+const HOST = "ws://" + (new URLSearchParams(location.search).get("host") || location.hostname || "localhost") + ":9001", B = "innoworks/ship-block/spider-up/";
 const NEAR = [-55.28, -28.29, 31.76, 44.99, -6.15];
 const UP1 = [-57.3, -35.19, 42.59, 34.01, -6.15], UP3 = [-53.17, -32.18, 34.95, 42.14, -6.15];  // 처음·끝 점 위 30mm(가르친 자세에서)
 const REST = [-4.9, -114.0, 25.8, 111.0, -7.3];
