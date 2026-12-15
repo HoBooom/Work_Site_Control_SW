@@ -156,7 +156,7 @@ export function WorkPane({ steps = true, inset = true }: { steps?: boolean; inse
         {view === "free" && <div className="work-tip">끌어서 돌리기 · 휠로 확대 · 오른쪽 단추로 옮기기</div>}
         {work?.id && (
           <div className="work-job" data-phase={work.phase} data-testid="work-job">
-            <b>연결부 {work.id} · {AT_KO[work.at]}</b>
+            <b>{work.corners ? `구역 ${work.id}` : `연결부 ${work.id} · ${AT_KO[work.at]}`}</b>
             <span>{(work.by === "operator" ? CORNER_PHASE_KO : JOINT_PHASE_KO)[work.phase]}{work.phase === "running" ? ` · ${Math.round(work.seam * 100)}%` : ""}</span>
             {work.phase === "proposed" && work.reason && <small>{work.reason}</small>}
             <span className="work-job-cands">{work.candidates.map((x) => <i key={x} data-on={x === work.id ? "1" : "0"}>{x}</i>)}</span>
@@ -177,7 +177,7 @@ export function WorkPane({ steps = true, inset = true }: { steps?: boolean; inse
             <span className="work-now-text" data-halted={sv.halted ?? ""}>
               {sv.headline}
             </span>
-            <button type="button" className="btn btn-secondary" disabled={!canScan} onClick={feed.scan} data-testid="work-btn-scan">
+            <button type="button" className="btn btn-secondary" disabled={!canScan} onClick={() => feed.scan()} data-testid="work-btn-scan">
               {feed.looking ? "대상 바라보는 중…" : feed.scanning ? `둘러보는 중 ${feed.armStep.progress != null ? Math.round(feed.armStep.progress * 100) + "%" : ""}` : "주변 둘러보기"}
             </button>
           </div>

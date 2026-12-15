@@ -40,7 +40,7 @@ export function JointDemo({ site, cellId }: { site: string; cellId: string }) {
   if (!data || (!work && !live)) return null;
   const w = data.frame.profile_m;
   const at = work?.at ?? data.pick.at ?? 'bottom';
-  const stand = standPose(data, work?.by ?? null);
+  const stand = standPose(data, work);
   return (
     <group name={`joint-demo:${site}:${cellId}`} position={stand.position} rotation={[0, 0, stand.yaw]} userData={{ pick: work?.id ?? null, at, phase: work?.phase ?? null, strokes: work?.strokes ?? null, scale: data.made_from.scale }}>
       {bars.map((b) => (
@@ -59,7 +59,7 @@ export function JointDemo({ site, cellId }: { site: string; cellId: string }) {
           const done = on && work?.phase === 'done';
           const color = done ? DONE : on ? PICK : CANDIDATE;
           const node = data.frame.joints.find((j) => j.id === `${t.id}-${t.at}`)?.at ?? t.strokes[0][0];
-          const text = on && work ? `${AT_KO[t.at]} · ${PH[work.phase]}${work.phase === 'running' ? ` ${Math.round(work.seam * 100)}%` : ''}` : !cand ? '' : work?.by === 'ai' ? '후보' : work?.phase === 'proposed' && !work.id ? '선택 가능' : '';
+          const text = on && work ? `${AT_KO[t.at]} · ${PH[work.phase]}${work.phase === 'running' ? ` ${Math.round(work.seam * 100)}%` : ''}` : !cand ? '' : work?.by === 'ai' && !work.corners ? '후보' : work?.phase === 'proposed' && !work.id ? '선택 가능' : '';
           return (
             <group key={t.id}>
               <mesh position={node}>
@@ -79,7 +79,7 @@ export function JointDemo({ site, cellId }: { site: string; cellId: string }) {
                 position={[node[0], node[1], node[2] + w * 3]}
                 testId={`joint-label-${cellId}-${t.id}`}
                 dataset={{ phase: on ? (work?.phase ?? '') : 'candidate' }}
-                content={{ dot: color, bold: `연결부 ${t.id}`, text }}
+                content={{ dot: color, bold: `${work?.corners || !work ? '구역' : '연결부'} ${t.id}`, text: work?.corners ? text.replace(`${AT_KO[t.at]} · `, '') : text }}
               />
             </group>
           );

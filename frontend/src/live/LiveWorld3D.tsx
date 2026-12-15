@@ -827,7 +827,7 @@ function JointMarks({ frame, base, work }: { frame: NonNullable<LiveWorld["frame
         const on = work?.id === id;
         const done = on && work?.phase === "done";
         const color = done ? JOINT_COLOR.done : on ? JOINT_COLOR.pick : JOINT_COLOR.candidate;
-        const text = on && work ? `${id} · ${JOINT_PHASE_KO[work.phase]}${work.phase === "running" ? ` ${Math.round(work.seam * 100)}%` : ""}` : `연결부 ${id}`;
+        const text = on && work ? `${id} · ${JOINT_PHASE_KO[work.phase]}${work.phase === "running" ? ` ${Math.round(work.seam * 100)}%` : ""}` : `${work?.corners || !work ? "구역" : "연결부"} ${id}`;
         return (
           <group key={id}>
             <mesh position={node} renderOrder={OVERLAY_ORDER}>

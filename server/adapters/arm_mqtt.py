@@ -19,6 +19,9 @@
   WELD_CORNER_PATHS     프레임 코너마다 가르친 경로 파일(tools/scan-upper-view의 ABC_final.json 꼴). 있으면 world/corners를 제안으로 낸다(ADR 0044)
   WELD_CORNER_PREMAP    1이면 미리 만든 지도(이 서버가 시키지 않은 둘러보기)의 코너도 제안으로 낸다. 작업이 끝나 쉬면 같은 지도로 다시 제안한다(ADR 0046: 시연은 오전에 둘러본 지도로 '용접 구역 확인'부터)
   WELD_REST_Q           쉬는 자세 5관절 파일(JSON 배열, 기본 ~/data/robot/rest_q.json). 코너 용접이 끝나면 여기로 돌아간다
+  WELD_PATROL           1이면 구역 순찰(ADR 0050): 미리 만든 지도의 구역을 바로 제안하지 않고, 팔이 가르친 바라보기 자세를 좌우로 돌아본 뒤
+                        한 구역을 골라 그 구역을 바라보며 제안한다. WELD_CORNER_PATHS·WELD_CORNER_PREMAP과 함께 쓴다
+  WELD_PATROL_AUTO      0이면 스스로 순찰하지 않는다(사람이 '주변 둘러보기'를 누를 때만). 기본 1: 운영자 화면이 붙어 있고 팔이 쉬면 스스로 돈다
 
 지도로 낸 이음선 경로(ADR 0030): Spark가 바라보기 자세의 영상으로 연결핀 칼라 끝의 관절 경로를 내면(world/weld), 이 서버가 시킨
 둘러보기이고 팔이 바라보기 자세에 쉬고 있을 때 팔이 낸 경로(arm/plan)처럼 들고 있는다 → 비전 단계가 제안으로 낸다.
@@ -52,6 +55,10 @@ RETURN_MS = 90_000  # 멈추고 쉬는 자세로 돌아올 때까지 기다리�
 SCAN_ACK_MS = 6000  # 둘러보기를 보낸 뒤 팔이 시작을 알릴 때까지
 SCAN_HOLD_MS = 5 * 60 * 1000  # 둘러본 뒤 새 지도의 구역을 기다리는 한도. 지나면 옛 지도로 되돌아간다(Spark가 꺼졌을 때 갇히지 않게)
 REST_TOL_DEG = 4.0
+PATROL_ACK_MS = 6000  # 순찰(ADR 0050): 바라보기 자세를 보낸 뒤 팔이 움직이기 시작할 때까지
+PATROL_ARRIVE_MS = 60_000  # 그 자세에 닿을 때까지
+PATROL_DWELL_MS = 700  # 닿은 자리에서 잠깐 본다(영상이 한 장은 나가게)
+PATROL_WAIT_MS = 1200  # 작업이 닫힌 뒤 순찰을 시작하기 전 쉬는 시간(막 보낸 명령과 엇갈리지 않게)
 JOINTS = ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll")
 DEFAULT_SIZE = (960, 600)
 
@@ -161,7 +168,20 @@ class ArmRobot:
         self.link.premap = self.premap
         self.premap_body: dict | None = None
         self.premap_n = 0
-        self.link.rearm = self._rearm if self.premap else None
+        # 구역 순찰(ADR 0050): 제안은 순찰이 끝날 때만 낸다(같은 지도로 곧바로 다시 제안하지 않는다)
+        self.patrol_on = os.environ.get("WELD_PATROL") == "1" and self.premap and bool(self.corner_paths)
+        self.patrol_auto = os.environ.get("WELD_PATROL_AUTO", "1") != "0"
+        self.pt: dict | None = None  # 순찰 진행: way[(이름, 관절 각)] · i · stage(send → ack → move → dwell) · pick · reason
+        self.need_patrol = self.patrol_on  # 처음, 작업이 닫힌 뒤(확인·거부), 새 지도가 온 뒤
+        self.patrol_forced = False  # 사람이 눌렀다: 운영자 화면이 없어도 돈다
+        self.patrol_idle_ms = 0  # 작업이 닫힌 시각
+        self.patrol_seq = 0
+        self.pick_last: str | None = None  # 마지막으로 제안한 구역(다음 순찰은 그다음 순서를 고른다)
+        self.pick_why: str | None = None  # 그 구역이 어떻게 끝났나: welded · rejected
+        self.proposed_pick: str | None = None  # 지금 제안에서 서버가 고른 구역
+        self.patrol_note: tuple[str, str] | None = None  # 서비스가 한 번 가져가 알람으로 낼 글 (severity, message)
+        self.link.hold = self.patrol_on
+        self.link.rearm = self._rearm if self.premap and not self.patrol_on else None
         self.publish = lambda cell, msg: None  # app이 bus.publish로 바꾼다
         self.rt = None
         self.task: str | None = None  # 지금 실행을 보낸 작업
@@ -179,6 +199,8 @@ class ArmRobot:
             self.link.on_message(name, payload)
             if name == "arm/status" and self.req:
                 self._scan_status(payload)
+            if name == "arm/status" and self.pt:
+                self._patrol_status(payload)
 
     def _send(self, suffix: str, payload: dict) -> None:
         try:
@@ -222,6 +244,7 @@ class ArmRobot:
             # 여러 코너를 이어서(ADR 0046): 하나씩 보내고, 팔이 끝(done)을 알리면 쉬는 자세로 돌아온 뒤 다음 것을 보낸다
             self.seq = {"plan_id": plan_id, "todo": todo, "i": 0, "next_at": None, "body": body}
             trace = traces[todo[0]]
+            self.pick_last, self.pick_why = todo[-1], "welded"  # 다음 순찰은 마지막으로 용접한 구역의 다음 순서부터(ADR 0050)
         if trace:  # 지도로 낸 경로: 팔은 관절 경로를 따라간다. 사람이 고친 픽셀 경로는 관절 경로에 들어가지 않는다
             body["trace"] = trace
             if u.proposal.edited:
@@ -238,6 +261,10 @@ class ArmRobot:
         self.link.closed_plans.add(plan_id)
         self._send("arm/decision", {"plan_id": plan_id, "task_id": task_id, "approve": False})
         log.info("%s 거부 → 팔(plan %s)", cell, plan_id)
+        if self.patrol_on:  # 거부: 다시 돌아보고 다음 순서의 구역을 제안한다(ADR 0050)
+            if self.proposed_pick:
+                self.pick_last, self.pick_why = self.proposed_pick, "rejected"
+            self._patrol_again()
 
     # 사람이 누른 둘러보기(ADR 0049)
     def request_scan(self, cell, dry: bool = False, moving: bool = False) -> str | None:
@@ -248,11 +275,12 @@ class ArmRobot:
         if dry:
             if not self.link.alive:
                 return "팔이 응답하지 않는다"
-            if (self.req and self.req["stage"] != "map") or st.get("phase") == "scanning":
+            if (self.req and self.req["stage"] != "map") or self.pt or st.get("phase") == "scanning":
                 return "이미 둘러보는 중이다"
             return None
         now = now_ms()
         self.link.hold = self.premap  # 미리 만든 지도를 쓸 때만: 옛 지도로 곧바로 다시 제안하는 길을 막는다
+        self.need_patrol = False  # 지도를 다시 만든다: 순찰은 새 지도의 구역이 온 뒤에(ADR 0050)
         ready = not moving and st.get("phase") in ("searching", "waiting")
         self.req = {"stage": "settle", "since": now, "rest_ms": None, "rest": not ready}
         if ready:
@@ -263,7 +291,137 @@ class ArmRobot:
         self.req = {"stage": "sent", "since": now_ms(), "id": self.scan(self.cell)}
 
     def _scan_end(self) -> None:
-        self.req, self.link.hold = None, False
+        self.req, self.link.hold = None, self.patrol_on  # 순찰 모드에서는 순찰이 끝나야 제안한다
+        if self.patrol_on:
+            self._patrol_again()
+
+    # 구역 순찰(ADR 0050): 가르친 바라보기 자세를 좌우로 돌아보고, 한 구역을 골라 그 구역을 바라보며 제안한다
+    def _patrol_again(self, forced: bool = False) -> None:
+        self.need_patrol, self.patrol_idle_ms = True, now_ms()
+        self.patrol_forced = self.patrol_forced or forced
+        self.link.hold = True
+
+    def request_patrol(self, cell, dry: bool = False) -> str | None:
+        """사람이 누른 순찰. dry면 할 수 있는지만(안 되면 까닭)"""
+        if cell != self.cell or not self.patrol_on:
+            return "이 로봇은 순찰하지 않는다"
+        if dry:
+            if not self.link.alive:
+                return "팔이 응답하지 않는다"
+            if self.pt or (self.req and self.req["stage"] != "map") or (self.link.status or {}).get("phase") == "scanning":
+                return "이미 둘러보는 중이다"
+            if not self._ready(self._taught()):
+                return "용접 구역을 모른다(주위 인지 · 사전 준비에서 지도를 먼저 만든다)"
+            return None
+        self._patrol_again(forced=True)
+        return None
+
+    def _taught(self) -> dict:
+        try:
+            return json.load(open(self.corner_paths, encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
+    def _ready(self, tr: dict) -> list[str]:
+        """지금 지도에서 찾았고 가르친 경로가 있는 구역(작업 순서 = 이름 순서)"""
+        body = self.premap_body or {}
+        return sorted(c["id"] for c in body.get("corners", []) if c.get("found") and self._corner_trace(tr, c["id"], None))
+
+    def _next_pick(self, ready: list[str]) -> tuple[str, str]:
+        """제안할 구역 하나와 그 까닭. 규칙은 작업 순서(이름 순서)뿐이다: 처음은 첫 구역, 그 뒤는 앞 구역의 다음. 인식 점수로 고르지 않는다"""
+        last = self.pick_last
+        if last is None or len(ready) == 1:
+            return ready[0], "작업 순서의 첫 구역"
+        nxt = next((c for c in ready if c > last), ready[0])
+        if self.pick_why == "rejected":
+            return nxt, f"구역 {last}를 거부해 다음 순서로"
+        return nxt, f"구역 {last}를 마쳐 다음 순서로"
+
+    def patrol_tick(self, cell, state: str | None, operator: bool) -> None:
+        """순찰을 시작하거나 한 걸음 나아가게 한다(서비스가 100ms마다 부른다). 알릴 글은 patrol_note에 둔다"""
+        if cell != self.cell or not self.patrol_on:
+            return
+        now, st = now_ms(), self.link.status or {}
+        resting = st.get("phase") in ("searching", "waiting") and not st.get("task_id")
+        r = self.pt
+        if r is None:
+            if not self.need_patrol or self.req or state != "idle" or not self.link.alive or not resting:
+                return
+            if not (self.patrol_forced or (self.patrol_auto and operator)):
+                return
+            if now - self.patrol_idle_ms < PATROL_WAIT_MS:
+                return
+            tr = self._taught()
+            ready = self._ready(tr)
+            if not ready:
+                return  # 지도의 구역이 아직 없다(오면 시작한다)
+            pick, why = self._next_pick(ready)
+            look = {c: [float(v) for v in tr[c]["look_deg"]] for c in ready}
+            # 고른 구역에서 먼 쪽부터 훑어 고른 구역에서 끝낸다(한 방향으로 돌아본다)
+            way = [(f"구역 {c}", look[c]) for c in sorted((c for c in ready if c != pick), key=lambda c: -abs(look[c][0] - look[pick][0]))]
+            way.append((f"구역 {pick}", look[pick]))
+            q, rest = st.get("joints_deg") or {}, self._rest()
+            near_any = any(self._near(g, q) for _, g in way) or (rest is not None and self._near(rest, q))
+            if rest is not None and not near_any:  # 멈춘 자리(용접선 근처)일 수 있다: 먼저 쉬는 자세로
+                way.insert(0, ("쉬는 자리", rest))
+            self.patrol_seq += 1
+            self.pt = {"way": way, "i": 0, "stage": "send", "since": now, "pick": pick, "reason": why, "ready": ready}
+            self.need_patrol, self.patrol_forced = False, False
+            log.info("%s 순찰 시작: %s → 제안할 구역 %s(%s)", cell, " → ".join(n for n, _ in way), pick, why)
+            r = self.pt
+        name, goal = r["way"][r["i"]]
+        why = None
+        if not self.link.alive:
+            why = "팔이 응답하지 않는다"
+        elif r["stage"] == "send":
+            if resting:
+                self._send("arm/look", {"scan_id": f"patrol-{self.cell}-{self.patrol_seq}-{r['i']}"[:64], "joints_deg": dict(zip(JOINTS, goal)), "label": name})
+                r.update(stage="ack", since=now, moved=False, back=False)
+            elif now - r["since"] > PATROL_ARRIVE_MS:
+                why = "팔이 쉬지 않는다"
+        elif r["stage"] in ("ack", "move"):
+            if r.get("back"):
+                if self._near(goal, st.get("joints_deg") or {}):
+                    r.update(stage="dwell", since=now)
+                else:
+                    why = f"{name}을 바라보는 자세에 닿지 못했다({st.get('message') or '관절 각이 다르다'})"
+            elif r["stage"] == "ack" and now - r["since"] > PATROL_ACK_MS:
+                if self._near(goal, st.get("joints_deg") or {}):
+                    r.update(stage="dwell", since=now)  # 이미 그 자세였다
+                else:
+                    why = "팔이 순찰을 시작하지 않았다"
+            elif now - r["since"] > PATROL_ARRIVE_MS:
+                why = f"{name}까지 가지 못했다(시간 초과)"
+        elif r["stage"] == "dwell" and now - r["since"] >= PATROL_DWELL_MS:
+            if r["i"] + 1 < len(r["way"]):
+                r.update(i=r["i"] + 1, stage="send", since=now)
+                return self.patrol_tick(cell, state, operator)  # 다음 자세를 바로 보낸다
+            else:
+                self._patrol_done(state)
+        if why:
+            log.warning("%s 순찰 그만둠: %s", cell, why)
+            self.pt = None
+            self.patrol_note = ("warning", f"순찰을 끝내지 못했다: {why}. '주변 둘러보기'를 다시 누른다")
+
+    def _patrol_status(self, s: dict) -> None:
+        r, phase = self.pt, s.get("phase")
+        if r["stage"] in ("ack", "move"):
+            if phase == "scanning":
+                r.update(stage="move", moved=True)
+            elif phase in ("searching", "waiting") and r.get("moved"):
+                r["back"] = True
+
+    def _patrol_done(self, state: str | None) -> None:
+        """순찰 끝: 고른 구역을 바라보는 자세에 서 있다 → 그 구역을 고른 제안을 든다(비전 단계가 제안으로 낸다)"""
+        r, self.pt = self.pt, None
+        self.link.hold = False
+        self.proposed_pick = r["pick"]
+        why = self.corners_plan(self.cell, self.premap_body, state, pick={"id": r["pick"], "candidates": r["ready"], "reason": r["reason"], "at": "bottom"})
+        if why:
+            self.link.hold = True
+            self.patrol_note = ("warning", f"순찰은 끝났지만 제안하지 못했다: {why}")
+        else:
+            log.info("%s 순찰 끝 → 구역 %s 제안(%s)", self.cell, r["pick"], r["reason"])
 
     def _rest(self) -> list[float] | None:
         try:
@@ -488,18 +646,26 @@ class ArmRobot:
             body["rest_deg"] = [float(v) for v in rest]
         return body
 
-    def corners_plan(self, cell, body: dict, state: str | None) -> str | None:
+    def corners_plan(self, cell, body: dict, state: str | None, pick: dict | None = None) -> str | None:
         """둘러보기로 찾은 프레임 코너(world/corners, ADR 0044) → 가르친 경로가 있는 코너를 고를 수 있는 제안으로 들고 있는다.
         이 서버가 시킨 둘러보기이고, 팔이 쉬고 작업이 없을 때만. 들었으면 None, 아니면 까닭"""
         if cell != self.cell:
             return "이 팔이 아니다"
         mid = body.get("map_id")
-        if self.link.hold:  # 사람이 누른 둘러보기의 새 지도만 받는다(ADR 0049)
+        if self.link.hold and (self.req or not self.patrol_on):  # 사람이 누른 둘러보기의 새 지도만 받는다(ADR 0049). 순찰 모드는 아래에서 들고만 있는다
             if not self.req or self.req["stage"] != "map" or mid != self.req.get("id"):
                 return "새로 둘러보는 중이다(옛 지도의 구역은 쓰지 않는다)"
             self._scan_end()
             self.premap_body = None  # 새 지도에서 못 찾으면 옛 지도로 다시 제안하지 않는다(구조물이 옮겨졌을 수 있다)
         pid = f"corners-{mid}"[:64]
+        if self.patrol_on and pick is None:  # 순찰 모드(ADR 0050): 지도의 구역은 들고만 있는다. 제안은 순찰이 끝날 때 낸다
+            if body.get("status") == "ok":
+                fresh = not self.premap_body or self.premap_body.get("map_id") != mid
+                self.premap_body = body
+                if fresh and not self.pt:
+                    self._patrol_again()
+                return "순찰 뒤에 제안한다"
+            return f"코너 없음({body.get('status')}: {body.get('message') or ''})"
         if self.premap and body.get("status") == "ok":
             self.premap_body = body  # 이 지도로 작업이 끝날 때마다 다시 제안한다
             cur = self.link.plan
@@ -545,12 +711,13 @@ class ArmRobot:
         if not traces:
             log.info("%s 프레임 코너 → 들지 않음: 찾은 코너 가운데 가르친 경로가 있는 것이 없다", cell)
             return "용접할 코너 없음"
-        first = next(c for c in corners if c["ready"])
+        first = next((c for c in corners if c["ready"] and pick and c["id"] == pick["id"]), None) or next(c for c in corners if c["ready"])
         size = body.get("frame_size") or list(self.link.size())
         path = first.get("path_px") or [[size[0] * 0.45, size[1] * 0.5], [size[0] * 0.55, size[1] * 0.5]]
         score = sum(float(c.get("score") or 0) for c in corners if c["ready"]) / max(1, len(traces))
         self.link.plan = {"plan_id": pid, "path_px": [[max(0.0, float(x)), max(0.0, float(y))] for x, y in path], "frame_size": size,
-                          "confidence": round(min(1.0, score / 2.0), 3), "model_version": "frame-corners/1", "corners": corners}
+                          "confidence": round(min(1.0, score / 2.0), 3), "model_version": "frame-corners/1", "corners": corners,
+                          **({"joint": pick} if pick and pick["id"] in traces else {})}
         self.link.plan_ms = now_ms()
         self.plan_map[pid] = mid
         self.link.map_traces[pid] = {"corners": traces}
@@ -574,6 +741,9 @@ class ArmRobot:
         u = self.rt.units[cell] if self.rt else None
         if self.req and u is not None and u.state == "estopped":  # 예약한 둘러보기도 거둔다
             self._scan_end()
+        if self.pt:  # 순찰 중이었다: 거두고, 재개해 쉬면 다시 돈다
+            self.pt = None
+            self._patrol_again()
         reason = "estop" if u is not None and u.state == "estopped" else "pause"
         self.seq = None  # 멈추면 다음 코너를 보내지 않는다(재개 뒤 다시 승인한다)
         body = {"reason": reason}
@@ -594,6 +764,8 @@ class ArmRobot:
         if task_id in self.link.task_plan:
             body["plan_id"] = self.link.task_plan[task_id]
         self._send("arm/result", body)
+        if self.patrol_on:  # 결과를 남겼다: 다시 돌아보고 다음 구역을 제안한다(ADR 0050)
+            self._patrol_again()
 
     # 팔 → 서버
     def _mine(self) -> dict | None:
@@ -797,7 +969,7 @@ class ArmVision:
         if not plan:
             return VisionResult([], 0.0, None, 0.0)  # 팔이 경로를 보내지 않았다: 제안하지 않는다
         return VisionResult([[float(x), float(y)] for x, y in plan["path_px"]], float(plan.get("confidence", 0.5)), None,
-                            float(plan.get("latency_ms", 0.0)), plan.get("model_version"))
+                            float(plan.get("latency_ms", 0.0)), plan.get("model_version"), plan.get("joint"))
 
     def corners(self, cell: str, frame: Frame) -> list[dict] | None:
         """이 제안이 프레임 코너면 고를 수 있는 코너들(ADR 0044)"""

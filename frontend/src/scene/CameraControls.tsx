@@ -85,7 +85,11 @@ export function CameraControls({ config, preset }: Props) {
   const first = useRef(true);
   const scene = useThree((s) => s.scene);
   const followed = useRef<{ name: string; last: Vector3 } | null>(null);
-  const jointPick = useTwinStore((s) => s.cells[cellKey(config.site, preset)]?.proposal?.joint?.id ?? null);
+  // 구역(코너) 제안은 구조물이 코너 작업 자리에 돌려 서 있다(ADR 0045): 그 로봇의 기본 시점이 A·B·C를 다 본다. 연결부 시연(ADR 0043)만 고른 연결부를 본다
+  const jointPick = useTwinStore((s) => {
+    const p = s.cells[cellKey(config.site, preset)]?.proposal;
+    return p?.joint && !p.corners?.length ? p.joint.id : null;
+  });
 
   useFrame(() => {
     const c = controls.current;

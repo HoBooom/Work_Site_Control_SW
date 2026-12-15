@@ -366,7 +366,7 @@ export default function FieldPage() {
             <button className="field-btn field-btn-fx" onClick={() => setFxOpen(true)} data-testid="field-btn-weldfx">
               용접 외란 시연
             </button>
-            <button className="field-btn" disabled={!canScan} onClick={feed.scan} data-testid="field-btn-scan">
+            <button className="field-btn" disabled={!canScan} onClick={() => feed.scan()} data-testid="field-btn-scan">
               {feed.looking
                 ? '대상 바라보는 자세로…'
                 : feed.scanning

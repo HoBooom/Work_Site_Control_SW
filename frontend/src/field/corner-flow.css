@@ -90,3 +90,9 @@
 .cf-step-pre a { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; padding: 8px 2px; color: inherit; text-decoration: none; }
 .cf-step-pre small { font-size: 10px; color: #5c5e62; font-weight: 400; }
 .cf-step-pre a:hover span { text-decoration: underline; }
+
+/* 주변 둘러보기(순찰, ADR 0050): 지금 할 일 줄의 오른쪽 */
+.cf-scan { flex: none; min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid #c9d3dd; background: #fff; color: #17212b; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.cf-scan:hover:not(:disabled) { border-color: #1f8a4c; color: #1f8a4c; }
+.cf-scan:disabled { opacity: 0.55; cursor: default; }
+.cf-reply { margin-top: 6px; padding: 8px 10px; border-radius: 8px; background: #fff4e5; color: #8a4b00; font-size: 13px; }

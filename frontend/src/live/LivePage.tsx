@@ -366,7 +366,7 @@ export default function LivePage() {
             type="button"
             className="live-scan"
             disabled={conn !== "connected" || scanning || !cell}
-            onClick={scan}
+            onClick={() => scan()}
             title="팔을 여러 방향으로 돌려 주위를 찍고 주변 지도를 만든다(작업 중이 아닐 때만)"
           >
             {looking ? "바라보기 자세로…" : scanning ? "둘러보는 중…" : "주변 둘러보기"}

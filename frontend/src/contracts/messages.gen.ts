@@ -1002,7 +1002,7 @@ export interface CmdResume {
 }
 
 /**
- * 주변 둘러보기(ADR 0019). 언제든 받는다(ADR 0049): 하던 작업은 닫고, 용접 중이면 멈추고 쉬는 자세로 돌아온 뒤 둘러본다. 긴급정지·팔 꺼짐·이미 둘러보는 중이면 CMD_REJECTED 알람. 웹→서버, QoS 1, retained 금지. 토픽: innoworks/{site}/{cell}/cmd/scan
+ * 주변 둘러보기(ADR 0019). 언제든 받는다(ADR 0049): 하던 작업은 닫고, 용접 중이면 멈추고 쉬는 자세로 돌아온 뒤 둘러본다. 긴급정지·팔 꺼짐·이미 둘러보는 중이면 CMD_REJECTED 알람. mode로 순찰(구역 바라보기 자세를 좌우로 돌아본다, ADR 0050)과 지도 다시 만들기를 가린다. 웹→서버, QoS 1, retained 금지. 토픽: innoworks/{site}/{cell}/cmd/scan
  */
 export interface CmdScan {
   v: 1;
@@ -1022,6 +1022,10 @@ export interface CmdScan {
    * 사람이 적은 이유(선택)
    */
   reason?: string;
+  /**
+   * patrol: 가르친 구역 바라보기 자세를 좌우로 돌아보고 한 구역을 제안한다(지도는 그대로, 수 초. 서버가 순찰 모드일 때만, 아니면 map처럼 한다). map 또는 없음: 팔이 돌며 사진을 찍어 3D 지도를 다시 만든다(수 분). ADR 0050
+   */
+  mode?: 'patrol' | 'map';
 }
 
 /**

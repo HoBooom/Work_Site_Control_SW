@@ -822,3 +822,153 @@ def test_scan_from_paused_clears_alarm(corner_files):
     h.cmd("scan")
     a = h.out("alarm")[-1]
     assert h.unit.state == "idle" and a["code"] == "ROBOT_FAULT" and a["active"] is False and h.robot.req["stage"] == "settle"
+
+
+# ── 구역 순찰(ADR 0050): 스스로 좌우로 돌아보고 → 한 구역을 골라 바라보며 제안 → 승인·거부·사람이 고른 구역 ──
+LOOKS = {"A": [-55.7, -32.8, 43.0, 30.1, -6.2], "B": [-41.0, -51.6, 36.0, 58.5, -6.2], "C": [30.1, -28.0, 38.6, 23.6, -6.2]}
+
+
+@pytest.fixture
+def patrol(tmp_path, h, monkeypatch):
+    import json
+
+    paths = {c: {"look_deg": q, "path": {"ok": True, "joints_path": [q, [v + 1 for v in q]], "return_deg": q}} for c, q in LOOKS.items()}
+    (tmp_path / "ABC.json").write_text(json.dumps(paths))
+    (tmp_path / "rest.json").write_text(json.dumps(REST))
+    r = h.robot
+    r.corner_paths, r.rest_q_file, r.link.map_only = str(tmp_path / "ABC.json"), str(tmp_path / "rest.json"), True
+    r.premap = r.link.premap = True
+    r.patrol_on, r.need_patrol, r.link.hold, r.link.rearm = True, True, True, None
+    monkeypatch.setattr(arm_mqtt, "PATROL_DWELL_MS", 0)
+    monkeypatch.setattr(arm_mqtt, "PATROL_WAIT_MS", 0)
+    h.arm("arm/status", status("searching", joints_deg=_at(REST)))
+    h.rt.corners_message("spider-1", corners_msg("scan-morning"))
+    return h
+
+
+def _operator(h):
+    h.rt.operator_heartbeat("tablet-1", {"site": "ship-block"})
+
+
+def _walk(h, n_before=0):
+    """순찰을 끝까지: 보낸 바라보기 자세마다 팔이 움직였다가 그 자세에 선다. 들른 곳의 이름을 돌려준다"""
+    seen = []
+    for _ in range(8):
+        h.run(h.rt.tick())
+        looks = h.out("arm/look")[n_before:]
+        if len(looks) == len(seen):
+            break
+        q = looks[-1]
+        seen.append(q["label"])
+        h.arm("arm/status", status("scanning", step="look", progress=0.5))
+        h.arm("arm/status", status("searching", joints_deg=q["joints_deg"], message=f"{q['label']} 바라보는 중"))
+        h.run(h.rt.tick())
+    return seen
+
+
+def test_patrol_waits_for_operator_then_proposes_one_zone(patrol):
+    h = patrol
+    h.run(h.rt.tick())
+    h.run(h.rt.propose("spider-1"))
+    assert not h.out("arm/look") and h.unit.state == "idle", "운영자 화면이 없으면 스스로 돌지 않고, 순찰 전에는 제안하지 않는다"
+    _operator(h)
+    assert _walk(h) == ["구역 C", "구역 B", "구역 A"], "고른 구역(A)에서 먼 쪽부터 훑어 A에서 끝낸다"
+    assert not h.out("arm/scan"), "순찰은 지도를 다시 만들지 않는다"
+    h.run(h.rt.propose("spider-1"))
+    prop = h.out("task/proposal")[-1]
+    assert h.unit.state == "proposed"
+    assert prop["joint"] == {"id": "A", "candidates": ["A", "B", "C"], "reason": "작업 순서의 첫 구역", "at": "bottom"}
+    assert [c["id"] for c in prop["corners"] if c["ready"]] == ["A", "B", "C"], "사람은 다른 구역도 고를 수 있다"
+    # 승인: 고른 구역의 가르친 경로가 팔로 간다
+    tid = h.unit.task_id
+    h.cmd("approve", task_id=tid, corner="A")
+    d = h.out("arm/decision")[-1]
+    assert d["approve"] and d["trace"]["corner"] == "A" and d["trace"]["look_deg"] == LOOKS["A"]
+
+
+def test_patrol_reject_looks_again_and_proposes_next(patrol):
+    h = patrol
+    _operator(h)
+    _walk(h)
+    h.run(h.rt.propose("spider-1"))
+    tid = h.unit.task_id
+    n = len(h.out("arm/look"))
+    h.cmd("reject", task_id=tid)
+    assert h.unit.state == "idle"
+    h.run(h.rt.propose("spider-1"))
+    assert h.unit.state == "idle", "거부한 뒤 같은 지도로 곧바로 다시 제안하지 않는다(먼저 다시 돌아본다)"
+    assert _walk(h, n)[-1] == "구역 B"
+    h.run(h.rt.propose("spider-1"))
+    j = h.out("task/proposal")[-1]["joint"]
+    assert h.unit.state == "proposed" and h.unit.task_id != tid
+    assert j["id"] == "B" and j["reason"] == "구역 A를 거부해 다음 순서로"
+
+
+def test_patrol_person_picks_other_zone_then_next_follows(patrol):
+    h = patrol
+    _operator(h)
+    _walk(h)
+    h.run(h.rt.propose("spider-1"))
+    tid = h.unit.task_id
+    h.cmd("approve", task_id=tid, corner="C")  # 제안은 A였지만 관리자가 C를 골랐다
+    assert h.out("arm/decision")[-1]["trace"]["corner"] == "C"
+    h.arm("arm/status", status("running", task_id=tid, progress=0.5))
+    h.arm("arm/status", status("done", task_id=tid, progress=1.0))
+    h.run(h.rt.tick())
+    assert h.unit.state == "completed" and h.out("task/state")[-1]["corner"] == "C"
+    n = len(h.out("arm/look"))
+    h.arm("arm/status", status("searching", joints_deg=_at(REST)))
+    h.run(h.rt.tick())
+    assert len(h.out("arm/look")) == n, "결과를 남기기 전에는 다시 돌지 않는다"
+    h.cmd("confirm", task_id=tid, result="ok")
+    assert _walk(h, n)[-1] == "구역 A"
+    h.run(h.rt.propose("spider-1"))
+    assert h.out("task/proposal")[-1]["joint"]["reason"] == "구역 C를 마쳐 다음 순서로"
+
+
+def test_patrol_scan_button_is_quick_and_map_mode_rebuilds(patrol):
+    h = patrol
+    _operator(h)
+    _walk(h)
+    h.run(h.rt.propose("spider-1"))
+    tid = h.unit.task_id
+    n = len(h.out("arm/look"))
+    h.cmd("scan", mode="patrol")  # 승인 대기 중 '주변 둘러보기': 작업을 닫고 다시 돌아본다(지도는 그대로)
+    assert h.unit.state == "idle" and not h.out("arm/scan")
+    assert _walk(h, n)[-1] == "구역 B", "닫은 제안(A)의 다음 순서"
+    h.run(h.rt.propose("spider-1"))
+    assert h.unit.state == "proposed" and h.unit.task_id != tid
+    h.cmd("scan")  # 사전 준비 화면(mode 없음): 지도를 다시 만든다
+    sid = h.out("arm/scan")[-1]["scan_id"]
+    assert h.unit.state == "idle"
+    n = len(h.out("arm/look"))
+    h.arm("arm/status", status("scanning", progress=0.5))
+    h.run(h.rt.tick())
+    h.arm("arm/status", status("searching", joints_deg=_at(REST)))
+    h.run(h.rt.tick())
+    assert len(h.out("arm/look")) == n, "새 지도의 구역이 올 때까지 순찰하지 않는다"
+    h.rt.corners_message("spider-1", corners_msg(sid, found=("B", "C")))
+    assert _walk(h, n)[-1] == "구역 C", "새 지도에서 찾은 구역만(B·C), 앞 제안(B)의 다음"
+    h.run(h.rt.propose("spider-1"))
+    assert [c["id"] for c in h.out("task/proposal")[-1]["corners"] if c["ready"]] == ["B", "C"]
+
+
+def test_patrol_failure_is_reported_once(patrol, monkeypatch):
+    h = patrol
+    _operator(h)
+    h.run(h.rt.tick())
+    assert len(h.out("arm/look")) == 1
+    monkeypatch.setattr(arm_mqtt, "PATROL_ACK_MS", -1)
+    h.arm("arm/status", status("searching", joints_deg=_at(REST)))
+    h.run(h.rt.tick())
+    assert "순찰을 끝내지 못했다" in h.out("alarm")[-1]["message"]
+    h.run(h.rt.tick())
+    assert len(h.out("arm/look")) == 1, "실패한 뒤 스스로 되풀이하지 않는다(사람이 누른다)"
+    h.cmd("scan", mode="patrol")
+    h.run(h.rt.tick())
+    assert len(h.out("arm/look")) == 2
+
+
+def test_scan_mode_contract():
+    assert not C.errors("cmd-scan", {"v": 1, "ts": 1, "cmd_id": "c-12345678", "operator": "op", "mode": "patrol"})
+    assert C.errors("cmd-scan", {"v": 1, "ts": 1, "cmd_id": "c-12345678", "operator": "op", "mode": "fast"})

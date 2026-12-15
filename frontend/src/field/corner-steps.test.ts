@@ -10,7 +10,15 @@ describe('cornerSteps', () => {
   });
   it('지도가 있으면 용접 구역 확인', () => {
     expect(cornerSteps({ ...base, worldReady: true }).current).toBe(1);
-    expect(cornerSteps({ ...base, worldReady: true, cornersReady: true }).headline).toContain('코너를 찾았다');
+    expect(cornerSteps({ ...base, worldReady: true, cornersReady: true }).headline).toContain('용접 구역을 확인했다');
+  });
+  it('순찰(ADR 0050): 돌아보는 동안 주위 인지, 제안하면 그 구역을 알린다', () => {
+    const look = cornerSteps({ ...base, armPhase: 'scanning', worldReady: true, cornersReady: true, looking: true });
+    expect(look.current).toBe(0);
+    expect(look.headline).toContain('좌우로 돌아본다');
+    const wait = cornerSteps({ ...base, task: 'proposed', worldReady: true, cornersReady: true, suggested: 'B' });
+    expect(wait.current).toBe(2);
+    expect(wait.headline).toContain('AI 제안: 구역 B');
   });
   it('작업 상태가 단계를 정한다', () => {
     expect(cornerSteps({ ...base, task: 'proposed' }).current).toBe(2);

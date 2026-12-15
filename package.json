@@ -11,6 +11,7 @@
     "twin:shot": "digital-twin/harness/shot.sh",
     "dev": "infra/dev.sh",
     "demo": "infra/dev.sh sim",
+    "demo:corner": "infra/dev.sh corner",
     "broker": "node infra/broker.mjs",
     "play": "node tools/play.mjs",
     "mock": "node tools/mock-server.mjs",

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveStore } from '../live/live-store';
 import type { LiveFeed } from '../live/use-live-feed';
 import type { CellVisualState } from '../scene/cell-view';
@@ -7,6 +7,7 @@ import { WorkPane } from './WorkPane';
 import { CORNER_STEPS, cornerSteps } from './corner-steps';
 import { mergeZones, zoneTag, type Zone } from './corner-zones';
 import { SeamEditor } from './SeamEditor';
+import { scanBlock, scanReply } from './scan-block';
 import './corner-flow.css';
 
 /**
@@ -79,7 +80,7 @@ export function LiveCam({ zones = [], picked = null, showSeams = false }: { zone
         <div className="cf-cam-empty">카메라 영상 기다리는 중</div>
       )}
       <span className="cf-cam-label">② 손목 카메라 · 실시간</span>
-      {feed.scanning && <span className="cf-tag">둘러보기 {scanPct != null ? `${scanPct}%` : ''}</span>}
+      {feed.scanning && <span className="cf-tag">{feed.looking ? '구역 돌아보는 중' : `둘러보기 ${scanPct != null ? `${scanPct}%` : ''}`}</span>}
       {running && <span className="cf-tag cf-tag-hot">용접 중 · {STEP_KO[feed.armStep.step ?? ''] ?? feed.armStep.step ?? ''}</span>}
     </div>
   );
@@ -100,6 +101,7 @@ export function CornerFlow({
   c,
   picked,
   pickedList = picked ? [picked] : [],
+  suggested = null,
   onPick,
   pending,
   edit,
@@ -111,6 +113,8 @@ export function CornerFlow({
   picked: string | null;
   /** 고른 구역 전부, 용접 순서 */
   pickedList?: string[];
+  /** 서버가 순찰 뒤 제안한 구역이고 사람이 아직 바꾸지 않았다(ADR 0050): 카드에 'AI 제안' */
+  suggested?: string | null;
   onPick: (id: string) => void;
   pending: boolean;
   /** 사람이 고친 이음새(이 작업). 그 구역 카드에 '✎ 수정됨'과 고친 선 */
@@ -121,8 +125,15 @@ export function CornerFlow({
   const feed = useLiveStore((s) => s.feed);
   const examples = useZoneExamples();
   const { zones, worldReady, cornersReady } = useMemo(() => cornerZones(feed, c), [feed, c]);
+  // 순찰은 구역마다 잠깐 선다(팔 상태가 searching으로 돌아온다): 그 사이 단계가 1 ↔ 2로 깜박이지 않게 방금 움직였으면 이어서 '주위 인지'로 본다
+  const lastLook = useRef(0);
+  if (feed?.looking) lastLook.current = Date.now();
   if (!feed) return null;
-  const steps = cornerSteps({ task, armPhase: feed.armPhase, worldReady, cornersReady });
+  const patrolling = feed.looking || (task === 'idle' && Date.now() - lastLook.current < 2500);
+  const steps = cornerSteps({ task, armPhase: patrolling ? 'scanning' : feed.armPhase, worldReady, cornersReady, suggested, looking: patrolling });
+  // 주변 둘러보기(순찰, ADR 0050): 언제든 누른다. 서버가 하던 작업을 닫고 구역을 좌우로 돌아본 뒤 다음 구역을 제안한다
+  const blocked = scanBlock(task);
+  const reply = scanReply(feed.notice, feed.now, feed.armPhase);
   const doing = task === 'running' ? (c?.task?.corner ?? picked) : null;
   const doneN = task === 'running' || task === 'paused' || task === 'estopped' ? (c?.task?.corners_done ?? 0) : task === 'completed' ? pickedList.length : 0;
   const mapAt = feed.worldRx?.map?.phase === 'ready' ? new Date(feed.worldRx.map.ts).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) : null;
@@ -152,7 +163,15 @@ export function CornerFlow({
           {steps.headline}
           {task === 'running' && pickedList.length > 1 && doing ? ` · ${doing} (${Math.min(doneN + 1, pickedList.length)}/${pickedList.length})` : ''}
         </div>
+        <button type="button" className="cf-scan" disabled={feed.conn !== 'connected' || feed.scanning || !!blocked} title={blocked ?? '로봇이 구역을 좌우로 다시 돌아보고 다음 구역을 제안한다(지도는 그대로). 지도를 다시 만들려면 주위 인지 · 사전 준비'} onClick={() => feed.scan('patrol')} data-testid="corner-scan">
+          {feed.scanning ? '둘러보는 중…' : '주변 둘러보기'}
+        </button>
       </div>
+      {reply && !feed.scanning && /못 했다|거절|않는다/.test(reply) && (
+        <div className="cf-reply" role="status" data-testid="corner-scan-reply">
+          {reply}
+        </div>
+      )}
 
       <div className="cf-label">① 인지 맵 · 팔이 관절값대로 움직인다</div>
       {feed.scene ? <WorkPane steps={false} inset={false} /> : <NoMap />}
@@ -182,7 +201,7 @@ export function CornerFlow({
           const k = pickedList.indexOf(z.id);
           const order = k >= 0 ? (pickedList.length > 1 ? k + 1 : -1) : 0;
           const done = k >= 0 && k < doneN;
-          const tag = zoneTag(z, { picked, doing: doing ?? '', selectable, order, done }) + (mine ? ' · ✎ 수정됨' : '');
+          const tag = (suggested === z.id && !done && doing !== z.id ? 'AI 제안 · ' : '') + zoneTag(z, { picked, doing: doing ?? '', selectable, order, done }) + (mine ? ' · ✎ 수정됨' : '');
           return (
             <button
               key={z.id}

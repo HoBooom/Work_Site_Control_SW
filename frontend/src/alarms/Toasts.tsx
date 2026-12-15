@@ -20,6 +20,14 @@ export interface Toast {
 
 /** 상태가 바뀌어 들어올 때 띄우는 알림. 없는 상태(idle 등)는 띄우지 않는다. 사람 차례(승인·확인)와 멈춤은 처리될 때까지 남긴다 */
 /** 연결부 작업의 알림 글(ADR 0043) */
+/** 구역(코너) 제안(ADR 0050): 서버가 순찰 뒤 한 구역을 골랐다. 팔은 그 구역을 바라보며 기다린다 */
+function zoneToast(state: TaskState['state'], id: string, reason: string | undefined): string | null {
+  if (state === 'proposed') return `AI가 구역 ${id} 용접을 제안했다${reason ? `(${reason})` : ''}. 로봇이 그 구역을 바라보며 기다린다. 승인하거나 다른 구역을 고른다.`;
+  if (state === 'running') return `구역 ${id} 용접 중이다.`;
+  if (state === 'completed') return `구역 ${id} 용접이 끝났다. 결과를 확인하고 합격·불합격을 고른다.`;
+  return null;
+}
+
 function jointToast(state: TaskState['state'], id: string, candidates: string[]): string | null {
   if (state === 'proposed') return `AI가 연결부 ${candidates.join('·')} 가운데 ${id}를 골랐다. 확인하고 승인한다.`;
   if (state === 'running') return `연결부 ${id} 용접 중이다.`;
@@ -103,7 +111,8 @@ export function useToasts(config: SiteConfig) {
               const def = STATE_TOAST[task.state];
               // 프레임 연결부 작업(ADR 0043)이면 어느 연결부인지 붙인다
               const j = cs?.proposal?.task_id === task.task_id ? cs.proposal.joint : undefined;
-              const body = j && def ? jointToast(task.state, j.id, j.candidates) ?? def.body : def?.body;
+              const zone = cs?.proposal?.task_id === task.task_id && cs.proposal.corners?.length ? (task.corner ?? j?.id) : undefined;
+              const body = zone && def ? (zoneToast(task.state, zone, task.corner ? undefined : j?.reason) ?? def.body) : j && def ? (jointToast(task.state, j.id, j.candidates) ?? def.body) : def?.body;
               if (def && body && now - task.ts < FRESH_MS) push({ cell: c.id, who: c.name, kind: 'state', ...def, body });
             }
           }

@@ -30,7 +30,9 @@ function RobotList({ config }: { config: SiteConfig }) {
   const select = useSelection((s) => s.select);
   const states = useTwinStore(useShallow((s) => config.cells.map((c) => cellVisualState(s.cells[cellKey(config.site, c.id)]))));
   const jobs = useTwinStore(useShallow((s) => config.cells.map((c) => s.cells[cellKey(config.site, c.id)]?.proposal?.surface ?? null)));
-  const joints = useTwinStore(useShallow((s) => config.cells.map((c) => s.cells[cellKey(config.site, c.id)]?.proposal?.joint?.id ?? null)));
+  // 구역 제안(ADR 0044·0050)이면 승인한 구역 → 서버가 제안한 구역
+  const joints = useTwinStore(useShallow((s) => config.cells.map((c) => { const x = s.cells[cellKey(config.site, c.id)]; return (x?.proposal?.corners?.length ? x.task?.corner : null) ?? x?.proposal?.joint?.id ?? null; })));
+  const zoned = useTwinStore(useShallow((s) => config.cells.map((c) => !!s.cells[cellKey(config.site, c.id)]?.proposal?.corners?.length)));
   // 실물 팔 흐름(ADR 0042·0044): 로봇 목록 아래에 ① 주변 인지(3D 지도) · ② 로봇이 보는 화면(손목 카메라 · 용접 구역 · 승인)
   const hasMap = useLiveStore((s) => !!s.feed?.scene);
   const liveName = useLiveStore((s) => (armAttached(s, s.feed?.cell) ? (config.cells.find((c) => c.id === s.feed?.cell)?.name ?? null) : null));
@@ -54,7 +56,7 @@ function RobotList({ config }: { config: SiteConfig }) {
               <span className="dot dot-lg" style={{ background: st.dot }} />
               <span className="robot-card-text">
                 <span className="robot-card-name">{c.name}</span>
-                <span className="panel-sub">{jobName(config, jobs[i], joints[i])}</span>
+                <span className="panel-sub">{jobName(config, jobs[i], joints[i], zoned[i])}</span>
               </span>
               <span className="robot-card-state">{st.label}</span>
             </button>
@@ -94,11 +96,15 @@ function UnitPanel({ config, cellId, name }: { config: SiteConfig; cellId: strin
   const picks = useCornerPick((s) => s.picks);
   const togglePick = useCornerPick((s) => s.toggle);
   const taskId = c?.task?.task_id ?? null;
-  const picked = c?.task?.corner ?? pickedFor(picks, cellId, taskId);
-  // 고른 구역 전부(고른 순서 = 용접 순서, ADR 0046). 승인 뒤에는 서버가 알린 것
-  const pickedList = c?.task?.corners ?? (c?.task?.corner ? [c.task.corner] : pickedListFor(picks, cellId, taskId));
   const corners = c?.proposal?.task_id === taskId ? (c?.proposal?.corners ?? null) : null;
   const needPick = !!corners?.length;
+  // 서버가 순찰 뒤 제안한 구역(ADR 0050): 사람이 따로 고르지 않았으면 이것이 고른 구역이다(바로 승인할 수 있다). 다른 구역을 누르면 그것으로 바뀐다
+  const suggested = needPick && c?.proposal?.joint && corners?.some((z) => z.id === c.proposal?.joint?.id && z.ready) ? c.proposal.joint : null;
+  const mine = pickedListFor(picks, cellId, taskId);
+  const bySuggestion = !!suggested && !mine.length && !c?.task?.corner;
+  const picked = c?.task?.corner ?? pickedFor(picks, cellId, taskId) ?? suggested?.id ?? null;
+  // 고른 구역 전부(고른 순서 = 용접 순서, ADR 0046). 승인 뒤에는 서버가 알린 것
+  const pickedList = c?.task?.corners ?? (c?.task?.corner ? [c.task.corner] : mine.length ? mine : suggested ? [suggested.id] : []);
   // 경로 수정(ADR 0045): 고른 구역 사진 위 이음새 세 점의 초안. 보낸 것은 corner-pick(edits)에 남는다
   const edit = useCornerPick((s) => (taskId ? s.edits[taskId] : undefined));
   const markEdited = useCornerPick((s) => s.edited);
@@ -206,6 +212,8 @@ function UnitPanel({ config, cellId, name }: { config: SiteConfig; cellId: strin
         : needPick && state === 'proposed'
           ? scanning
             ? '팔이 주변을 둘러보는 중이다. 끝나면 승인할 수 있다'
+            : bySuggestion
+            ? `AI 제안: 구역 ${suggested?.id}${suggested?.reason ? ` · ${suggested.reason}` : ''}. 로봇이 그 구역을 바라보며 기다린다 · 승인하거나 다른 구역을 눌러 바꾼다`
             : pickedList.length
             ? pickedList.length > 1
               ? `구역 ${pickedList.join(' → ')} 순서로 이어서 용접한다. 승인하면 시작한다`
@@ -213,7 +221,11 @@ function UnitPanel({ config, cellId, name }: { config: SiteConfig; cellId: strin
             : '용접할 구역을 고른다(여러 개를 고르면 고른 순서대로 이어서 용접)'
           : c?.proposal?.joint && state === 'proposed'
           ? `AI가 연결부 ${c.proposal.joint.candidates.join('·')} 가운데 ${c.proposal.joint.id}를 골랐다. 확인하고 승인한다`
-          : (HINT[state] ?? '');
+          : live && state === 'idle'
+            ? scanning
+              ? '로봇이 용접 구역을 돌아보는 중이다. 끝나면 용접할 구역을 제안한다'
+              : '로봇의 제안을 기다리는 중 · 주변 둘러보기를 누르면 바로 다시 돌아본다'
+            : (HINT[state] ?? '');
   return (
     <div className="unit" data-testid="unit-panel" data-cell={cellId} data-state={state} data-pending={pending ? '1' : '0'}>
       <div className="unit-head">
@@ -222,7 +234,7 @@ function UnitPanel({ config, cellId, name }: { config: SiteConfig; cellId: strin
         </button>
         <div className="unit-title">
           <div className="panel-h1 ellipsis">{name}</div>
-          <div className="panel-sub ellipsis">{jobName(config, c?.proposal?.surface, c?.proposal?.joint?.id)}</div>
+          <div className="panel-sub ellipsis">{jobName(config, c?.proposal?.surface, needPick ? (picked ?? null) : c?.proposal?.joint?.id, needPick)}</div>
         </div>
         {stop && (
           <button className={CLASS.estop} data-testid="btn-estop" disabled={!stop.enabled} onClick={() => send('estop')}>
@@ -254,7 +266,7 @@ function UnitPanel({ config, cellId, name }: { config: SiteConfig; cellId: strin
         </div>
 
         {showFlow ? (
-          <CornerFlow task={state} c={c} picked={picked} pickedList={pickedList} onPick={(id) => togglePick(cellId, taskId, id)} pending={!!pending} edit={edit} seam={seamEditing ? { path: seam, size: seamSize, onChange: setDraft } : null} />
+          <CornerFlow task={state} c={c} picked={picked} pickedList={pickedList} suggested={bySuggestion ? (suggested?.id ?? null) : null} onPick={(id) => togglePick(cellId, taskId, id)} pending={!!pending} edit={edit} seam={seamEditing ? { path: seam, size: seamSize, onChange: setDraft } : null} />
         ) : (
           <CameraView site={site} cellId={cellId} name={name} onDraw={sendDrag} drawPending={pending?.kind === 'drag'} />
         )}
@@ -277,7 +289,7 @@ function UnitPanel({ config, cellId, name }: { config: SiteConfig; cellId: strin
                 disabled={!b.enabled || (b.id === 'approve' && needPick && (!pickedList.length || scanning)) || (b.id === 'edit' && needPick && !picked)}
                 onClick={() => send(b.id)}
               >
-                {b.id === 'approve' && needPick ? (pickedList.length > 1 ? `구역 ${pickedList.join('·')} 승인 · 이어서 용접` : pickedList.length ? `구역 ${pickedList[0]} 승인 · 용접 시작` : '구역을 고른다') : b.id === 'edit' && needPick ? '✎ 경로 수정' : b.label}
+                {b.id === 'approve' && needPick ? (pickedList.length > 1 ? `구역 ${pickedList.join('·')} 승인 · 이어서 용접` : pickedList.length ? `구역 ${pickedList[0]} 승인 · 용접 시작` : '구역을 고른다') : b.id === 'edit' && needPick ? '✎ 경로 수정' : b.id === 'reject' && suggested ? '거부 · 다시 둘러보기' : b.label}
               </button>
             ))}
             {seamEditing && (

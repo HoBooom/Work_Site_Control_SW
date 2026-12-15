@@ -349,13 +349,14 @@ export function useLiveFeed({ liveMap = true }: { liveMap?: boolean } = {}) {
   const targetState =
     targetRx && worldRx && targetRx.map_id === worldRx.map.map_id ? targetRx : null;
   const targetLost = lostMap != null;
-  const scan = () => {
+  /** mode 없음 = 지도 다시 만들기(사전 준비), "patrol" = 구역을 좌우로 돌아보고 한 구역을 제안(ADR 0050) */
+  const scan = (mode?: "patrol") => {
     const c = client.current;
     if (!c || !cell) return;
     const cmd_id = crypto.randomUUID();
     c.publish(
       `${TOPIC_PREFIX}/${site}/${cell}/cmd/scan`,
-      JSON.stringify({ v: 1, ts: Date.now(), cmd_id, operator }),
+      JSON.stringify({ v: 1, ts: Date.now(), cmd_id, operator, ...(mode === "patrol" ? { mode } : {}) }),
       { qos: 1 },
     );
     setNotice({ text: "둘러보기를 요청했다(서버 → 팔)", at: Date.now() });

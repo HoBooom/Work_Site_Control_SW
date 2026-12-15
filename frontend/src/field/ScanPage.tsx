@@ -85,7 +85,7 @@ export default function ScanPage() {
               <div className="sp-h1">1 · 주위 인지 (사전 준비)</div>
               <div className="sp-sub">시연 전에 한 번. 팔이 돌며 찍은 사진으로 Spark가 3D 지도를 만들고 프레임 코너를 찾는다</div>
             </div>
-            <button className="sp-scan" disabled={!canScan} onClick={feed.scan} data-testid="scan-start">
+            <button className="sp-scan" disabled={!canScan} onClick={() => feed.scan()} data-testid="scan-start">
               {feed.scanning ? `둘러보는 중… ${pct != null ? pct + '%' : ''}` : '주변 둘러보기'}
             </button>
           </div>

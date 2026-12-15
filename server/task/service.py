@@ -286,6 +286,11 @@ class Runtime:
         if not u or not ask:
             self.scan(cell, payload)
             return
+        # 순찰(mode patrol, ADR 0050): 지도는 그대로 두고 구역을 좌우로 돌아본 뒤 한 구역을 제안한다. mode가 없거나 map이면 지도를 다시 만든다
+        patrol = getattr(self.robot, "request_patrol", None)
+        quick = bool(patrol) and getattr(self.robot, "patrol_on", False) and payload.get("mode") == "patrol"
+        if quick:
+            ask = patrol
         why = None
         if u.state == "estopped":
             why = "긴급정지 상태다. 안전을 확인하고 재개한 뒤에 한다"
@@ -299,9 +304,12 @@ class Runtime:
             return
         was = u.state
         # 먼저 예약한다: 작업을 닫는 순간 옛 지도로 새 제안이 나오지 않게
-        ask(cell, moving=was in ("running", "paused"))
+        if quick:
+            ask(cell)
+        else:
+            ask(cell, moving=was in ("running", "paused"))
         await self._apply(cell, m.supersede(u, "주변 둘러보기로 중단", payload.get("operator")))
-        log.info("%s scan → 둘러보기 시작(%s에서)", cell, was)
+        log.info("%s scan → %s 시작(%s에서)", cell, "순찰" if quick else "둘러보기", was)
 
     def scan(self, cell: str | None, payload: dict) -> None:
         """작업 전 둘러보기(cmd/scan, ADR 0019). 작업 상태 머신은 바꾸지 않는다: 둘러보기는 작업이 아니라 센서 동작이다.
@@ -434,6 +442,14 @@ class Runtime:
             why = step(cell) if step else None
             if why:
                 self._send(cell, [m.alarm(u, "warning", "CMD_REJECTED", f"scan 거부: {why}")])
+            patrol = getattr(self.robot, "patrol_tick", None)  # 구역 순찰(ADR 0050): 운영자 화면이 붙어 있고 팔이 쉬면 스스로 돌아본다
+            if patrol:
+                silent = self.heartbeat.silent_ms(now)
+                patrol(cell, u.state, silent is not None and silent <= self.heartbeat.timeout_ms)
+                note = getattr(self.robot, "patrol_note", None)
+                if note:
+                    self.robot.patrol_note = None
+                    self._send(cell, [m.alarm(u, note[0], "PATROL", note[1])])
             if u.state != "idle":
                 self._idle_since[cell] = now
             elif now - self._idle_since[cell] >= self.propose_ms:

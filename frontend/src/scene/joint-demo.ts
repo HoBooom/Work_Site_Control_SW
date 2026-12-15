@@ -47,8 +47,10 @@ export interface JointWork {
   phase: JointPhase;
   strokes: number[];
   seam: number;
-  /** ai: 서버가 고른 연결부(ADR 0043), operator: 사람이 고른 코너(ADR 0044·0045). 사람이 아직 안 골랐으면 id가 '' */
+  /** ai: 서버가 고른 연결부(ADR 0043·0050), operator: 사람이 고른 코너(ADR 0044·0045). 사람이 아직 안 골랐으면 id가 '' */
   by: 'ai' | 'operator';
+  /** 구역(코너) 제안이다: 사람이 다른 구역을 고를 수 있고, 트윈의 구조물은 코너 작업 자리에 선다(ADR 0044·0050) */
+  corners?: boolean;
 }
 
 const PHASE: Partial<Record<TaskState['state'], JointPhase>> = {
@@ -81,12 +83,15 @@ export function jointWork(
   const strokes = phase === 'done' ? windows.map(() => 1) : phase === 'proposed' ? windows.map(() => 0) : strokeProgress(progress, windows);
   const seam = strokes.reduce((s, x) => s + x, 0) / Math.max(1, strokes.length);
   const j = proposal.joint;
-  if (j) return { id: j.id, at: j.at ?? 'top', candidates: j.candidates, reason: j.reason ?? null, phase, strokes, seam, by: 'ai' };
   const cs = proposal.corners;
+  if (j && !cs?.length) return { id: j.id, at: j.at ?? 'top', candidates: j.candidates, reason: j.reason ?? null, phase, strokes, seam, by: 'ai' };
   if (!cs?.length) return null;
   const candidates = cs.filter((c) => c.found && c.ready).map((c) => c.id);
-  const id = task.corner ?? (picked && candidates.includes(picked) ? picked : '');
-  return { id, at: 'bottom', candidates, reason: null, phase, strokes: id ? strokes : windows.map(() => 0), seam: id ? seam : 0, by: 'operator' };
+  // 승인한 구역 → 화면에서 고른 구역 → 서버가 순찰 뒤 제안한 구역(ADR 0050)
+  const mine = task.corner ?? (picked && candidates.includes(picked) ? picked : null);
+  const id = mine ?? j?.id ?? '';
+  const ai = !!j && id === j.id;
+  return { id, at: 'bottom', candidates, reason: ai ? (j.reason ?? null) : null, phase, strokes: id ? strokes : windows.map(() => 0), seam: id ? seam : 0, by: ai ? 'ai' : 'operator', corners: true };
 }
 
 /** 사람이 고른 코너일 때 단계 글씨(제안 단계는 'AI 제안'이 아니다) */
@@ -110,8 +115,9 @@ export const JOINT_PHASE_KO: Record<JointPhase, string> = {
  * 구조물을 세우는 자리(ADR 0045): 제 가운데(위에서 본 상자의 가운데)를 중심으로 세로축 회전.
  * 서버가 고른 연결부(ADR 0043 --demo frame-joints)는 스파이더 팔이 실제로 그 용접선을 따라가는 궤적이 있어 돌리지 않는다
  */
-export function standPose(data: JointDemoData, by: JointWork['by'] | null): { position: V3; yaw: number } {
-  const yaw = by === 'ai' ? 0 : ((data.stand?.rotate_z_deg ?? 0) * Math.PI) / 180;
+export function standPose(data: JointDemoData, work: JointWork['by'] | Pick<JointWork, 'by' | 'corners'> | null): { position: V3; yaw: number } {
+  const w = typeof work === 'string' ? { by: work, corners: false } : work;
+  const yaw = w?.by === 'ai' && !w.corners ? 0 : ((data.stand?.rotate_z_deg ?? 0) * Math.PI) / 180;
   if (!yaw) return { position: [0, 0, 0], yaw: 0 };
   const pts = data.frame.bars.flatMap((b) => [b.a, b.b]);
   const mid = (i: 0 | 1) => (Math.min(...pts.map((p) => p[i])) + Math.max(...pts.map((p) => p[i]))) / 2;
