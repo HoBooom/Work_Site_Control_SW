@@ -10,6 +10,7 @@ SIGTERM·SIGINT: 정상 종료(status=offline을 보내고 끊는다). 강제 �
 from __future__ import annotations
 
 import argparse
+import os
 import asyncio
 import json
 import logging
@@ -45,6 +46,10 @@ def parse(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--episode-frame-ms", type=int, default=500, help="실행 중 작업 기록(진행률·관절·프레임) 간격")
     p.add_argument("--fixed-metrics", action="store_true", help="Mock 비전 메트릭을 고정값으로(기준 화면)")
     p.add_argument("--demo", default="", help="시연 시나리오. frame-joints = 프레임 연결부 A·B·C 중 하나를 제안 → 승인 → 스파이더가 그 연결부 용접(ADR 0043)")
+    p.add_argument(
+        "--only-cells", default=os.environ.get("WELD_ONLY_CELLS", ""),
+        help="이 로봇들만 제안한다(쉼표, 예 spider-1). 나머지 가상 로봇은 쉰다: 제안도 작업 기록도 없다. 비우면 모두(ADR 0046)",
+    )
     p.add_argument("--log", default="info")
     return p.parse_args(argv)
 
@@ -76,7 +81,11 @@ def build(args: argparse.Namespace) -> Runtime:
     if "vision" in mocks:
         from mock.vision import MockVision
 
-        vision = MockVision(fixed_metrics=args.fixed_metrics, joints=demo["joints"], only=set(demo["joints"]) if demo["joints"] else None)
+        only_cells = {c.strip() for c in args.only_cells.split(",") if c.strip()}
+        only = set(demo["joints"]) if demo["joints"] else None
+        if only_cells:
+            only = (only or set(cells)) & only_cells
+        vision = MockVision(fixed_metrics=args.fixed_metrics, joints=demo["joints"], only=only)
     else:
         from adapters.vision_real import RealVision
 
