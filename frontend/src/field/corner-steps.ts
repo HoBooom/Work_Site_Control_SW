@@ -23,6 +23,8 @@ export interface CornerStepInput {
   cornersReady: boolean;
   /** 팔 상태의 글(arm/status.message). 구역 확인 중인지 여기서 안다 */
   armMessage?: string | null;
+  /** 구역 확인을 아직 누를 수 없는 까닭(scan-block.mapWait) */
+  wait?: string | null;
   /** 이 화면이 방금 시킨 것이 구역 확인이다(용접을 멈추고 돌아오는 동안의 글) */
   askedZones?: boolean;
 }
@@ -62,6 +64,7 @@ export function cornerSteps(i: CornerStepInput): CornerStepView {
   else if (checking) headline = checking;
   else if (returning && i.askedZones) headline = '용접을 멈추고 쉬는 자세로 돌아가는 중 · 이어서 용접 구역을 확인한다';
   else if (returning) headline = '용접을 멈추고 쉬는 자세로 돌아가는 중 · 이어서 주위를 둘러본다';
+  else if (i.wait && current <= 1 && i.armPhase !== 'scanning') headline = i.wait;
   else if (current === 0 && i.armPhase !== 'scanning') headline = '주위 인지(사전 준비)가 아직 없다 · 주위 인지 화면에서 미리 둘러본다';
   else if (current === 0) headline = '주위 인지 중 · 팔이 둘러보며 지도를 만든다(사전 준비)';
   else if (current === 1 && i.cornersReady) headline = '‘용접 구역 확인’을 누르면 팔이 하단 용접 구역을 하나씩 보러 간다';

@@ -9,7 +9,7 @@ import { cellKey, useTwinStore } from '../store/twin-store';
 import { LiveCam, NoMap, cornerZones } from './CornerFlow';
 import { useClock, useTaskBus } from './FieldPage';
 import { WorkPane } from './WorkPane';
-import { frameText, scanBlock, scanReply } from './scan-block';
+import { frameText, mapWait, scanBlock, scanReply } from './scan-block';
 import './corner-flow.css';
 import './scan-page.css';
 
@@ -56,13 +56,9 @@ export default function ScanPage() {
   const at = world ? new Date(world.ts).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : null;
   const status = feed.scanning
     ? `팔이 둘러보는 중${pct != null ? ` · ${pct}%` : ''}`
-    : world && !worldReady
-      ? 'Spark가 3D 지도를 만드는 중'
-      : worldReady && !cornersReady
-        ? 'AI가 지도에서 프레임 코너를 찾는 중'
-        : worldReady
-          ? '사전 준비 끝 · 작업 화면에서 2단계 용접 구역 확인부터 한다'
-          : '아직 지도가 없다 · 주변 둘러보기를 누른다';
+    : !world
+      ? '아직 지도가 없다 · 주변 둘러보기를 누른다'
+      : (mapWait(world, cornersReady, feed.now, feed.armPhase) ?? '사전 준비 끝 · 작업 화면에서 2단계 용접 구역 확인부터 한다');
 
   return (
     <div className="sp" data-testid="scan-page">

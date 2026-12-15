@@ -7,7 +7,7 @@ import { WorkPane } from './WorkPane';
 import { CORNER_STEPS, cornerSteps, zoneCheck } from './corner-steps';
 import { mergeZones, zoneTag, type Zone } from './corner-zones';
 import { SeamEditor } from './SeamEditor';
-import { scanBlock, scanReply } from './scan-block';
+import { mapWait, scanBlock, scanReply } from './scan-block';
 import './corner-flow.css';
 
 /**
@@ -131,7 +131,9 @@ export function CornerFlow({
   }, [scanning, setNotice]);
   if (!feed) return null;
   const reply = scanReply(feed.notice, feed.now, feed.armPhase, '용접 구역 확인');
+  const wait = mapWait(feed.worldRx?.map ?? null, cornersReady, feed.now, feed.armPhase);
   const steps = cornerSteps({
+    wait,
     task,
     armPhase: feed.armPhase,
     worldReady,
@@ -140,7 +142,7 @@ export function CornerFlow({
     askedZones: feed.asked === 'zones',
   });
   const checking = task === 'idle' && !!zoneCheck(feed.armStep.message, feed.armPhase);
-  const zoneBlock = scanBlock(task) ?? (worldReady && cornersReady ? null : '3D 지도가 아직 없다 · 주위 인지 · 사전 준비에서 먼저 둘러본다');
+  const zoneBlock = scanBlock(task) ?? wait;
   const doing = task === 'running' ? (c?.task?.corner ?? picked) : null;
   const doneN = task === 'running' || task === 'paused' || task === 'estopped' ? (c?.task?.corners_done ?? 0) : task === 'completed' ? pickedList.length : 0;
   const mapAt = feed.worldRx?.map?.phase === 'ready' ? new Date(feed.worldRx.map.ts).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) : null;

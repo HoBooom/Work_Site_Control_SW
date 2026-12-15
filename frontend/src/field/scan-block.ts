@@ -24,6 +24,30 @@ export function scanReply(notice: { text: string; at: number } | null, now: numb
   return now - notice.at < REPLY_MS ? notice.text : `${what}${what === '둘러보기' ? '를' : '을'} 요청했지만 팔이 움직이지 않는다 · 서버와 팔 연결을 확인한다`;
 }
 
+/** 지도 소식이 이만큼(ms) 끊기면 만드는 중이 아니라 멈춘 것으로 본다(실물: 78곳 지도 마무리 약 2분 30초) */
+const MAP_SILENT_MS = 4 * 60_000;
+/** 지도가 끝난 뒤 구역 결과를 기다리는 한도(실물 약 8초) */
+const ZONES_SILENT_MS = 2 * 60_000;
+
+/** '용접 구역 확인'을 아직 누를 수 없는 까닭. 누를 수 있으면 null. 화면에 그대로 보인다 */
+export function mapWait(
+  world: Pick<LiveMap, 'phase' | 'views' | 'views_total' | 'ts'> | null,
+  cornersReady: boolean,
+  now: number,
+  armPhase: string | null,
+): string | null {
+  if (armPhase === 'scanning') return '팔이 주위를 둘러보는 중 · 끝나면 3D 지도를 만든다';
+  if (!world) return '3D 지도가 아직 없다 · 주위 인지 · 사전 준비에서 먼저 둘러본다';
+  const age = now - world.ts;
+  if (world.phase !== 'ready') {
+    if (age > MAP_SILENT_MS) return '둘러보기가 중간에 끊겨 3D 지도가 완성되지 않았다 · 주위 인지 · 사전 준비에서 다시 둘러본다';
+    const n = world.views_total ? ` (사진 ${world.views ?? 0}/${world.views_total})` : '';
+    return `Spark가 3D 지도를 만드는 중${n} · 2~3분 걸린다 · 끝나면 용접 구역 확인을 누를 수 있다`;
+  }
+  if (cornersReady) return null;
+  return age > ZONES_SILENT_MS ? '3D 지도는 됐지만 용접 구역 결과가 오지 않는다 · Spark의 구역 찾기를 확인한다' : '3D 지도 완성 · AI가 용접 구역을 찾는 중 · 곧 누를 수 있다';
+}
+
 /** 둘러보기 지도가 찾은 프레임(world.frame, ADR 0037)을 한 줄로. 상단부까지 둘러봐야(frame_top) 찾는다 */
 export function frameText(world: Pick<LiveMap, 'phase' | 'frame'> | null): string {
   if (!world || world.phase !== 'ready') return '—';
