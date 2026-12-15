@@ -25,6 +25,9 @@
 .cf-headline[data-halted='estopped'], .cf-headline[data-halted='paused'], .cf-headline[data-halted='offline'] { color: #c2261c; }
 .cf-now .btn { flex: none; min-height: 44px; }
 .cf-label { font-size: 13px; color: #5c5e62; padding: 4px 2px 0; }
+.cf-label-scan { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.cf-scan { min-height: 40px; padding: 0 14px; border: 1px solid #d0d1d2; border-radius: 8px; background: #fff; color: #171a20; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.cf-scan:disabled { color: #9a9ca0; cursor: default; }
 
 /* ② 손목 카메라 */
 .cf-cam { position: relative; aspect-ratio: 960 / 600; border-radius: 12px; overflow: hidden; background: #111; flex: none; }

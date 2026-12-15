@@ -240,7 +240,7 @@ class ArmRobot:
         log.info("%s 거부 → 팔(plan %s)", cell, plan_id)
 
     # 사람이 누른 둘러보기(ADR 0049)
-    def request_scan(self, cell, dry: bool = False, moving: bool = False) -> str | None:
+    def request_scan(self, cell, dry: bool = False, moving: bool = False, preset: str | None = None) -> str | None:
         """둘러보기를 예약한다. dry면 할 수 있는지만(안 되면 까닭). moving = 용접 중이거나 도중에 멈췄다: 쉬는 자세까지 돌아온 것을 확인하고 시작한다"""
         if cell != self.cell:
             return "이 로봇은 둘러보기를 하지 않는다(실물·가상 팔만)"
@@ -254,13 +254,13 @@ class ArmRobot:
         now = now_ms()
         self.link.hold = self.premap  # 미리 만든 지도를 쓸 때만: 옛 지도로 곧바로 다시 제안하는 길을 막는다
         ready = not moving and st.get("phase") in ("searching", "waiting")
-        self.req = {"stage": "settle", "since": now, "rest_ms": None, "rest": not ready}
+        self.req = {"stage": "settle", "since": now, "rest_ms": None, "rest": not ready, "preset": preset}
         if ready:
             self._scan_go()
         return None
 
     def _scan_go(self) -> None:
-        self.req = {"stage": "sent", "since": now_ms(), "id": self.scan(self.cell)}
+        self.req = {"stage": "sent", "since": now_ms(), "id": self.scan(self.cell, preset=(self.req or {}).get("preset"))}
 
     def _scan_end(self) -> None:
         self.req, self.link.hold = None, False
@@ -312,7 +312,7 @@ class ArmRobot:
                     self._scan_go()
                 else:  # 멈춘 자리(용접선 근처)에서 바로 돌지 않는다: 둘러보기와 같은 길로 쉬는 자세까지 먼저 간다
                     self._send("arm/look", {"scan_id": f"rest-{self.cell}-{now}", "joints_deg": dict(zip(JOINTS, rest)), "label": "쉬는 자리"})
-                    self.req = {"stage": "rest", "since": now}
+                    self.req = {"stage": "rest", "since": now, "preset": r.get("preset")}
             elif now - r["since"] > RETURN_MS:
                 why = "팔이 멈춘 뒤 쉬지 않는다"
         elif r["stage"] == "rest":
@@ -339,7 +339,7 @@ class ArmRobot:
         """쉬는 자세 근처인가. 손목 돌림은 351°로 읽힐 수 있어 보지 않는다"""
         return len(rest) == len(JOINTS) and all(j in q and abs(float(q[j]) - r) <= REST_TOL_DEG for j, r in zip(JOINTS[:4], rest))
 
-    def scan(self, cell, dry: bool = False, reason: str | None = None):
+    def scan(self, cell, dry: bool = False, reason: str | None = None, preset: str | None = None):
         """작업 전 둘러보기를 팔에 시킨다(arm/scan, ADR 0019). dry면 할 수 있는지만(이 팔이고 살아 있다). scan_id를 돌려준다"""
         if cell != self.cell:
             return None if not dry else False
@@ -348,7 +348,7 @@ class ArmRobot:
         self._scan_seq = getattr(self, "_scan_seq", 0) + 1
         scan_id = f"scan-{cell}-{time.strftime('%Y%m%d-%H%M%S')}-{self._scan_seq}"
         motion = self.rescan_motion if reason == "target_lost" else self.scan_motion
-        self._send("arm/scan", {"scan_id": scan_id, "preset": self.rescan_preset if reason == "target_lost" else self.scan_preset,
+        self._send("arm/scan", {"scan_id": scan_id, "preset": self.rescan_preset if reason == "target_lost" else preset or self.scan_preset,
                                 **({"outer_pan_deg": self.scan_outer_pan} if self.scan_outer_pan else {}),
                                 **({"motion": "sweep", **({"sweep_deg_s": self.sweep_deg_s} if self.sweep_deg_s else {})} if motion == "sweep" else {}),
                                 **({"reason": reason} if reason else {})})

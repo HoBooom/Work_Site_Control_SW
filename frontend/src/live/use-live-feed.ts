@@ -2,6 +2,7 @@ import mqtt from "mqtt";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   TOPIC_PREFIX,
+  type CmdScan,
   type LiveMap,
   type WorldPhoto,
   type WorldLive,
@@ -349,13 +350,14 @@ export function useLiveFeed({ liveMap = true }: { liveMap?: boolean } = {}) {
   const targetState =
     targetRx && worldRx && targetRx.map_id === worldRx.map.map_id ? targetRx : null;
   const targetLost = lostMap != null;
-  const scan = () => {
+  /** 어디까지 둘러보나(ADR 0050): around = 하단부, frame_top = 프레임 상단부까지. 없으면 서버 기본 */
+  const scan = (preset?: CmdScan["preset"]) => {
     const c = client.current;
     if (!c || !cell) return;
     const cmd_id = crypto.randomUUID();
     c.publish(
       `${TOPIC_PREFIX}/${site}/${cell}/cmd/scan`,
-      JSON.stringify({ v: 1, ts: Date.now(), cmd_id, operator }),
+      JSON.stringify({ v: 1, ts: Date.now(), cmd_id, operator, ...(preset ? { preset } : {}) }),
       { qos: 1 },
     );
     setNotice({ text: "둘러보기를 요청했다(서버 → 팔)", at: Date.now() });

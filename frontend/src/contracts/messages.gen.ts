@@ -1022,6 +1022,10 @@ export interface CmdScan {
    * 사람이 적은 이유(선택)
    */
   reason?: string;
+  /**
+   * 어디까지 둘러보나(ADR 0050). around = 하단부 59곳(작업 화면 · 로봇 트윈), frame_top = 프레임 상단부까지 78곳(주위 인지 · 사전 준비). 없으면 서버 기본(WELD_SCAN_PRESET)
+   */
+  preset?: 'around' | 'frame_top';
 }
 
 /**

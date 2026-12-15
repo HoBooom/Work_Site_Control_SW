@@ -7,6 +7,7 @@ import { WorkPane } from './WorkPane';
 import { CORNER_STEPS, cornerSteps } from './corner-steps';
 import { mergeZones, zoneTag, type Zone } from './corner-zones';
 import { SeamEditor } from './SeamEditor';
+import { scanBlock, scanReply } from './scan-block';
 import './corner-flow.css';
 
 /**
@@ -121,7 +122,14 @@ export function CornerFlow({
   const feed = useLiveStore((s) => s.feed);
   const examples = useZoneExamples();
   const { zones, worldReady, cornersReady } = useMemo(() => cornerZones(feed, c), [feed, c]);
+  // 팔이 움직이기 시작하면 앞 요청의 글은 지운다
+  const scanning = !!feed?.scanning;
+  const setNotice = feed?.setNotice;
+  useEffect(() => {
+    if (scanning) setNotice?.(null);
+  }, [scanning, setNotice]);
   if (!feed) return null;
+  const reply = scanReply(feed.notice, feed.now, feed.armPhase);
   const steps = cornerSteps({ task, armPhase: feed.armPhase, worldReady, cornersReady });
   const doing = task === 'running' ? (c?.task?.corner ?? picked) : null;
   const doneN = task === 'running' || task === 'paused' || task === 'estopped' ? (c?.task?.corners_done ?? 0) : task === 'completed' ? pickedList.length : 0;
@@ -154,7 +162,24 @@ export function CornerFlow({
         </div>
       </div>
 
-      <div className="cf-label">① 인지 맵 · 팔이 관절값대로 움직인다</div>
+      <div className="cf-label cf-label-scan">
+        <span>① 인지 맵 · 팔이 관절값대로 움직인다</span>
+        <button
+          type="button"
+          className="cf-scan"
+          disabled={feed.conn !== 'connected' || feed.scanning || !!scanBlock(task)}
+          title={scanBlock(task) ?? '하단부 59곳만 다시 둘러본다. 하던 작업은 닫는다. 상단부까지는 주위 인지 · 사전 준비에서'}
+          onClick={() => feed.scan('around')}
+          data-testid="corner-scan"
+        >
+          {feed.scanning ? '둘러보는 중…' : '주변 둘러보기 (하단부)'}
+        </button>
+      </div>
+      {reply && (
+        <p className="cf-note" role="status" data-testid="corner-scan-reply">
+          {reply}
+        </p>
+      )}
       {feed.scene ? <WorkPane steps={false} inset={false} /> : <NoMap />}
       {seam && picked ? (
         <>

@@ -240,7 +240,7 @@ export async function startMockServer(opts = {}) {
           if (task) eps?.command(u, 'reject', { operator: payload.operator, reason: '주변 둘러보기로 중단' }, task);
           sendAll(cell, out);
         }
-        if (log) console.log(`[mock] ${cell} scan → ${why ?? '둘러보기 시작(시연)'}`);
+        if (log) console.log(`[mock] ${cell} scan → ${why ?? `둘러보기 시작(시연, ${payload.preset ?? '기본'})`}`);
         if (why) send(cell, { suffix: 'alarm', payload: { alarm_id: `${cell}-scan-${Date.now()}`, severity: 'warning', code: 'CMD_REJECTED', message: `scan 거부: ${why}`, active: true, ...(payload.cmd_id ? { cmd_id: payload.cmd_id } : {}) } });
         continue;
       }

@@ -729,7 +729,7 @@ def test_scan_while_welding_stops_returns_then_scans(corner_files, monkeypatch):
     tid = _waiting(h)
     h.cmd("approve", task_id=tid, corners=["A", "B"])
     h.arm("arm/status", status("running", task_id=tid, progress=0.5))
-    h.cmd("scan")
+    h.cmd("scan", preset="frame_top")
     assert h.out("arm/stop")[-1]["reason"] == "pause" and h.unit.state == "idle"
     h.run(h.rt.tick())
     assert not h.out("arm/scan") and not h.out("arm/look"), "아직 움직이는 중"
@@ -746,6 +746,7 @@ def test_scan_while_welding_stops_returns_then_scans(corner_files, monkeypatch):
     h.arm("arm/status", status("searching", message="쉬는 자리 바라보는 중", joints_deg=_at(REST)))
     h.run(h.rt.tick())
     assert len(h.out("arm/scan")) == 1 and len(h.out("arm/decision")) == 1, "다음 코너는 보내지 않는다"
+    assert h.out("arm/scan")[0]["preset"] == "frame_top", "쉬는 자세로 돌아가는 동안 고른 둘러보기를 잊지 않는다(ADR 0050)"
     _finish_scan(h)
 
 
@@ -822,3 +823,22 @@ def test_scan_from_paused_clears_alarm(corner_files):
     h.cmd("scan")
     a = h.out("alarm")[-1]
     assert h.unit.state == "idle" and a["code"] == "ROBOT_FAULT" and a["active"] is False and h.robot.req["stage"] == "settle"
+
+
+# ── 화면마다 다른 둘러보기(ADR 0050) ──
+@pytest.mark.parametrize("asked, sent", [("frame_top", "frame_top"), ("around", "around"), (None, "around")])
+def test_scan_preset_comes_from_the_screen(corner_files, asked, sent):
+    """사전 준비는 상단부까지(frame_top), 작업 화면은 하단부(around). 말이 없으면 서버 기본"""
+    h = corner_files
+    _waiting(h)
+    payload = {"preset": asked} if asked else {}
+    h.cmd("scan", **payload)
+    body = h.out("arm/scan")[-1]
+    assert body["preset"] == sent and not C.errors("arm-scan", {"v": 1, "ts": 1, **body})
+    assert h.unit.state == "idle"
+
+
+def test_cmd_scan_contract_knows_only_two_presets():
+    ok = {"v": 1, "ts": 1, "cmd_id": "12345678", "operator": "op"}
+    assert not C.errors("cmd-scan", ok) and not C.errors("cmd-scan", {**ok, "preset": "frame_top"})
+    assert C.errors("cmd-scan", {**ok, "preset": "upper"}), "프레임보다 높이 드는 실험 줄은 화면에서 시킬 수 없다"

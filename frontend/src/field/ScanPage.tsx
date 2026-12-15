@@ -9,7 +9,7 @@ import { cellKey, useTwinStore } from '../store/twin-store';
 import { LiveCam, NoMap, cornerZones } from './CornerFlow';
 import { useClock, useTaskBus } from './FieldPage';
 import { WorkPane } from './WorkPane';
-import { scanBlock, scanReply } from './scan-block';
+import { frameText, scanBlock, scanReply } from './scan-block';
 import './corner-flow.css';
 import './scan-page.css';
 
@@ -83,9 +83,9 @@ export default function ScanPage() {
           <div className="sp-head">
             <div>
               <div className="sp-h1">1 · 주위 인지 (사전 준비)</div>
-              <div className="sp-sub">시연 전에 한 번. 팔이 돌며 찍은 사진으로 Spark가 3D 지도를 만들고 프레임 코너를 찾는다</div>
+              <div className="sp-sub">시연 전에 한 번. 팔이 프레임 상단부까지 78곳을 찍고, Spark가 3D 지도를 만들어 프레임과 용접 구역을 찾는다</div>
             </div>
-            <button className="sp-scan" disabled={!canScan} onClick={feed.scan} data-testid="scan-start">
+            <button className="sp-scan" disabled={!canScan} onClick={() => feed.scan('frame_top')} data-testid="scan-start">
               {feed.scanning ? `둘러보는 중… ${pct != null ? pct + '%' : ''}` : '주변 둘러보기'}
             </button>
           </div>
@@ -113,6 +113,8 @@ export default function ScanPage() {
               <dd>{at ?? '—'}</dd>
               <dt>지도</dt>
               <dd className="sp-mono">{world?.map_id ?? '—'}</dd>
+              <dt>프레임</dt>
+              <dd data-testid="scan-frame">{frameText(world)}</dd>
             </dl>
           </div>
           <div className="sp-card" data-testid="scan-video-card">

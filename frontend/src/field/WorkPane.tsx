@@ -177,7 +177,7 @@ export function WorkPane({ steps = true, inset = true }: { steps?: boolean; inse
             <span className="work-now-text" data-halted={sv.halted ?? ""}>
               {sv.headline}
             </span>
-            <button type="button" className="btn btn-secondary" disabled={!canScan} onClick={feed.scan} data-testid="work-btn-scan">
+            <button type="button" className="btn btn-secondary" disabled={!canScan} onClick={() => feed.scan("around")} data-testid="work-btn-scan">
               {feed.looking ? "대상 바라보는 중…" : feed.scanning ? `둘러보는 중 ${feed.armStep.progress != null ? Math.round(feed.armStep.progress * 100) + "%" : ""}` : "주변 둘러보기"}
             </button>
           </div>

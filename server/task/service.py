@@ -299,9 +299,9 @@ class Runtime:
             return
         was = u.state
         # 먼저 예약한다: 작업을 닫는 순간 옛 지도로 새 제안이 나오지 않게
-        ask(cell, moving=was in ("running", "paused"))
+        ask(cell, moving=was in ("running", "paused"), preset=payload.get("preset"))  # 사전 준비 = 상단부까지, 작업 화면 = 하단부(ADR 0050)
         await self._apply(cell, m.supersede(u, "주변 둘러보기로 중단", payload.get("operator")))
-        log.info("%s scan → 둘러보기 시작(%s에서)", cell, was)
+        log.info("%s scan → 둘러보기 시작(%s에서, %s)", cell, was, payload.get("preset") or "기본")
 
     def scan(self, cell: str | None, payload: dict) -> None:
         """작업 전 둘러보기(cmd/scan, ADR 0019). 작업 상태 머신은 바꾸지 않는다: 둘러보기는 작업이 아니라 센서 동작이다.

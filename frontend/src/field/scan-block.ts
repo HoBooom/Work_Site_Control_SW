@@ -1,3 +1,5 @@
+import type { LiveMap } from '../contracts/messages.gen';
+
 /**
  * '주변 둘러보기'는 언제든 누른다(ADR 0049): 어느 단계든 서버가 하던 작업을 닫고(용접 중이면 멈추고 쉬는 자세로) 둘러본다.
  * 긴급정지만 막는다: 사람이 안전을 확인하고 재개해야 한다.
@@ -15,8 +17,17 @@ export function scanReply(notice: { text: string; at: number } | null, now: numb
   const why = /^scan 거부: (.*)$/s.exec(notice.text)?.[1];
   if (why) {
     if (/작업 중\(\w+\)/.test(why)) return '둘러보기 거절됨 · 로봇 서버가 아직 예전 코드라 작업 중에는 둘러보기를 받지 않는다(서버 업데이트 필요)';
+    if (/계약에 맞지 않는/.test(why)) return '둘러보기 거절됨 · 로봇 서버가 아직 상단부 둘러보기를 모른다(서버 업데이트 필요)';
     return `둘러보기를 못 했다 · ${why}`;
   }
   if (armPhase === 'running' || armPhase === 'stopped') return '하던 용접을 멈추고 쉬는 자세로 돌아가는 중 · 이어서 둘러본다';
   return now - notice.at < REPLY_MS ? notice.text : '둘러보기를 요청했지만 팔이 움직이지 않는다 · 서버와 팔 연결을 확인한다';
+}
+
+/** 둘러보기 지도가 찾은 프레임(world.frame, ADR 0037)을 한 줄로. 상단부까지 둘러봐야(frame_top) 찾는다 */
+export function frameText(world: Pick<LiveMap, 'phase' | 'frame'> | null): string {
+  if (!world || world.phase !== 'ready') return '—';
+  if (!world.frame) return '못 찾음 · 상단부까지 둘러보면 찾는다';
+  const n = (k: string) => world.frame!.bars.filter((b) => b.kind === k).length;
+  return `가로대 ${n('top') + n('bottom')} · 기둥 ${n('post')} · 다리 ${n('leg')} · 연결부 ${world.frame.joints?.length ?? 0}`;
 }
