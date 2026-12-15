@@ -164,6 +164,8 @@ class ArmRobot:
         self.premap_n = 0
         # 용접 구역 확인(ADR 0051): 미리 만든 지도의 구역은 사람이 확인을 시켜 팔이 하나씩 본 뒤에만 제안한다. 0이면 예전처럼 곧바로
         self.zone_check = self.premap and os.environ.get("WELD_ZONE_CHECK", "1") != "0"
+        # 지도에서 못 찾은 구역도 가르친 경로가 있으면 낸다(ADR 0052). 하나도 못 찾은 지도(status none)에서는 내지 않는다: 프레임이 없을 수 있다
+        self.taught_zones = self.premap and os.environ.get("WELD_TAUGHT_ZONES", "1") != "0"
         self.zones_ok = False  # 확인을 마쳤다: 제안 하나를 내면 다시 꺼진다
         self.link.rearm = self._rearm if self.premap else None
         self.publish = lambda cell, msg: None  # app이 bus.publish로 바꾼다
@@ -280,7 +282,7 @@ class ArmRobot:
             return [], f"가르친 경로 파일을 못 읽는다({e})"
         out = []
         for c in body["corners"]:
-            t = self._corner_trace(tr, c["id"], None) if c.get("found") else None
+            t = self._corner_trace(tr, c["id"], None) if c.get("found") or self.taught_zones else None
             if t and len(t["look_deg"]) == len(JOINTS):
                 out.append((c["id"], t["look_deg"]))
         return out, None if out else "지도에서 용접할 수 있는 구역을 못 찾았다. 주위 인지 · 사전 준비에서 다시 둘러본다"
@@ -606,7 +608,7 @@ class ArmRobot:
             rest = None
         traces, corners = {}, []
         for c in body["corners"]:
-            t = self._corner_trace(tr, c["id"], rest) if c.get("found") else None
+            t = self._corner_trace(tr, c["id"], rest) if c.get("found") or self.taught_zones else None
             if t:
                 traces[c["id"]] = t
             corners.append({"id": c["id"], "found": bool(c.get("found")), "ready": t is not None,
@@ -624,7 +626,8 @@ class ArmRobot:
         self.plan_map[pid] = mid
         self.link.map_traces[pid] = {"corners": traces}
         self.zones_ok = False
-        log.info("%s 프레임 코너 → 제안으로(%s, 고를 수 있는 코너 %s)", cell, pid, "·".join(traces))
+        log.info("%s 프레임 코너 → 제안으로(%s, 고를 수 있는 코너 %s)", cell, pid,
+                 "·".join(f"{c['id']}{'' if c['found'] else '(못 찾음, 가르친 자리)'}" for c in corners if c["ready"]))
         return None
 
     def _rearm(self) -> None:

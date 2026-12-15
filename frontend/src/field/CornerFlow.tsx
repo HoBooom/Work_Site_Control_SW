@@ -5,7 +5,7 @@ import type { CellVisualState } from '../scene/cell-view';
 import type { CellState } from '../store/twin-store';
 import { WorkPane } from './WorkPane';
 import { CORNER_STEPS, cornerSteps, zoneCheck } from './corner-steps';
-import { mergeZones, zoneTag, type Zone } from './corner-zones';
+import { mergeZones, zoneCount, zoneFrom, zoneTag, type Zone } from './corner-zones';
 import { SeamEditor } from './SeamEditor';
 import { mapWait, scanBlock, scanReply } from './scan-block';
 import './corner-flow.css';
@@ -64,7 +64,7 @@ export function LiveCam({ zones = [], picked = null, showSeams = false }: { zone
                 if (!p.some(([x, y]) => x >= 0 && y >= 0 && x < fs[0] && y < fs[1])) return null;
                 const n = p[Math.min(1, p.length - 1)];
                 return (
-                  <g key={z.id} className={`cf-seam ${z.id === picked ? 'on' : ''} ${z.found ? '' : 'miss'}`}>
+                  <g key={z.id} className={`cf-seam ${z.id === picked ? 'on' : ''} ${zoneFrom(z, zones) === 'miss' ? 'miss' : ''}`}>
                     <polyline points={p.map((q) => q.join(',')).join(' ')} />
                     <circle cx={n[0]} cy={n[1]} r={9} />
                     <text x={n[0] + 14} y={n[1] - 12}>
@@ -131,7 +131,7 @@ export function CornerFlow({
   }, [scanning, setNotice]);
   if (!feed) return null;
   const reply = scanReply(feed.notice, feed.now, feed.armPhase, '용접 구역 확인');
-  const wait = mapWait(feed.worldRx?.map ?? null, cornersReady, feed.now, feed.armPhase);
+  const wait = mapWait(feed.worldRx?.map ?? null, cornersReady, feed.now, feed.armPhase, performance.now());
   const steps = cornerSteps({
     wait,
     task,
@@ -205,10 +205,10 @@ export function CornerFlow({
       )}
 
       <div className="cf-label">
-        용접 구역 {zones.length > 0 ? `· ${zones.filter((z) => z.found).length}/${zones.length} 찾음` : ''}
+        용접 구역 {zones.length > 0 ? `· ${zoneCount(zones)}` : ''}
       </div>
       <div className="cf-zones" data-testid="corner-zones">
-        {zones.length === 0 && <p className="cf-empty">아직 찾은 구역이 없다 · 주변 둘러보기를 누르면 프레임 코너를 찾는다</p>}
+        {zones.length === 0 && <p className="cf-empty">아직 찾은 구역이 없다 · 주위 인지 · 사전 준비에서 둘러보면 찾는다</p>}
         {zones.map((z) => {
           const selectable = task === 'proposed' && z.ready === true && !pending;
           const ex = examples?.zones?.[z.id];
@@ -223,7 +223,7 @@ export function CornerFlow({
               key={z.id}
               className={`cf-zc ${k >= 0 ? 'on' : ''} ${doing === z.id ? 'doing' : ''} ${done ? 'done' : ''}`}
               aria-pressed={k >= 0}
-              data-state={!z.found ? 'miss' : z.ready === false ? 'noway' : 'ok'}
+              data-state={zoneFrom(z, zones) === 'miss' ? 'miss' : z.ready === false ? 'noway' : 'ok'}
               disabled={!selectable}
               onClick={() => onPick(z.id)}
               data-testid={`corner-zone-${z.id}`}
@@ -236,7 +236,13 @@ export function CornerFlow({
                 ) : (
                   <i>그림 없음</i>
                 )}
-                {!z.thumb && ex && <em className="cf-zc-note">예시</em>}
+                {zoneFrom(z, zones) === 'taught' ? (
+                  <em className="cf-zc-note" title="이번 3D 지도에서는 못 찾아 미리 가르친 자리를 쓴다">
+                    가르친 자리
+                  </em>
+                ) : (
+                  !z.thumb && ex && <em className="cf-zc-note">예시</em>
+                )}
                 {mine && (
                   <svg className="cf-zc-edit" viewBox={`0 0 ${(z.thumb?.size ?? [600, 400]).join(' ')}`} preserveAspectRatio="xMidYMid slice" aria-label="사람이 고친 이음새">
                     <polyline points={mine.path_px.map((q) => q.join(',')).join(' ')} />

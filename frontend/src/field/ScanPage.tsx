@@ -9,6 +9,7 @@ import { cellKey, useTwinStore } from '../store/twin-store';
 import { LiveCam, NoMap, cornerZones } from './CornerFlow';
 import { useClock, useTaskBus } from './FieldPage';
 import { WorkPane } from './WorkPane';
+import { zoneCount, zoneFrom } from './corner-zones';
 import { frameText, mapWait, scanBlock, scanReply } from './scan-block';
 import './corner-flow.css';
 import './scan-page.css';
@@ -57,8 +58,10 @@ export default function ScanPage() {
   const status = feed.scanning
     ? `팔이 둘러보는 중${pct != null ? ` · ${pct}%` : ''}`
     : !world
-      ? '아직 지도가 없다 · 주변 둘러보기를 누른다'
-      : (mapWait(world, cornersReady, feed.now, feed.armPhase) ?? '사전 준비 끝 · 작업 화면에서 2단계 용접 구역 확인부터 한다');
+      ? performance.now() < 15_000
+        ? '만들어 둔 3D 지도가 있는지 확인하는 중'
+        : '아직 지도가 없다 · 주변 둘러보기를 누른다'
+      : (mapWait(world, cornersReady, feed.now, feed.armPhase, performance.now()) ?? '사전 준비 끝 · 작업 화면에서 2단계 용접 구역 확인부터 한다');
 
   return (
     <div className="sp" data-testid="scan-page">
@@ -126,14 +129,14 @@ export default function ScanPage() {
           <div className="sp-card">
             <div className="sp-card-head">
               <b>찾은 용접 구역</b>
-              <span>{cornersReady ? `${zones.filter((z) => z.found).length}/${zones.length}` : worldReady ? '찾는 중…' : '—'}</span>
+              <span>{cornersReady ? zoneCount(zones) : worldReady ? '찾는 중…' : '—'}</span>
             </div>
             <div className="sp-zones" data-testid="scan-zones">
               {zones.map((z) => (
-                <figure key={z.id} data-found={z.found ? '1' : '0'}>
+                <figure key={z.id} data-found={zoneFrom(z, zones) === 'miss' ? '0' : '1'}>
                   {z.thumb ? <img src={`data:image/jpeg;base64,${z.thumb.jpg_b64}`} alt={`구역 ${z.id}`} /> : <i>그림 없음</i>}
                   <figcaption>
-                    <b>{z.id}</b> {z.found ? `찾음${z.moved_mm != null ? ` · ${Math.round(z.moved_mm)}mm` : ''}` : '못 찾음'}
+                    <b>{z.id}</b> {z.found ? `찾음${z.moved_mm != null ? ` · ${Math.round(z.moved_mm)}mm` : ''}` : zoneFrom(z, zones) === 'taught' ? '가르친 자리' : '못 찾음'}
                   </figcaption>
                 </figure>
               ))}

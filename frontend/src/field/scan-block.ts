@@ -26,6 +26,7 @@ export function scanReply(notice: { text: string; at: number } | null, now: numb
 
 /** 지도 소식이 이만큼(ms) 끊기면 만드는 중이 아니라 멈춘 것으로 본다(실물: 78곳 지도 마무리 약 2분 30초) */
 const MAP_SILENT_MS = 4 * 60_000;
+const LOADING_MS = 30_000;
 /** 지도가 끝난 뒤 구역 결과를 기다리는 한도(실물 약 8초) */
 const ZONES_SILENT_MS = 2 * 60_000;
 
@@ -35,8 +36,11 @@ export function mapWait(
   cornersReady: boolean,
   now: number,
   armPhase: string | null,
+  /** 이 화면을 연 지(ms). 큰 3D 지도부터 받느라 구역 정보가 늦게 온다(실물 약 10초) */
+  openMs = Infinity,
 ): string | null {
   if (armPhase === 'scanning') return '팔이 주위를 둘러보는 중 · 끝나면 3D 지도를 만든다';
+  if (openMs < LOADING_MS && (!world || (world.phase === 'ready' && !cornersReady))) return '만들어 둔 3D 지도를 불러오는 중 · 10초쯤 걸린다';
   if (!world) return '3D 지도가 아직 없다 · 주위 인지 · 사전 준비에서 먼저 둘러본다';
   const age = now - world.ts;
   if (world.phase !== 'ready') {

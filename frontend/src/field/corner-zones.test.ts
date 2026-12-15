@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mergeZones, zoneTag, frameNames, renameFrame } from './corner-zones';
+import { mergeZones, zoneCount, zoneFrom, zoneTag, frameNames, renameFrame } from './corner-zones';
 
 const thumb = { seq: 3, jpg_b64: 'AA==' };
 
@@ -24,10 +24,25 @@ describe('용접 구역 카드', () => {
     const a = { id: 'A', found: true, ready: true };
     expect(zoneTag(a, { picked: 'A', doing: '', selectable: true })).toBe('✓ 선택됨');
     expect(zoneTag(a, { picked: 'A', doing: 'A', selectable: false })).toBe('용접 중');
-    expect(zoneTag({ ...a, found: false }, { picked: null, doing: '', selectable: false })).toBe('못 찾음');
+    expect(zoneTag({ ...a, found: false, ready: false }, { picked: null, doing: '', selectable: false })).toBe('못 찾음');
     expect(zoneTag({ ...a, ready: false }, { picked: null, doing: '', selectable: false })).toBe('경로 없음');
     expect(zoneTag(a, { picked: null, doing: '', selectable: true })).toBe('선택');
     expect(zoneTag({ ...a, ready: null }, { picked: null, doing: '', selectable: false })).toBe('확인 중');
+  });
+});
+
+describe('못 찾은 구역도 가르친 자리로 고른다(ADR 0052)', () => {
+  const z = (id: string, found: boolean, ready: boolean | null) => ({ id, found, ready });
+  it('고를 수 있되, 지도에서 찾은 것과 구별해 보인다', () => {
+    const all = [z('A', true, true), z('B', false, true), z('C', true, true)];
+    expect(all.map((q) => zoneFrom(q, all))).toEqual(['found', 'taught', 'found']);
+    expect(zoneTag(all[1], { picked: null, doing: '', selectable: true })).toBe('선택');
+    expect(zoneCount(all)).toBe('2/3 찾음 · B 가르친 자리');
+  });
+  it('하나도 못 찾은 지도나 서버가 막은 구역은 못 찾음 그대로', () => {
+    const none = [z('A', false, null), z('B', false, null)];
+    expect(zoneFrom(none[0], none)).toBe('miss');
+    expect(zoneFrom(z('B', false, false), [z('A', true, true)])).toBe('miss');
   });
 });
 

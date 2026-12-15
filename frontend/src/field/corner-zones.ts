@@ -42,13 +42,30 @@ export function mergeZones(fromServer: ProposalCorner[] | undefined | null, from
   return map.map((z) => ({ ...z, path_px: z.path_px as Pt[] | undefined, ready: null }));
 }
 
+/**
+ * 구역 자리를 어디서 얻었나(ADR 0052): 지도에서 찾음 · 가르친 자리(이번 지도에서는 못 찾았지만 가르친 경로로 용접할 수 있다) · 못 찾음.
+ * 제안 전(ready null)에는 서버 답이 없으니, 다른 구역을 찾은 지도면 가르친 자리를 쓸 것으로 보인다
+ */
+export function zoneFrom(z: Zone, all: Zone[]): 'found' | 'taught' | 'miss' {
+  if (z.found) return 'found';
+  if (z.ready === true) return 'taught';
+  return z.ready === null && all.some((q) => q.found) ? 'taught' : 'miss';
+}
+
+/** 구역 수 한 줄: 찾은 수와 가르친 자리를 쓰는 구역을 나눠 적는다 */
+export function zoneCount(all: Zone[]): string {
+  if (!all.length) return '';
+  const t = all.filter((z) => zoneFrom(z, all) === 'taught').map((z) => z.id);
+  return `${all.filter((z) => z.found).length}/${all.length} 찾음${t.length ? ` · ${t.join('·')} 가르친 자리` : ''}`;
+}
+
 /** 카드 오른쪽 작은 글씨 */
 export function zoneTag(z: Zone, s: { picked: string | null; doing: string; selectable: boolean; order?: number; done?: boolean }): string {
   if (s.done) return '✓ 끝남';
   if (s.doing === z.id) return '용접 중';
   if (s.order) return s.order > 0 ? `✓ ${s.order}번째` : '✓ 선택됨';
   if (z.id === s.picked) return '✓ 선택됨';
-  if (!z.found) return '못 찾음';
+  if (!z.found && !z.ready) return z.ready === null ? '확인 중' : '못 찾음';
   if (z.ready === false) return '경로 없음';
   if (s.selectable) return '선택';
   if (z.ready) return '용접 가능';

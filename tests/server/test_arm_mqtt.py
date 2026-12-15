@@ -941,3 +941,29 @@ def test_estop_ends_zone_check(corner_files):
     h.cmd("scan", preset="zones")
     h.cmd("estop")
     assert h.robot.req is None and not h.robot.zones_ok and h.out("arm/stop")
+
+
+def test_missed_zone_is_offered_from_taught_path(corner_files, monkeypatch):
+    """지도에서 B를 못 찾아도 가르친 경로가 있으면 보러 가고 고를 수 있다. 못 찾았다는 사실(found)은 그대로 알린다(ADR 0052)"""
+    monkeypatch.setattr(arm_mqtt, "ZONE_LOOK_MS", 0)
+    h = corner_files
+    h.robot.taught_zones = True
+    _prepared(h)
+    h.rt.corners_message("spider-1", corners_msg("scan-noon", found=("A",)))
+    h.cmd("scan", preset="zones")
+    assert _walk(h)[:2] == ["A 구역", "B 구역"]
+    h.run(h.rt.propose("spider-1"))
+    cs = {c["id"]: (c["found"], c["ready"]) for c in h.out("task/proposal")[-1]["corners"]}
+    assert cs == {"A": (True, True), "B": (False, True), "C": (False, False)}, "C는 가르친 경로가 없다"
+    h.cmd("approve", task_id=h.unit.task_id, corners=["B"])
+    assert h.out("arm/decision")[-1]["trace"]["corner"] == "B"
+
+
+def test_no_zone_found_is_not_offered(corner_files):
+    """하나도 못 찾은 지도: 프레임이 없을 수 있다. 가르친 자리로도 움직이지 않는다"""
+    h = corner_files
+    h.robot.premap = h.robot.link.premap = h.robot.zone_check = h.robot.taught_zones = True
+    h.arm("arm/status", status("searching", joints_deg=_at(REST)))
+    h.rt.corners_message("spider-1", {**corners_msg("scan-x", found=()), "status": "none"})
+    h.cmd("scan", preset="zones")
+    assert not h.out("arm/look") and "사전 준비" in h.out("alarm")[-1]["message"]

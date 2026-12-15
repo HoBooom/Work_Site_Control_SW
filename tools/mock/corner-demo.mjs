@@ -229,7 +229,7 @@ export function createCornerDemo({ cell, publish, proposeCorners }) {
     later(end + 1400, () => {
       corners = g.corners.map((c) => ({
         id: c.id,
-        found: true,
+        found: c.id !== process.env.MOCK_MISS_ZONE, // 실물처럼 한 구역을 못 찾은 지도(ADR 0052)
         node_mm: c.node_mm,
         moved_mm: 0,
         score: 1.6,
@@ -260,7 +260,7 @@ export function createCornerDemo({ cell, publish, proposeCorners }) {
       from = to;
       t += 1500;
     };
-    for (const c of corners.filter((x) => x.found)) {
+    for (const c of corners) {
       const pan = -Math.round(((Math.atan2(c.node_mm[1], c.node_mm[0]) * 180) / Math.PI) * 10) / 10;
       go(`${c.id} 구역`, { ...REACH, shoulder_pan: pan }, photos[c.id]);
     }

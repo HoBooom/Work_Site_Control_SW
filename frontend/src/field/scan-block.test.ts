@@ -45,6 +45,7 @@ describe('용접 구역 확인을 아직 못 누르는 까닭', () => {
     expect(why('ready', 3000)).toContain('구역을 찾는 중');
     expect(why('ready', 200_000)).toContain('Spark의 구역 찾기를 확인');
     expect(why('ready', 3000, true)).toBeNull();
+    expect(mapWait(w('ready', 900_000), false, 1_000_000, 'searching', 5000)).toContain('불러오는 중');
     expect(mapWait(null, false, 1, 'searching')).toContain('먼저 둘러본다');
   });
 });

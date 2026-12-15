@@ -1872,7 +1872,7 @@ export interface TaskProposal {
      */
     found: boolean;
     /**
-     * 가르친 경로가 있어 용접할 수 있다(found이고 경로가 있을 때만 고를 수 있다)
+     * 가르친 경로가 있어 고를 수 있다. found가 false인데 true면 이번 지도에서 못 찾아 가르친 자리를 쓴다(ADR 0052)
      */
     ready?: boolean;
     score?: number;

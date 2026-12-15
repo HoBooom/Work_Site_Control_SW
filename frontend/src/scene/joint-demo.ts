@@ -84,7 +84,7 @@ export function jointWork(
   if (j) return { id: j.id, at: j.at ?? 'top', candidates: j.candidates, reason: j.reason ?? null, phase, strokes, seam, by: 'ai' };
   const cs = proposal.corners;
   if (!cs?.length) return null;
-  const candidates = cs.filter((c) => c.found && c.ready).map((c) => c.id);
+  const candidates = cs.filter((c) => c.ready).map((c) => c.id);
   const id = task.corner ?? (picked && candidates.includes(picked) ? picked : '');
   return { id, at: 'bottom', candidates, reason: null, phase, strokes: id ? strokes : windows.map(() => 0), seam: id ? seam : 0, by: 'operator' };
 }
