@@ -9,7 +9,7 @@ import { cellKey, useTwinStore } from '../store/twin-store';
 import { LiveCam, NoMap, cornerZones } from './CornerFlow';
 import { useClock, useTaskBus } from './FieldPage';
 import { WorkPane } from './WorkPane';
-import { scanBlock } from './scan-block';
+import { scanBlock, scanReply } from './scan-block';
 import './corner-flow.css';
 import './scan-page.css';
 
@@ -46,6 +46,12 @@ export default function ScanPage() {
   }, [video]);
   const blocked = scanBlock(task, !!c?.proposal?.corners?.length);
   const canScan = feed.conn === 'connected' && !feed.scanning && !blocked;
+  // 팔이 움직이기 시작하면 앞 요청의 글은 지운다
+  const { scanning, setNotice } = feed;
+  useEffect(() => {
+    if (scanning) setNotice(null);
+  }, [scanning, setNotice]);
+  const reply = scanReply(feed.notice, feed.now, scanning);
   const pct = feed.scanning && feed.armStep.progress != null ? Math.round(feed.armStep.progress * 100) : null;
   const at = world ? new Date(world.ts).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : null;
   const status = feed.scanning
@@ -87,6 +93,11 @@ export default function ScanPage() {
             {status}
             {blocked && !feed.scanning ? ` · ${blocked}` : ''}
           </div>
+          {reply && (
+            <div className="sp-reply" role="status" data-testid="scan-reply">
+              {reply}
+            </div>
+          )}
           <div className="cf-label">① 3D 지도 · 이 지도를 작업 화면이 그대로 쓴다</div>
           {feed.scene ? <WorkPane steps={false} inset={false} /> : <NoMap />}
         </section>
