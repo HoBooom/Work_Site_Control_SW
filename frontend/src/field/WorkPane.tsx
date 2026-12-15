@@ -49,6 +49,9 @@ function DemoVideo({ url, duration, phase, progress }: { url: string; duration: 
 /** 사전 스캔 바탕이 없어도 팔이 관절 각을 보내면 팔 모델을 그린다(밑동 원판 대신). 색은 실물 팔의 흰 몸통 */
 const ARM_SHAPE = { rgb: [0.9, 0.9, 0.92] as [number, number, number] };
 
+/** 지도 위 물체 이름·실측 높이·바뀐 곳은 현장 화면에서 그리지 않는다. 인식을 따질 때만 주소에 ?measures=1 (/live에는 늘 있다) */
+const MEASURES = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("measures") === "1";
+
 /** 패널 안에서 고르는 보는 방향: 돌려 보기(마우스로 돌리고 확대, 기본) · 위에서 · 뒤 위에서 */
 const VIEWS: ViewMode[] = ["free", "top", "chase"];
 
@@ -110,6 +113,7 @@ export function WorkPane({ steps = true, inset = true }: { steps?: boolean; inse
             armYawDeg={feed.yawDeg}
             armJoints={armJoints}
             jointWork={work}
+            measures={MEASURES}
             rewatch={feed.rewatch}
             rewatchLive={feed.rewatchLive}
           />
@@ -142,7 +146,7 @@ export function WorkPane({ steps = true, inset = true }: { steps?: boolean; inse
             className="work-toggle"
             aria-pressed={!!pre.splat}
             disabled={pre.state === "missing"}
-            title="폰으로 미리 찍어 만든 사진 같은 바탕(연구자 대시보드 › 사전 스캔에서 만든다)"
+            title="폰으로 미리 찍어 만든 사진 같은 바탕(주위 인지 · 사전 준비 › 외부 영상 추가에서 만든다)"
             data-testid="work-prescan"
             onClick={() => setPreOn((v) => !v)}
           >

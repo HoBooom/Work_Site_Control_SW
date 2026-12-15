@@ -1,6 +1,6 @@
 import { Edges, Line, OrbitControls } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
   AdditiveBlending,
   BufferAttribute,
@@ -184,7 +184,7 @@ function Blob({
         opacity={fade}
       />
       {label && (
-        <Tag
+        <MeasureTag
           at={[center[0], center[1], height + TAG_GAP]}
           target={target}
           fade={fade}
@@ -193,6 +193,14 @@ function Blob({
       )}
     </mesh>
   );
+}
+
+/** 물체 이름·실측 높이와 바뀐 곳 표시를 그리나. 현장 화면은 끈다(연결부 A·B·C 이름표는 늘 그린다) */
+const Measures = createContext(true);
+
+/** 물체 이름과 실측 높이 이름표 */
+function MeasureTag(props: Parameters<typeof Tag>[0]) {
+  return useContext(Measures) ? <Tag {...props} /> : null;
 }
 
 /** 이름표는 물체 꼭대기에서 이만큼(m) 위에 띄운다 */
@@ -396,7 +404,7 @@ function Solid({
         />
       )}
       {label && (
-        <Tag
+        <MeasureTag
           at={[shape.top[0], shape.top[1], shape.top[2] + TAG_GAP]}
           target={target}
           fade={fade}
@@ -1079,7 +1087,7 @@ function HybridThing({
     );
   if (!o.shape && !inset) return <Thing o={o} label={o.label} skin={skin} />;
   return o.label ? (
-    <Tag
+    <MeasureTag
       at={[
         o.shape ? o.shape.top[0] : o.center[0],
         o.shape ? o.shape.top[1] : o.center[1],
@@ -1188,7 +1196,7 @@ function AroundLayer({
               (o) =>
                 o.label &&
                 o.visibility > 0.01 && (
-                  <Tag
+                  <MeasureTag
                     key={`t-${o.id}`}
                     at={[
                       o.shape ? o.shape.top[0] : o.center[0],
@@ -1280,7 +1288,10 @@ export function LiveWorld3D({
   frameStyle = "solid",
   prescanArm = null,
   jointWork = null,
+  measures = true,
 }: {
+  /** 물체 이름·실측 높이·바뀐 곳을 그리나(인식을 따질 때). 현장 화면은 false */
+  measures?: boolean;
   /** 프레임 연결부 작업(ADR 0043): 서버가 고른 연결부·단계·용접 진행. 지도의 연결부에 이름표와 용접선을 그린다 */
   jointWork?: JointWork | null;
   /** 사전 스캔 바탕에서 팔을 지웠을 때: 세울 팔 모델의 색(ADR 0041) */
@@ -1454,7 +1465,7 @@ export function LiveWorld3D({
   // three.js는 묶음(group)의 차례를 그 안의 것들에 준다: 표식을 담은 묶음마다 이 값을 건다
   const order = shown === "shape" ? 0 : OVERLAY_ORDER;
   return (
-    <>
+    <Measures.Provider value={measures}>
       <color attach="background" args={[COLORS.background]} />
       <fog
         attach="fog"
@@ -1531,7 +1542,7 @@ export function LiveWorld3D({
       {showLive && world.laser && laserFrom && (
         <Laser from={laserFrom} to={world.laser} order={order} />
       )}
-    </>
+    </Measures.Provider>
   );
 }
 
@@ -1620,6 +1631,7 @@ function RewatchLayer({
   live: boolean;
   order?: number;
 }) {
+  const measures = useContext(Measures);
   return (
     <group renderOrder={order}>
       {live && r.view && <ViewPatch view={r.view} />}
@@ -1635,9 +1647,7 @@ function RewatchLayer({
           depthTest={false}
         />
       )}
-      {r.changes.map((c) => (
-        <ChangeMark key={c.id} c={c} live={live} />
-      ))}
+      {measures && r.changes.map((c) => <ChangeMark key={c.id} c={c} live={live} />)}
     </group>
   );
 }

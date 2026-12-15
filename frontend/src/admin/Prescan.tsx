@@ -4,6 +4,8 @@
  * 바탕은 보이는 것일 뿐이다. 각재·마디·치수는 늘 로봇이 둘러보고 만든 지도의 값이다.
  */
 import { useEffect, useRef, useState } from 'react';
+import { reloadPrescan } from '../live/use-prescan';
+import './prescan.css';
 
 interface SetInfo {
   name: string;
@@ -20,6 +22,8 @@ interface Status {
   run: { name: string; started: number; ended: number | null; code: number | null; running: boolean; steps: string[]; log: string[] } | null;
   sets: SetInfo[];
   active: string | null;
+  /** 이 컴퓨터에서 영상으로 만들 때 모자란 것(비었으면 만들 수 있다) */
+  missing?: string[];
 }
 
 const API = '/prescan-api';
@@ -58,6 +62,14 @@ export function Prescan() {
     const t = setInterval(() => void poll(), 2000);
     return () => clearInterval(t);
   }, []);
+  // 바탕이 바뀌었거나 만들기가 끝나면 열려 있는 3D 지도가 바로 다시 읽는다
+  const stamp = st ? `${st.active}|${st.sets.find((s) => s.name === st.active)?.built ?? ''}` : null;
+  const last = useRef<string | null>(null);
+  useEffect(() => {
+    if (stamp === null) return;
+    if (last.current !== null && last.current !== stamp) reloadPrescan();
+    last.current = stamp;
+  }, [stamp]);
 
   const post = async (path: string, body?: Blob) => {
     const r = await fetch(`${API}${path}`, { method: 'POST', body });
@@ -79,10 +91,23 @@ export function Prescan() {
       setSending(false);
     }
   };
+  const bring = async (f: File | undefined) => {
+    if (!f) return;
+    setSending(true);
+    try {
+      const n = f.name.replace(/\.[^.]+$/, '') === 'prescan-splat' ? `import-${Date.now()}` : safeName(f.name);
+      await post(`/import?name=${n}`, f);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSending(false);
+    }
+  };
   const act = (path: string) => post(path).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
 
   const run = st?.run ?? null;
   const busy = !!run?.running || sending;
+  const missing = st?.missing ?? [];
   const mins = run ? Math.round(((run.ended ?? Date.now()) - run.started) / 60000) : 0;
   return (
     <div className="ps" data-testid="admin-prescan">
@@ -126,10 +151,21 @@ export function Prescan() {
               <option value="none">스캔에 찍힌 팔만으로(길이 5%쯤 틀림)</option>
             </select>
           </label>
-          <button type="button" className="ad-btn ps-go" disabled={busy || !file || !NAME.test(name)} onClick={() => void begin()} data-testid="prescan-run">
+          <button type="button" className="ad-btn ps-go" disabled={busy || !file || !NAME.test(name) || missing.length > 0} onClick={() => void begin()} data-testid="prescan-run">
             {sending ? '영상 보내는 중…' : '만들기 시작'}
           </button>
         </div>
+        {missing.length > 0 && (
+          <div className="ps-need" data-testid="prescan-missing">
+            <b>이 컴퓨터에서는 아직 영상으로 만들 수 없다.</b> 모자란 것:
+            <ul>
+              {missing.map((m) => (
+                <li key={m}>{m}</li>
+              ))}
+            </ul>
+            갖춰진 컴퓨터에서 만든 결과 파일이 있으면 아래 3번에서 바로 가져올 수 있다.
+          </div>
+        )}
         {file && !NAME.test(name) && <p className="ps-warn">이름은 영문·숫자·-·_ 만(40자 안)</p>}
         {error && (
           <p className="ps-warn" data-testid="prescan-error">
@@ -199,7 +235,21 @@ export function Prescan() {
             ))}
           </tbody>
         </table>
-        <p className="ps-help">바꾼 뒤 현장 대시보드를 새로 고치면 보인다. 팔 맞춤이 85% 아래거나 기둥 어긋남이 5mm를 넘으면 다시 찍는다.</p>
+        <label className="ps-help">
+          다른 컴퓨터에서 만든 결과 가져오기(data/phone/이름/prescan-splat.json):{' '}
+          <input
+            type="file"
+            accept="application/json,.json"
+            disabled={busy}
+            data-testid="prescan-import"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = '';
+              void bring(f);
+            }}
+          />
+        </label>
+        <p className="ps-help">바꾸면 3D 지도의 바탕이 바로 바뀐다. 팔 맞춤이 85% 아래거나 기둥 어긋남이 5mm를 넘으면 다시 찍는다.</p>
       </section>
     </div>
   );

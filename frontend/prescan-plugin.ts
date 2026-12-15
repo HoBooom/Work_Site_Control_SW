@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { copyFileSync, createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import type { Plugin } from 'vite';
 
 /**
@@ -10,6 +10,7 @@ import type { Plugin } from 'vite';
  *   GET  /prescan-api/status                         지금 도는 것 · 만들어 둔 것 · 지금 쓰는 것
  *   POST /prescan-api/run?name=&steps=&scan=&ext=    몸통 = 영상 파일 그대로. 한 번에 하나만 돈다
  *   POST /prescan-api/use?name=                      만들어 둔 것으로 바탕 바꾸기
+ *   POST /prescan-api/import?name=                   몸통 = 다른 컴퓨터에서 만든 prescan-splat.json. 받아서 바로 쓴다
  *   POST /prescan-api/stop                           도는 것 멈추기
  * 이름은 영문·숫자·-·_ 만 받는다(명령 인자로 들어간다).
  */
@@ -17,6 +18,44 @@ const NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/;
 const EXT = /^(mov|mp4|m4v)$/i;
 const ANSI = /\u001b\[[0-9;]*m/g;
 const MAX_BYTES = 2 * 1024 ** 3;
+const MAX_IMPORT = 200 * 1024 ** 2;
+
+const onPath = (cmd: string) =>
+  (process.env.PATH ?? '').split(delimiter).some((d) => d && ['', '.exe', '.cmd'].some((x) => existsSync(join(d, cmd + x))));
+
+/** ./x는 bash 스크립트다. 윈도우에서는 Git Bash로 돌린다(System32의 bash는 WSL이라 경로가 다르다) */
+const winBash = () =>
+  [process.env.ProgramFiles, process.env.LOCALAPPDATA && join(process.env.LOCALAPPDATA, 'Programs')]
+    .filter((d): d is string => !!d)
+    .map((d) => join(d, 'Git', 'bin', 'bash.exe'))
+    .find((f) => existsSync(f)) ?? null;
+
+/** 이 컴퓨터에서 영상으로 바탕을 만들 수 있나: 모자란 것을 사람이 읽을 말로 */
+export function missingFor(repoRoot: string): string[] {
+  const out: string[] = [];
+  let env = '';
+  try {
+    env = readFileSync(join(repoRoot, 'infra', 'machines.env'), 'utf8');
+  } catch {
+    /* 없다 */
+  }
+  if (!/^\s*SPARK_SSH=[^\s#]+/m.test(env)) out.push('Spark 접속 주소(infra/machines.env의 SPARK_SSH)와 ssh 키 등록');
+  if (!onPath('ffmpeg')) out.push('ffmpeg(영상에서 사진 뽑기)');
+  if (!onPath('rsync')) out.push('rsync(Spark로 보내기)');
+  if (!onPath('uv')) out.push('uv(카메라 자세 계산)');
+  if (process.platform === 'win32' ? !winBash() : !onPath('ssh')) out.push(process.platform === 'win32' ? 'Git Bash' : 'ssh');
+  return out;
+}
+
+/** 화면이 읽을 수 있는 바탕 파일인가(world/splat과 같은 몸통) */
+export function splatOk(text: string): boolean {
+  try {
+    const j = JSON.parse(text) as { format?: unknown; count?: unknown; data?: unknown };
+    return j.format === 'splat32' && Number.isInteger(j.count) && (j.count as number) > 0 && typeof j.data === 'string' && Buffer.byteLength(j.data, 'base64') === (j.count as number) * 32;
+  } catch {
+    return false;
+  }
+}
 
 interface Run {
   name: string;
@@ -77,7 +116,10 @@ export function prescanPlugin(repoRoot: string): Plugin {
   };
   const start = (name: string, args: string[]) => {
     const r: Run = { name, started: Date.now(), ended: null, code: null, log: [], proc: null };
-    const p = spawn(join(repoRoot, 'x'), args, { cwd: repoRoot, env: process.env });
+    const p =
+      process.platform === 'win32'
+        ? spawn(winBash() ?? 'bash', ['x', ...args], { cwd: repoRoot, env: process.env })
+        : spawn(join(repoRoot, 'x'), args, { cwd: repoRoot, env: process.env });
     r.proc = p;
     const take = (b: Buffer) => {
       for (const line of b.toString('utf8').replace(ANSI, '').split(/\r?\n/)) if (line.trim()) r.log.push(line);
@@ -98,6 +140,12 @@ export function prescanPlugin(repoRoot: string): Plugin {
     });
     run = r;
   };
+  /** 바탕 바꾸기: 파일 하나를 놓는 일이라 Spark가 없어도 된다(./x prescan use와 같다) */
+  const use = (name: string) => {
+    mkdirSync(pub, { recursive: true });
+    copyFileSync(join(phone, name, 'prescan-splat.json'), join(pub, 'splat.json'));
+    writeFileSync(join(pub, 'name.txt'), `${name}\n`);
+  };
   const handle = (req: IncomingMessage, res: ServerResponse) => {
     const url = new URL(req.url ?? '/', 'http://x');
     const path = url.pathname.replace(/\/$/, '');
@@ -105,6 +153,7 @@ export function prescanPlugin(repoRoot: string): Plugin {
       return json(res, 200, {
         run: run && { name: run.name, started: run.started, ended: run.ended, code: run.code, running: !!run.proc, steps: run.log.filter((l) => l.startsWith('▸')), log: run.log.slice(-40) },
         sets: sets(),
+        missing: missingFor(repoRoot),
         active: active(),
       });
     }
@@ -118,10 +167,39 @@ export function prescanPlugin(repoRoot: string): Plugin {
     if (run?.proc) return json(res, 409, { error: `이미 만드는 중이다: ${run.name}` });
     if (path === '/use') {
       if (!existsSync(join(phone, name, 'prescan-splat.json'))) return json(res, 404, { error: '만들어 둔 것이 없다' });
-      start(name, ['prescan', 'use', name]);
+      use(name);
       return json(res, 200, { ok: true });
     }
+    if (path === '/import') {
+      const dir = join(phone, name);
+      if (existsSync(join(dir, 'prescan-splat.json'))) return json(res, 409, { error: `같은 이름이 이미 있다: ${name}` });
+      mkdirSync(dir, { recursive: true });
+      const part = join(dir, 'import.part');
+      const out = createWriteStream(part);
+      let got = 0;
+      req.on('data', (b: Buffer) => {
+        got += b.length;
+        if (got > MAX_IMPORT) req.destroy();
+      });
+      req.on('close', () => {
+        if (!req.complete) out.destroy(), rmSync(part, { force: true });
+      });
+      req.pipe(out);
+      out.on('error', (e) => json(res, 500, { error: `받아 두지 못했다: ${e.message}` }));
+      out.on('finish', () => {
+        if (!splatOk(readFileSync(part, 'utf8'))) {
+          rmSync(part, { force: true });
+          return json(res, 400, { error: '사전 스캔 결과 파일(prescan-splat.json)이 아니다' });
+        }
+        renameSync(part, join(dir, 'prescan-splat.json'));
+        use(name);
+        json(res, 200, { ok: true, bytes: got });
+      });
+      return;
+    }
     if (path === '/run') {
+      const missing = missingFor(repoRoot);
+      if (missing.length) return json(res, 412, { error: `이 컴퓨터에서는 만들 수 없다. 모자란 것: ${missing.join(', ')}` });
       const ext = (url.searchParams.get('ext') ?? 'mov').toLowerCase();
       const steps = Number(url.searchParams.get('steps') ?? 15000);
       if (!EXT.test(ext)) return json(res, 400, { error: '영상은 mov·mp4·m4v' });

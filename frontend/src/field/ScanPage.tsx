@@ -1,4 +1,6 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { Prescan } from '../admin/Prescan';
+import { usePrescan } from '../live/use-prescan';
 import { ModeNav } from '../app/ModeNav';
 import { useLiveStore } from '../live/live-store';
 import { useLiveFeed } from '../live/use-live-feed';
@@ -34,6 +36,14 @@ export default function ScanPage() {
   const task = cellVisualState(c);
   const { zones, worldReady, cornersReady } = useMemo(() => cornerZones(feed, c), [feed, c]);
   const world = feed.worldRx?.map ?? null;
+  const [video, setVideo] = useState(false);
+  const pre = usePrescan(true);
+  useEffect(() => {
+    if (!video) return;
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setVideo(false);
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [video]);
   const blocked = scanBlock(task, !!c?.proposal?.corners?.length);
   const canScan = feed.conn === 'connected' && !feed.scanning && !blocked;
   const pct = feed.scanning && feed.armStep.progress != null ? Math.round(feed.armStep.progress * 100) : null;
@@ -94,6 +104,16 @@ export default function ScanPage() {
               <dd className="sp-mono">{world?.map_id ?? '—'}</dd>
             </dl>
           </div>
+          <div className="sp-card" data-testid="scan-video-card">
+            <div className="sp-card-head">
+              <b>외부 영상(선택)</b>
+              <span>{pre.state === 'ready' ? '지도 바탕에 쓰는 중' : pre.state === 'loading' ? '읽는 중…' : '아직 없음'}</span>
+            </div>
+            <p className="sp-note">폰으로 작업대 둘레를 돌며 찍은 영상을 더하면, 팔 카메라가 못 본 바깥·위쪽까지 사진처럼 채워진다. 구역 찾기와 용접 경로는 늘 로봇이 본 지도를 쓴다.</p>
+            <button type="button" className="sp-video" onClick={() => setVideo(true)} data-testid="scan-video-open">
+              외부 영상 추가 · 바탕 바꾸기
+            </button>
+          </div>
           <div className="sp-card">
             <div className="sp-card-head">
               <b>찾은 용접 구역</b>
@@ -116,6 +136,19 @@ export default function ScanPage() {
           </a>
         </aside>
       </main>
+      {video && (
+        <div className="sp-dialog" role="dialog" aria-modal="true" aria-label="외부 영상 추가" data-testid="scan-video-dialog">
+          <div className="sp-dialog-box">
+            <div className="sp-dialog-head">
+              <b>외부 영상으로 3D 지도 채우기</b>
+              <button type="button" onClick={() => setVideo(false)} data-testid="scan-video-close">
+                닫기
+              </button>
+            </div>
+            <Prescan />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

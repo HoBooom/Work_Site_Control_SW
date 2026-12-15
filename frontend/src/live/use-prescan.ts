@@ -11,9 +11,16 @@ export const PRESCAN_URL = "/prescan/splat.json";
 export type PrescanState = "off" | "loading" | "ready" | "missing";
 
 let cache: Promise<WorldSplat | null> | null = null;
+const listeners = new Set<() => void>();
+
+/** 바탕을 새로 만들었거나 바꿨다: 열려 있는 3D 지도가 새로 고치지 않아도 다시 읽는다 */
+export function reloadPrescan(): void {
+  cache = null;
+  for (const f of listeners) f();
+}
 
 function load(): Promise<WorldSplat | null> {
-  cache ??= fetch(PRESCAN_URL)
+  cache ??= fetch(PRESCAN_URL, { cache: "no-cache" })
     .then((r) => (r.ok ? (r.json() as Promise<WorldSplat>) : null))
     .then((j) => (j && typeof j.data === "string" && j.count > 0 ? j : null))
     .catch(() => null);
@@ -33,6 +40,14 @@ export function prescanArm(s: WorldSplat | null): PrescanArm | null {
 export function usePrescan(on: boolean): { splat: WorldSplat | null; state: PrescanState } {
   const [splat, setSplat] = useState<WorldSplat | null>(null);
   const [state, setState] = useState<PrescanState>("off");
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    const f = () => setN((v) => v + 1);
+    listeners.add(f);
+    return () => {
+      listeners.delete(f);
+    };
+  }, []);
   useEffect(() => {
     if (!on) {
       setState("off");
@@ -48,6 +63,6 @@ export function usePrescan(on: boolean): { splat: WorldSplat | null; state: Pres
     return () => {
       alive = false;
     };
-  }, [on]);
+  }, [on, n]);
   return { splat: on ? splat : null, state };
 }
