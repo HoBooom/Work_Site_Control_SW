@@ -46,3 +46,13 @@ describe('지도 프레임 이름을 코너 이름에 맞춘다', () => {
     expect(frameNames(joints, null)).toBeNull();
   });
 });
+
+describe('zoneTag · 여러 구역(ADR 0046)', () => {
+  const z = { id: 'B', found: true, ready: true };
+  it('순서·용접 중·끝남', () => {
+    expect(zoneTag(z, { picked: 'C', doing: '', selectable: true, order: 2 })).toBe('✓ 2번째');
+    expect(zoneTag(z, { picked: 'B', doing: '', selectable: true, order: -1 })).toBe('✓ 선택됨');
+    expect(zoneTag(z, { picked: 'B', doing: 'B', selectable: false, order: 1 })).toBe('용접 중');
+    expect(zoneTag(z, { picked: 'C', doing: 'C', selectable: false, order: 1, done: true })).toBe('✓ 끝남');
+  });
+});

@@ -7,7 +7,7 @@ import './mode-nav.css';
  * 모든 화면 위의 탭 줄(ADR 0026). 큰 탭 둘(현장 대시보드 · 연구자 대시보드)과 그 안의 작은 탭.
  * 탭은 주소의 site·cell·broker·lab·media를 들고 간다. 같은 페이지 안의 탭은 onPick이 true를 돌려주면 다시 불러오지 않는다.
  */
-export type NavKey = 'field' | 'twin' | 'debug' | 'records' | 'analysis' | 'devlog' | 'weldfx' | 'compare' | 'prescan' | 'live';
+export type NavKey = 'field' | 'scan' | 'twin' | 'debug' | 'records' | 'analysis' | 'devlog' | 'weldfx' | 'compare' | 'prescan' | 'live';
 
 interface Tab {
   key: NavKey;
@@ -35,10 +35,16 @@ export const AREAS: {
     tabs: [
       // 작업 화면과 로봇 트윈을 한 화면으로 합쳤다(ADR 0042). 예전 작업 화면(/field)은 주소로만 연다
       {
+        key: 'scan',
+        label: '주위 인지 · 사전 준비',
+        path: '/scan',
+        tip: '시연 전에 한 번: 팔이 둘러보고 Spark가 3D 지도와 용접 구역(A·B·C)을 만든다(ADR 0046)',
+      },
+      {
         key: 'twin',
         label: '작업 화면 · 로봇 트윈',
         path: '/',
-        tip: '왼쪽: 로봇을 누르면 주위 인지 → 용접 구역 확인 → 승인 → 용접 → 결과(ADR 0044) · 오른쪽: 여러 로봇의 3D 트윈',
+        tip: '왼쪽: 로봇을 누르면 용접 구역 확인 → 승인(여러 구역 이어서) → 용접 → 결과 · 오른쪽: 여러 로봇의 3D 트윈',
       },
     ],
   },

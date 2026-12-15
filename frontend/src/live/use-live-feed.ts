@@ -65,7 +65,12 @@ export function useLiveParams(): {
   return { site, cell, yawDeg };
 }
 
-export function useLiveFeed() {
+/**
+ * liveMap=false: 실시간 지도(map, Spark live.py 초당 몇 장 · 장마다 수백 KB)를 받지 않는다.
+ * 관제 화면(/)은 미리 만든 둘러보기 지도(world)만 그린다. 실시간 지도를 받으면 같은 연결로 오는 카메라 영상이 그 뒤에 줄을 서
+ * 2~3초 늦었다(2026-12-15 실물: map 1.5MB/s, arm/frame 0.28MB/s).
+ */
+export function useLiveFeed({ liveMap = true }: { liveMap?: boolean } = {}) {
   const { site, cell, yawDeg } = useLiveParams();
   // 떠 둔 화면(?snap=이름, ADR 0031): 브로커 대신 data/snaps의 한 벌을 읽는다(지도 비교 화면)
   const snap = useMemo(() => snapName(), []);
@@ -110,6 +115,8 @@ export function useLiveFeed() {
   const [now, setNow] = useState(Date.now());
   const rate = useRef<number[]>([]);
   const lastUrl = useRef<string | null>(null);
+  const pendingFrame = useRef<{ buf: Uint8Array; at: number } | null>(null);
+  const frameRaf = useRef<number | null>(null);
   // 주소의 ?broker= 가 먼저다(관제 화면과 같은 브로커에 붙는다)
   const brokerUrl = useMemo(() => new URLSearchParams(window.location.search).get("broker") ?? defaultBrokerUrl(), []);
 
@@ -119,13 +126,20 @@ export function useLiveFeed() {
     // 토픽 하나를 화면 상태로 옮긴다(브로커에서 받은 것이든, 떠 둔 화면이든 같은 길)
     const handle = (name: string, buf: Uint8Array, at: number) => {
       if (name === "arm/frame") {
-        const url = URL.createObjectURL(
-          new Blob([buf as BlobPart], { type: "image/jpeg" }),
-        );
-        if (lastUrl.current) URL.revokeObjectURL(lastUrl.current);
-        lastUrl.current = url;
-        setFrameUrl(url);
-        setFrameAt(at);
+        // 화면이 그릴 수 있을 때 가장 새 장 하나만(밀린 장은 버린다): 화면이 바쁘면 영상이 쌓여 늦어지지 않게
+        pendingFrame.current = { buf, at };
+        if (frameRaf.current == null)
+          frameRaf.current = requestAnimationFrame(() => {
+            frameRaf.current = null;
+            const f = pendingFrame.current;
+            pendingFrame.current = null;
+            if (!f) return;
+            const url = URL.createObjectURL(new Blob([f.buf as BlobPart], { type: "image/jpeg" }));
+            if (lastUrl.current) URL.revokeObjectURL(lastUrl.current);
+            lastUrl.current = url;
+            setFrameUrl(url);
+            setFrameAt(f.at);
+          });
         return;
       }
       if (!buf.length) return;
@@ -243,7 +257,7 @@ export function useLiveFeed() {
       setConn("connected");
       c.subscribe(
         [
-          base + "map",
+          ...(liveMap ? [base + "map"] : []),
           base + "world",
           base + "world/photo",
           base + "world/splat",
@@ -270,8 +284,10 @@ export function useLiveFeed() {
       client.current = null;
       c.end(true);
       if (lastUrl.current) URL.revokeObjectURL(lastUrl.current);
+      if (frameRaf.current != null) cancelAnimationFrame(frameRaf.current);
+      frameRaf.current = null;
     };
-  }, [brokerUrl, site, cell, snap]);
+  }, [brokerUrl, site, cell, snap, liveMap]);
 
   useEffect(() => {
     if (snap) return;

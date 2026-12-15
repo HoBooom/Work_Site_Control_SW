@@ -666,8 +666,39 @@ class Bridge:
             def pump_loop():
                 sys.path.insert(0, os.path.expanduser("~/Adventech-Aiot/laser_tracker"))
                 from arc_filter import ArcSim, PRESETS
-                sim, vw, vr, vl = None, None, None, None
+                sim = None
                 li = None
+                # 녹화(camera·arc·arc_live mp4)는 따로 스레드에서 쓴다: 화면(arm/frame)이 녹화를 기다리지 않게(2026-12-15 실물: 화면이 팔보다 늦었다).
+                # 큐가 차면(녹화가 못 따라오면) 그 장은 녹화에서만 빠진다
+                recq = queue.Queue(maxsize=8)
+                rec = {"drop": 0}
+
+                def rec_loop():
+                    vw, vr, vl = None, None, None
+                    try:
+                        while True:
+                            item = recq.get()
+                            if item is None:
+                                break
+                            raw, arcf, lif = item
+                            h, w = raw.shape[:2]
+                            if vr is None:  # 카메라가 본 그대로(아크 없이, 바로 세워)
+                                vr = cv2.VideoWriter(os.path.join(rec_dir, "camera.mp4"), cv2.VideoWriter_fourcc(*"mp4v"), 15.0, (w, h))
+                            vr.write(raw)
+                            if vw is None:
+                                vw = cv2.VideoWriter(os.path.join(rec_dir, "arc.mp4"), cv2.VideoWriter_fourcc(*"mp4v"), 15.0, (w, h))
+                            vw.write(arcf)
+                            if lif is not None:
+                                if vl is None:
+                                    vl = cv2.VideoWriter(os.path.join(rec_dir, "arc_live.mp4"), cv2.VideoWriter_fourcc(*"mp4v"), 10.0, (w, h))
+                                vl.write(lif)
+                    finally:
+                        for v in (vw, vr, vl):
+                            if v is not None:
+                                v.release()
+
+                writer = threading.Thread(target=rec_loop, daemon=True)
+                writer.start()
                 if tr.get("live_interp"):  # 아크 화면만 보고 실시간 보간(2026-12-13): 계획 경로·지금 설정점·토치 자취를 그린다
                     from live_interp import LiveInterp
                     lo = tr["live_interp"]
@@ -684,30 +715,30 @@ class Bridge:
                         h, w = up.shape[:2]
                         if sim is None:
                             sim = ArcSim(w, h, **PRESETS[arc])
-                        if vr is None:  # 카메라가 본 그대로(아크 없이, 바로 세워)
-                            vr = cv2.VideoWriter(os.path.join(rec_dir, "camera.mp4"), cv2.VideoWriter_fourcc(*"mp4v"), 15.0, (w, h))
-                        vr.write(up)
+                        raw = up.copy()
                         if on:
                             live["n_on"] += 1
                             up = sim.apply(up, (int(w - 1 - 588 * w / 960.0), int(h - 1 - 381 * h / 600.0)))
-                        if vw is None:
-                            vw = cv2.VideoWriter(os.path.join(rec_dir, "arc.mp4"), cv2.VideoWriter_fourcc(*"mp4v"), 15.0, (w, h))
-                        vw.write(up)
+                        arcf = up
+                        lif = None
                         if li is not None:
                             gl = bool(sc is not None and getattr(sc, "_gliding", False))
-                            up = li.update(up, on, gl, time.time(), progress=getattr(sc, "glide_prog", None) if gl else None)
-                            if vl is None:
-                                vl = cv2.VideoWriter(os.path.join(rec_dir, "arc_live.mp4"), cv2.VideoWriter_fourcc(*"mp4v"), 10.0, (w, h))
-                            vl.write(up)
+                            arcf = up.copy()  # 보간 그림이 아크 영상 위에 덧그려지지 않게
+                            up = lif = li.update(up, on, gl, time.time(), progress=getattr(sc, "glide_prog", None) if gl else None)
                         ok, jpg = cv2.imencode(".jpg", cv2.rotate(up, cv2.ROTATE_180), [cv2.IMWRITE_JPEG_QUALITY, 75])
                         if ok:
-                            self.m.frame(jpg.tobytes())
+                            self.m.frame(jpg.tobytes())  # 화면 먼저
+                        try:
+                            recq.put_nowait((raw, arcf, lif))
+                        except queue.Full:
+                            rec["drop"] += 1
                 except Exception as e:  # noqa: BLE001
                     log("아크광 화면 멈춤:", e)
                 finally:
-                    for v in (vw, vr, vl):
-                        if v is not None:
-                            v.release()
+                    recq.put(None)
+                    writer.join(timeout=10)
+                    if rec["drop"]:
+                        log("녹화에서 빠진 장:", rec["drop"])
                     if li is not None:
                         for line in li.summary():
                             log("실시간 보간:", line)

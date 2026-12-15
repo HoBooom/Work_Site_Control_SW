@@ -11,8 +11,8 @@ import './corner-flow.css';
 
 /**
  * 로봇 트윈(/) 왼쪽 패널 안의 코너 용접 흐름(ADR 0044 7절). 실물 팔(스파이더 1)을 고르면 한 화면에서
- *   주위 인지 → 용접 구역 확인 → 관리자 승인 → 용접 진행 → 결과
- * 를 본다. ① 3D 인지 맵(관절값이 실시간으로 반영된 팔) ② 손목 카메라 실시간 영상(용접 중이면 아크광) ③ 구역 카드 A·B·C.
+ *   (주위 인지는 사전 준비 화면 /scan, ADR 0046) → 용접 구역 확인 → 관리자 승인 → 용접 진행 → 결과
+ * 를 본다. 구역은 여러 개를 골라 고른 순서대로 이어서 용접한다(ADR 0046). ① 3D 인지 맵(관절값이 실시간으로 반영된 팔) ② 손목 카메라 실시간 영상(용접 중이면 아크광) ③ 구역 카드 A·B·C.
  * 카메라·지도·코너는 브로커에서 바로 받고(use-live-feed), 작업 상태·명령은 서버(twin-store)다.
  */
 
@@ -90,7 +90,7 @@ export function NoMap() {
   const scanning = useLiveStore((s) => !!s.feed?.scanning);
   return (
     <div className="cf-nomap" data-testid="corner-nomap">
-      {scanning ? '지도를 쌓는 중…' : '아직 지도가 없다 · 로봇을 누르고 ‘주변 둘러보기’를 하면 팔이 돌며 만든다'}
+      {scanning ? '지도를 쌓는 중…' : '아직 지도가 없다 · 주위 인지(사전 준비) 화면에서 미리 둘러본다'}
     </div>
   );
 }
@@ -99,6 +99,7 @@ export function CornerFlow({
   task,
   c,
   picked,
+  pickedList = picked ? [picked] : [],
   onPick,
   pending,
   edit,
@@ -106,7 +107,10 @@ export function CornerFlow({
 }: {
   task: CellVisualState;
   c: CellState | undefined;
+  /** 마지막으로 고른(또는 지금 용접하는) 구역 */
   picked: string | null;
+  /** 고른 구역 전부, 용접 순서 */
+  pickedList?: string[];
   onPick: (id: string) => void;
   pending: boolean;
   /** 사람이 고친 이음새(이 작업). 그 구역 카드에 '✎ 수정됨'과 고친 선 */
@@ -119,25 +123,35 @@ export function CornerFlow({
   const { zones, worldReady, cornersReady } = useMemo(() => cornerZones(feed, c), [feed, c]);
   if (!feed) return null;
   const steps = cornerSteps({ task, armPhase: feed.armPhase, worldReady, cornersReady });
-  const canScan = feed.conn === 'connected' && !feed.scanning && (task === 'idle' || task === 'completed' || task === 'unknown');
-  const doing = task === 'running' ? picked : null;
+  const doing = task === 'running' ? (c?.task?.corner ?? picked) : null;
+  const doneN = task === 'running' || task === 'paused' || task === 'estopped' ? (c?.task?.corners_done ?? 0) : task === 'completed' ? pickedList.length : 0;
+  const mapAt = feed.worldRx?.map?.phase === 'ready' ? new Date(feed.worldRx.map.ts).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) : null;
   return (
     <div className="cf" data-testid="corner-flow">
       <ol className="cf-steps" aria-label="작업 단계" data-testid="corner-steps">
-        {CORNER_STEPS.map((s, k) => (
-          <li key={s.id} data-status={k < steps.current ? 'done' : k === steps.current ? 'active' : 'todo'}>
-            <i>{k < steps.current ? '✓' : k + 1}</i>
-            <span>{s.title}</span>
-          </li>
-        ))}
+        {CORNER_STEPS.map((s, k) =>
+          k === 0 ? (
+            // 주위 인지는 따로 둔 사전 준비 화면(ADR 0046): 시연은 오전에 미리 둘러본 지도로 2단계부터
+            <li key={s.id} className="cf-step-pre" data-status={steps.current > 0 ? 'done' : 'active'}>
+              <a href={`${import.meta.env.BASE_URL}scan`} data-testid="corner-prescan-link" title="주위 인지(사전 준비) 화면 열기">
+                <i>{steps.current > 0 ? '✓' : 1}</i>
+                <span>{s.title}</span>
+                <small>{mapAt ? `사전 준비 · ${mapAt}` : '사전 준비 →'}</small>
+              </a>
+            </li>
+          ) : (
+            <li key={s.id} data-status={k < steps.current ? 'done' : k === steps.current ? 'active' : 'todo'}>
+              <i>{k < steps.current ? '✓' : k + 1}</i>
+              <span>{s.title}</span>
+            </li>
+          ),
+        )}
       </ol>
       <div className="cf-now">
         <div className="cf-headline" data-halted={steps.halted ?? ''} data-testid="corner-headline">
           {steps.headline}
+          {task === 'running' && pickedList.length > 1 && doing ? ` · ${doing} (${Math.min(doneN + 1, pickedList.length)}/${pickedList.length})` : ''}
         </div>
-        <button className="btn btn-secondary" disabled={!canScan} onClick={feed.scan} data-testid="corner-scan">
-          {feed.scanning ? '둘러보는 중…' : '주변 둘러보기'}
-        </button>
       </div>
 
       <div className="cf-label">① 인지 맵 · 팔이 관절값대로 움직인다</div>
@@ -165,11 +179,15 @@ export function CornerFlow({
           const ex = examples?.zones?.[z.id];
           const arms = z.arms?.length ? z.arms.map((a) => Math.round(a.length_mm)) : (ex?.arms_mm ?? []);
           const mine = edit?.corner === z.id ? edit : null;
-          const tag = zoneTag(z, { picked, doing: doing ?? '', selectable }) + (mine ? ' · ✎ 수정됨' : '');
+          const k = pickedList.indexOf(z.id);
+          const order = k >= 0 ? (pickedList.length > 1 ? k + 1 : -1) : 0;
+          const done = k >= 0 && k < doneN;
+          const tag = zoneTag(z, { picked, doing: doing ?? '', selectable, order, done }) + (mine ? ' · ✎ 수정됨' : '');
           return (
             <button
               key={z.id}
-              className={`cf-zc ${z.id === picked ? 'on' : ''} ${doing === z.id ? 'doing' : ''}`}
+              className={`cf-zc ${k >= 0 ? 'on' : ''} ${doing === z.id ? 'doing' : ''} ${done ? 'done' : ''}`}
+              aria-pressed={k >= 0}
               data-state={!z.found ? 'miss' : z.ready === false ? 'noway' : 'ok'}
               disabled={!selectable}
               onClick={() => onPick(z.id)}
@@ -190,6 +208,7 @@ export function CornerFlow({
                   </svg>
                 )}
                 <b className="cf-zc-id">{z.id}</b>
+                {order > 0 && <b className="cf-zc-order">{order}</b>}
               </span>
               <span className="cf-zc-foot">
                 <span className="cf-zc-s">{arms.length ? arms.map((L) => `${L}mm`).join(' / ') : '이음새 2줄'}</span>

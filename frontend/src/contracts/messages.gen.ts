@@ -817,9 +817,16 @@ export interface CmdApprove {
    */
   task_id: string;
   /**
-   * 용접할 코너(task/proposal.corners의 id, ADR 0044). 제안에 corners가 있으면 꼭 싣는다
+   * 용접할 코너(task/proposal.corners의 id, ADR 0044). 제안에 corners가 있으면 corner나 corners 하나를 싣는다
    */
   corner?: string;
+  /**
+   * 여러 코너를 이 순서대로 이어서 용접한다(ADR 0046). 모두 용접할 수 있는(ready) 코너여야 한다. corner와 함께 오면 corners를 따른다
+   *
+   * @minItems 1
+   * @maxItems 64
+   */
+  corners?: [string, ...string[]];
 }
 
 /**
@@ -1936,9 +1943,20 @@ export interface TaskState {
    */
   task_id: string | null;
   /**
-   * 코너 제안(ADR 0044)을 승인할 때 고른 코너. 그 작업이 끝날 때까지(running·paused·estopped·completed) 싣는다. 웹이 트윈에서 같은 연결부를 칠한다(ADR 0045)
+   * 코너 제안(ADR 0044)을 승인할 때 고른 코너. 그 작업이 끝날 때까지(running·paused·estopped·completed) 싣는다. 웹이 트윈에서 같은 연결부를 칠한다(ADR 0045). 여러 코너를 이어서 할 때는 지금 하는(또는 멈춘) 코너
    */
   corner?: string;
+  /**
+   * 승인 때 고른 코너 전부(용접 순서, ADR 0046). corner와 같은 동안 싣는다
+   *
+   * @minItems 1
+   * @maxItems 64
+   */
+  corners?: [string, ...string[]];
+  /**
+   * corners 가운데 끝낸 수(ADR 0046)
+   */
+  corners_done?: number;
 }
 
 /**

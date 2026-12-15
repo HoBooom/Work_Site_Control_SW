@@ -70,12 +70,12 @@ export function WorkPane({ steps = true, inset = true }: { steps?: boolean; inse
     const a = feed?.around ?? null;
     return a?.frame ? { ...a, frame: renameFrame(a.frame, frameNames(map?.frame?.joints, corners)) } : a;
   }, [feed?.around, map, corners]);
+  const picked = useCornerPick((s) => pickedFor(s.picks, feed?.cell, c?.task?.task_id)); // 훅은 아래 return null보다 먼저(피드가 잠깐 비면 훅 순서가 바뀌어 죽었다)
   if (!feed?.scene) return null;
   const task = cellVisualState(c);
   // 프레임 연결부 작업(ADR 0043): 서버가 고른 연결부와 용접 진행
   const progress = c?.progress?.task_id === c?.task?.task_id ? (c?.progress?.progress ?? 0) : 0;
   const demo = jointDemoFor(feed.site, feed.cell ?? "");
-  const picked = useCornerPick((s) => pickedFor(s.picks, feed?.cell, c?.task?.task_id));
   const work = jointWork(c?.proposal, c?.task, progress, demo?.weld_windows, picked);
   const armJoints = feed.armJoints ?? demoArm(around, feed.yawDeg, work, work?.phase === "running" ? progress : work?.phase === "done" ? 1 : 0, demo?.weld_windows ?? []);
   const video = work && demo?.video ? demo.video : null;

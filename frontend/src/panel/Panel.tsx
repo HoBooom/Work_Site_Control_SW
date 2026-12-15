@@ -11,7 +11,7 @@ import { useSelection } from '../scene/selection';
 import { cellKey, useTwinStore } from '../store/twin-store';
 import { WorkPane } from '../field/WorkPane';
 import { CornerFlow, LiveCam, NoMap } from '../field/CornerFlow';
-import { pickedFor, useCornerPick } from '../field/corner-pick';
+import { pickedFor, pickedListFor, useCornerPick } from '../field/corner-pick';
 import { SEAM_SIZE, seamStart } from '../field/SeamEditor';
 import { armAttached, useLiveStore } from '../live/live-store';
 
@@ -92,9 +92,11 @@ function UnitPanel({ config, cellId, name }: { config: SiteConfig; cellId: strin
   const live = useLiveStore((s) => armAttached(s, cellId));
   // 고른 용접 구역: 화면에만 둔다(승인할 때 cmd/approve.corner로 싣는다). 오른쪽 트윈도 같은 것을 칠한다(corner-pick). 승인 뒤에는 서버가 알린 코너
   const picks = useCornerPick((s) => s.picks);
-  const setPick = useCornerPick((s) => s.pick);
+  const togglePick = useCornerPick((s) => s.toggle);
   const taskId = c?.task?.task_id ?? null;
   const picked = c?.task?.corner ?? pickedFor(picks, cellId, taskId);
+  // 고른 구역 전부(고른 순서 = 용접 순서, ADR 0046). 승인 뒤에는 서버가 알린 것
+  const pickedList = c?.task?.corners ?? (c?.task?.corner ? [c.task.corner] : pickedListFor(picks, cellId, taskId));
   const corners = c?.proposal?.task_id === taskId ? (c?.proposal?.corners ?? null) : null;
   const needPick = !!corners?.length;
   // 경로 수정(ADR 0045): 고른 구역 사진 위 이음새 세 점의 초안. 보낸 것은 corner-pick(edits)에 남는다
@@ -127,8 +129,12 @@ function UnitPanel({ config, cellId, name }: { config: SiteConfig; cellId: strin
     let cmdId: string;
     switch (id) {
       case 'approve':
-        if (needPick && !picked) return; // 구역을 골라야 승인한다
-        cmdId = bus.command(cellId, 'cmd/approve', needPick && picked ? { task_id, corner: picked } : { task_id });
+        if (needPick && !pickedList.length) return; // 구역을 골라야 승인한다
+        cmdId = bus.command(
+          cellId,
+          'cmd/approve',
+          needPick ? (pickedList.length > 1 ? { task_id, corner: pickedList[0], corners: pickedList as [string, ...string[]] } : { task_id, corner: pickedList[0] }) : { task_id },
+        );
         break;
       case 'reject':
         cmdId = bus.command(cellId, 'cmd/reject', { task_id });
@@ -197,9 +203,11 @@ function UnitPanel({ config, cellId, name }: { config: SiteConfig; cellId: strin
         : state === 'editing' && c?.snap?.ok === false && c.snap.task_id === c.task?.task_id
         ? '수렴 실패: 그린 선이 용접선에서 멀다. 빨간 점선 가까이 다시 그린다'
         : needPick && state === 'proposed'
-          ? picked
-            ? `구역 ${picked}를 골랐다. 승인하면 용접을 시작한다`
-            : '용접할 구역 A·B·C 가운데 하나를 고른다'
+          ? pickedList.length
+            ? pickedList.length > 1
+              ? `구역 ${pickedList.join(' → ')} 순서로 이어서 용접한다. 승인하면 시작한다`
+              : `구역 ${pickedList[0]}를 골랐다. 더 고르면 이어서 용접한다`
+            : '용접할 구역을 고른다(여러 개를 고르면 고른 순서대로 이어서 용접)'
           : c?.proposal?.joint && state === 'proposed'
           ? `AI가 연결부 ${c.proposal.joint.candidates.join('·')} 가운데 ${c.proposal.joint.id}를 골랐다. 확인하고 승인한다`
           : (HINT[state] ?? '');
@@ -243,7 +251,7 @@ function UnitPanel({ config, cellId, name }: { config: SiteConfig; cellId: strin
         </div>
 
         {showFlow ? (
-          <CornerFlow task={state} c={c} picked={picked} onPick={(id) => setPick(cellId, taskId, id)} pending={!!pending} edit={edit} seam={seamEditing ? { path: seam, size: seamSize, onChange: setDraft } : null} />
+          <CornerFlow task={state} c={c} picked={picked} pickedList={pickedList} onPick={(id) => togglePick(cellId, taskId, id)} pending={!!pending} edit={edit} seam={seamEditing ? { path: seam, size: seamSize, onChange: setDraft } : null} />
         ) : (
           <CameraView site={site} cellId={cellId} name={name} onDraw={sendDrag} drawPending={pending?.kind === 'drag'} />
         )}
@@ -263,10 +271,10 @@ function UnitPanel({ config, cellId, name }: { config: SiteConfig; cellId: strin
                 key={b.id}
                 className={CLASS[b.id]}
                 data-testid={`btn-${b.id}`}
-                disabled={!b.enabled || ((b.id === 'approve' || b.id === 'edit') && needPick && !picked)}
+                disabled={!b.enabled || (b.id === 'approve' && needPick && !pickedList.length) || (b.id === 'edit' && needPick && !picked)}
                 onClick={() => send(b.id)}
               >
-                {b.id === 'approve' && needPick ? (picked ? `구역 ${picked} 승인 · 용접 시작` : '구역을 고른다') : b.id === 'edit' && needPick ? '✎ 경로 수정' : b.label}
+                {b.id === 'approve' && needPick ? (pickedList.length > 1 ? `구역 ${pickedList.join('·')} 승인 · 이어서 용접` : pickedList.length ? `구역 ${pickedList[0]} 승인 · 용접 시작` : '구역을 고른다') : b.id === 'edit' && needPick ? '✎ 경로 수정' : b.label}
               </button>
             ))}
             {seamEditing && (

@@ -1,0 +1,120 @@
+import { useEffect, useMemo } from 'react';
+import { ModeNav } from '../app/ModeNav';
+import { useLiveStore } from '../live/live-store';
+import { useLiveFeed } from '../live/use-live-feed';
+import { cellVisualState } from '../scene/cell-view';
+import { cellKey, useTwinStore } from '../store/twin-store';
+import { LiveCam, NoMap, cornerZones } from './CornerFlow';
+import { useClock, useTaskBus } from './FieldPage';
+import { WorkPane } from './WorkPane';
+import './corner-flow.css';
+import './scan-page.css';
+
+/**
+ * 현장 대시보드 › 주위 인지(사전 준비) /scan (ADR 0046).
+ * 둘러보기(팔이 돌며 사진 → Spark가 3D 지도 → 코너 A·B·C 찾기)는 몇 분 걸려서 작업 흐름에서 떼어 냈다.
+ * 시연 전(오전)에 여기서 한 번 둘러 두면, 작업 화면(/)은 그 지도로 2단계 '용접 구역 확인'부터 한다.
+ * 둘러보기 명령(cmd/scan)은 서버로 간다: 서버가 팔이 쉬고 작업이 없을 때만 팔에 보낸다.
+ */
+const CONN_KO: Record<string, string> = { connecting: '연결 중', connected: '연결됨', reconnecting: '다시 연결 중', closed: '끊김' };
+
+export default function ScanPage() {
+  const feed = useLiveFeed({ liveMap: false });
+  const setFeed = useLiveStore((s) => s.set);
+  useEffect(() => setFeed(feed));
+  useEffect(() => () => setFeed(null), [setFeed]);
+  const { site, cell } = feed;
+  const { stats } = useTaskBus(site);
+  const clock = useClock();
+  useEffect(() => {
+    document.title = '주위 인지(사전 준비) · 현장 대시보드';
+  }, []);
+  const c = useTwinStore((s) => (cell ? s.cells[cellKey(site, cell)] : undefined));
+  const task = cellVisualState(c);
+  const { zones, worldReady, cornersReady } = useMemo(() => cornerZones(feed, c), [feed, c]);
+  const world = feed.worldRx?.map ?? null;
+  const busy = task === 'running' || task === 'paused' || task === 'estopped' || task === 'proposed' || task === 'editing';
+  const canScan = feed.conn === 'connected' && !feed.scanning && !busy;
+  const pct = feed.scanning && feed.armStep.progress != null ? Math.round(feed.armStep.progress * 100) : null;
+  const at = world ? new Date(world.ts).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : null;
+  const status = feed.scanning
+    ? `팔이 둘러보는 중${pct != null ? ` · ${pct}%` : ''}`
+    : world && !worldReady
+      ? 'Spark가 3D 지도를 만드는 중'
+      : worldReady && !cornersReady
+        ? 'AI가 지도에서 프레임 코너를 찾는 중'
+        : worldReady
+          ? '사전 준비 끝 · 작업 화면에서 2단계 용접 구역 확인부터 한다'
+          : '아직 지도가 없다 · 주변 둘러보기를 누른다';
+
+  return (
+    <div className="sp" data-testid="scan-page">
+      <ModeNav
+        current="scan"
+        right={
+          <>
+            <span className="sp-conn" data-state={stats?.state ?? 'connecting'}>
+              <i />
+              {CONN_KO[stats?.state ?? 'connecting']}
+            </span>
+            <span className="sp-clock">{clock}</span>
+          </>
+        }
+      />
+      <main className="sp-main">
+        <section className="sp-left">
+          <div className="sp-head">
+            <div>
+              <div className="sp-h1">1 · 주위 인지 (사전 준비)</div>
+              <div className="sp-sub">시연 전에 한 번. 팔이 돌며 찍은 사진으로 Spark가 3D 지도를 만들고 프레임 코너를 찾는다</div>
+            </div>
+            <button className="sp-scan" disabled={!canScan} onClick={feed.scan} data-testid="scan-start">
+              {feed.scanning ? `둘러보는 중… ${pct != null ? pct + '%' : ''}` : '주변 둘러보기'}
+            </button>
+          </div>
+          <div className="sp-status" data-ready={worldReady && cornersReady ? '1' : '0'} data-testid="scan-status">
+            {status}
+            {busy && !feed.scanning ? ' · 작업 중이라 둘러볼 수 없다' : ''}
+          </div>
+          <div className="cf-label">① 3D 지도 · 이 지도를 작업 화면이 그대로 쓴다</div>
+          {feed.scene ? <WorkPane steps={false} inset={false} /> : <NoMap />}
+        </section>
+        <aside className="sp-right">
+          <LiveCam />
+          <div className="sp-card">
+            <div className="sp-card-head">
+              <b>지금 지도</b>
+              <span>{world ? `${worldReady ? '완성' : '만드는 중'} · 사진 ${world.views ?? 0}장` : '없음'}</span>
+            </div>
+            <dl className="sp-dl">
+              <dt>만든 때</dt>
+              <dd>{at ?? '—'}</dd>
+              <dt>지도</dt>
+              <dd className="sp-mono">{world?.map_id ?? '—'}</dd>
+            </dl>
+          </div>
+          <div className="sp-card">
+            <div className="sp-card-head">
+              <b>찾은 용접 구역</b>
+              <span>{cornersReady ? `${zones.filter((z) => z.found).length}/${zones.length}` : worldReady ? '찾는 중…' : '—'}</span>
+            </div>
+            <div className="sp-zones" data-testid="scan-zones">
+              {zones.map((z) => (
+                <figure key={z.id} data-found={z.found ? '1' : '0'}>
+                  {z.thumb ? <img src={`data:image/jpeg;base64,${z.thumb.jpg_b64}`} alt={`구역 ${z.id}`} /> : <i>그림 없음</i>}
+                  <figcaption>
+                    <b>{z.id}</b> {z.found ? `찾음${z.moved_mm != null ? ` · ${Math.round(z.moved_mm)}mm` : ''}` : '못 찾음'}
+                  </figcaption>
+                </figure>
+              ))}
+              {!zones.length && <p className="sp-empty">둘러보기가 끝나면 A·B·C가 여기 뜬다</p>}
+            </div>
+          </div>
+          <a className="sp-go" href={import.meta.env.BASE_URL} data-testid="scan-go-work">
+            작업 화면 · 로봇 트윈으로 → (2 용접 구역 확인부터)
+          </a>
+        </aside>
+      </main>
+    </div>
+  );
+}

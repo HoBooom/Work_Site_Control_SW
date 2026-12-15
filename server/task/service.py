@@ -421,7 +421,8 @@ class Runtime:
                 if now - self._last_trace[cell] >= self.episode_frame_ms:
                     self._last_trace[cell] = now
                     self._safe(self._trace, cell, u, now)
-                if finished or now - self._last_progress[cell] >= PROGRESS_EVERY_MS:
+                switched = bool(u.corners) and (u.corner, u.corners_done) != u.corner_sent  # 다음 코너로 넘어갔다(ADR 0046): 바로 알린다
+                if finished or switched or now - self._last_progress[cell] >= PROGRESS_EVERY_MS:
                     self._last_progress[cell] = now
                     await self._apply(cell, m.progress(u, sub, finished))
             if self.heartbeat.lost(now):

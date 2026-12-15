@@ -52,7 +52,10 @@ class Unit:
     fail_stop: int = FAIL_STOP
     fail_streak: int = 0  # 이어진 불합격 수(합격하거나 멈춘 뒤 재개하면 0)
     checks_pending: int = 0  # 관리자의 현장 확인을 기다리는 불합격 작업 수
-    corner: str | None = None  # 승인 때 고른 코너(ADR 0044)
+    corner: str | None = None  # 승인 때 고른 코너(ADR 0044). 여러 개를 이어서 할 때는 지금 하는 코너
+    corners: list[str] | None = None  # 승인 때 고른 코너 전부, 용접 순서(ADR 0046)
+    corners_done: int = 0  # 그 가운데 끝낸 수(팔 어댑터가 하나 끝날 때마다 올린다)
+    corner_sent: tuple | None = None  # task/state로 마지막에 알린 지금 코너(바뀌면 다시 알린다)
 
 
 @dataclass
@@ -66,6 +69,8 @@ def state_msg(u: Unit) -> Msg:
     body = {"state": u.state, "task_id": u.task_id}
     if u.corner and u.task_id and u.state in ("running", "paused", "estopped", "completed"):
         body["corner"] = u.corner  # 고른 코너(ADR 0045): 웹이 트윈에서 같은 연결부를 칠한다
+        if u.corners:
+            body["corners"], body["corners_done"] = list(u.corners), u.corners_done  # 이어서 할 코너 전부(ADR 0046)
     return {"suffix": "task/state", "payload": body}
 
 
@@ -153,7 +158,7 @@ def propose(u: Unit, path_px: list[Pt], confidence: float, joint: dict | None = 
     frame = _new_frame(u)
     u.proposal = Proposal([list(map(float, q)) for q in path_px], to_mm(u.H, path_px), round(float(confidence), 4), joint=joint, corners=corners or None)
     u.progress = u.done = 0.0
-    u.corner = None
+    u.corner, u.corners, u.corners_done = None, None, 0
     u.state = "proposed"
     return Result(True, [state_msg(u), proposal_msg(u)], [("record", "proposed", {"frame_id": frame})])
 
@@ -196,15 +201,19 @@ def command(u: Unit, name: str, payload: dict) -> Result:
             return _reject(u, name, payload, f"{u.state} 상태")
         if u.proposal.corners:  # 코너 제안: 고른 코너가 용접할 수 있는 것이어야 한다(ADR 0044)
             ready = [c["id"] for c in u.proposal.corners if c.get("ready")]
-            pick = payload.get("corner")
-            if not pick:
+            picks = list(payload.get("corners") or ([payload["corner"]] if payload.get("corner") else []))
+            if not picks:
                 return _reject(u, name, payload, f"코너를 고르지 않았다({'·'.join(ready) or '고를 코너 없음'})")
-            if pick not in ready:
-                return _reject(u, name, payload, f"코너 {pick}는 용접할 수 없다(고를 수 있는 것: {'·'.join(ready) or '없음'})")
-            u.corner = pick
+            bad = [c for c in picks if c not in ready]
+            if bad:
+                return _reject(u, name, payload, f"코너 {'·'.join(bad)}는 용접할 수 없다(고를 수 있는 것: {'·'.join(ready) or '없음'})")
+            if len(set(picks)) != len(picks):
+                return _reject(u, name, payload, "같은 코너를 두 번 골랐다")
+            # 이어서 하기(ADR 0046): 고른 순서대로. 재개 뒤 다시 승인하면 남은 것부터(승인 때 다시 고른다)
+            u.corners, u.corners_done, u.corner = picks, 0, picks[0]
         u.state = "running"
         u.progress = u.done
-        return Result(True, [state_msg(u), progress_msg(u)], [("execute", u.proposal.path), ("record", "approved", {"edited": u.proposal.edited, "operator": payload.get("operator"), **({"corner": u.corner} if u.corner else {})})])
+        return Result(True, [state_msg(u), progress_msg(u)], [("execute", u.proposal.path), ("record", "approved", {"edited": u.proposal.edited, "operator": payload.get("operator"), **({"corner": u.corner} if u.corner else {}), **({"corners": u.corners} if u.corners and len(u.corners) > 1 else {})})])
     if name == "reject":
         if u.state not in ("proposed", "editing"):
             return _reject(u, name, payload, f"{u.state} 상태")
@@ -316,6 +325,9 @@ def progress(u: Unit, sub: float, finished: bool) -> Result:
         return Result(False)
     u.progress = min(1.0, u.done + (1 - u.done) * max(0.0, min(1.0, sub)))
     out = [progress_msg(u)]
+    if u.corners and (u.corner, u.corners_done) != u.corner_sent and not finished:  # 다음 코너로 넘어갔다(ADR 0046): 웹·트윈이 지금 코너를 안다
+        u.corner_sent = (u.corner, u.corners_done)
+        out.append(state_msg(u))
     if finished:
         u.progress = 1.0
         out = [progress_msg(u)]

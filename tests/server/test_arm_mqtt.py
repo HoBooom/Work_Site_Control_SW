@@ -156,12 +156,27 @@ def test_estop_reaches_arm(h):
     assert h.out("arm/stop")[-1]["reason"] == "estop"
 
 
+def test_short_silence_while_running_is_not_a_fault(h, monkeypatch):
+    """닿을 때까지 내려가는 동안(몇 초) 상태가 끊겨도 실행을 멈추지 않는다(2026-12-15 실물)"""
+    h.arm("arm/status", status("waiting"))
+    h.arm("arm/plan", plan())
+    h.run(h.rt.propose("spider-1"))
+    h.cmd("approve", task_id=h.unit.task_id)
+    h.arm("arm/status", status("running", task_id=h.unit.task_id))
+    monkeypatch.setattr(arm_mqtt, "ALIVE_MS", 0)
+    h.robot.run_ms -= 10
+    time.sleep(0.01)
+    h.run(h.rt.tick())
+    assert h.unit.state == "running"
+
+
 def test_silent_arm_while_running(h, monkeypatch):
     h.arm("arm/status", status("waiting"))
     h.arm("arm/plan", plan())
     h.run(h.rt.propose("spider-1"))
     h.cmd("approve", task_id=h.unit.task_id)
     monkeypatch.setattr(arm_mqtt, "ALIVE_MS", 0)
+    monkeypatch.setattr(arm_mqtt, "RUN_SILENT_MS", 0)
     h.robot.run_ms -= 10
     time.sleep(0.01)
     h.run(h.rt.tick())
@@ -554,6 +569,67 @@ def test_corners_pick_approve_trace(corner_files):
     assert d["trace"]["look_deg"] == CORNER_Q[0] and d["trace"]["rest_deg"][0] == -10.6
     assert h.unit.state == "running"
     assert h.robot.corners_plan("spider-1", corners_msg(sid), "running")
+
+
+def test_premap_corners_without_own_scan_and_again_after_done(corner_files, monkeypatch):
+    """미리 만든 지도(ADR 0046): 이 서버가 시키지 않은 둘러보기의 코너도 제안으로 내고, 작업이 끝나 쉬면 같은 지도로 다시 제안한다"""
+    h = corner_files
+    h.robot.premap = h.robot.link.premap = True
+    h.robot.link.rearm = h.robot._rearm
+    h.arm("arm/status", status("searching"))
+    assert h.robot.corners_plan("spider-1", corners_msg("scan-morning"), "idle") is None
+    assert h.robot.corners_plan("spider-1", corners_msg("scan-morning"), "idle") == "이미 들고 있다"
+    monkeypatch.setattr(arm_mqtt, "MAP_PLAN_MS", 0)  # 오래 지나도 낡지 않는다
+    h.run(h.rt.propose("spider-1"))
+    assert h.unit.state == "proposed"
+    tid = h.unit.task_id
+    h.cmd("approve", task_id=tid, corners=["A"])
+    h.arm("arm/status", status("done", task_id=tid))
+    h.run(h.rt.tick())
+    assert h.unit.state == "completed"
+    h.cmd("confirm", task_id=tid, result="ok")
+    assert h.unit.state == "idle"
+    h.arm("arm/status", status("searching"))
+    h.run(h.rt.propose("spider-1"))
+    assert h.unit.state == "proposed" and h.unit.task_id != tid, "같은 지도로 다시 용접 구역 확인부터"
+    assert {c["id"] for c in h.unit.proposal.corners if c["ready"]} == {"A", "B"}
+
+
+def test_corners_in_a_row(corner_files):
+    """여러 코너를 골라 이어서 용접한다(ADR 0046): 하나 끝나면 쉬는 자세로 돌아온 뒤 다음 것을 보내고, 마지막이 끝나야 completed"""
+    h = corner_files
+    h.arm("arm/status", status("searching"))
+    h.cmd("scan")
+    sid = h.out("arm/scan")[-1]["scan_id"]
+    h.arm("arm/status", status("searching"))
+    h.robot.corners_plan("spider-1", corners_msg(sid), "idle")
+    h.run(h.rt.propose("spider-1"))
+    tid = h.unit.task_id
+    h.cmd("approve", task_id=tid, corners=["B", "C"])
+    assert h.unit.state == "proposed", "경로 없는 코너가 끼면 승인되지 않는다"
+    h.cmd("approve", task_id=tid, corners=["B", "A"])
+    assert h.unit.state == "running" and h.unit.corners == ["B", "A"] and h.unit.corner == "B"
+    st = h.out("task/state")[-1]
+    assert st["corner"] == "B" and st["corners"] == ["B", "A"] and st["corners_done"] == 0
+    assert h.out("arm/decision")[-1]["trace"]["corner"] == "B"
+    n_dec = len(h.out("arm/decision"))
+    h.arm("arm/status", status("running", task_id=tid, progress=0.5))
+    h.run(h.rt.tick())
+    assert 0.2 < h.unit.progress < 0.3, "전체 진행 = (0 + 0.5) / 2"
+    h.arm("arm/status", status("done", task_id=tid))
+    h.run(h.rt.tick())
+    assert h.unit.state == "running" and h.unit.corners_done == 1, "하나 끝나도 작업은 이어진다"
+    assert len(h.out("arm/decision")) == n_dec, "팔이 쉬는 자세로 돌아오기 전에는 다음 것을 보내지 않는다"
+    h.arm("arm/status", status("searching"))
+    h.run(h.rt.tick())
+    d = h.out("arm/decision")[-1]
+    assert d["trace"]["corner"] == "A" and d["task_id"] == tid
+    h.arm("arm/status", status("running", task_id=tid, progress=0.2))
+    h.run(h.rt.tick())
+    assert h.out("task/state")[-1]["corner"] == "A" and h.out("task/state")[-1]["corners_done"] == 1
+    h.arm("arm/status", status("done", task_id=tid))
+    h.run(h.rt.tick())
+    assert h.unit.state == "completed"
 
 
 def test_corner_seam_edit_keeps_corners_and_taught_path(corner_files):

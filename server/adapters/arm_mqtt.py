@@ -17,6 +17,7 @@
   WELD_SCAN_LOOK        둘러보기 뒤 대상(연결핀)을 바라보는 자세로 보낼까(기본 1, 0이면 시작 자세에 둔다. ADR 0029)
   WELD_MAP_SEAM         지도로 낸 이음선 경로(world/weld)를 제안으로 낼까(기본 1, 0이면 내지 않는다. ADR 0030)
   WELD_CORNER_PATHS     프레임 코너마다 가르친 경로 파일(tools/scan-upper-view의 ABC_final.json 꼴). 있으면 world/corners를 제안으로 낸다(ADR 0044)
+  WELD_CORNER_PREMAP    1이면 미리 만든 지도(이 서버가 시키지 않은 둘러보기)의 코너도 제안으로 낸다. 작업이 끝나 쉬면 같은 지도로 다시 제안한다(ADR 0046: 시연은 오전에 둘러본 지도로 '용접 구역 확인'부터)
   WELD_REST_Q           쉬는 자세 5관절 파일(JSON 배열, 기본 ~/data/robot/rest_q.json). 코너 용접이 끝나면 여기로 돌아간다
 
 지도로 낸 이음선 경로(ADR 0030): Spark가 바라보기 자세의 영상으로 연결핀 칼라 끝의 관절 경로를 내면(world/weld), 이 서버가 시킨
@@ -41,6 +42,7 @@ PLAN_GONE_MS = 4000  # 승인 대기 중인 제안의 경로를 팔이 이만큼
 LOOK_WITHIN_MS = 15 * 60 * 1000  # 둘러보기를 시킨 뒤 이 안에 온 바라보기 자세만 팔에 보낸다(지난 지도의 자세로 움직이지 않게)
 RESCAN_WINDOW_MS = 30 * 60 * 1000  # 이 안의 '스스로 둘러보기'만 센다
 TARGET_FRESH_MS = 20_000  # world/target은 retained다: 이보다 오래된 lost는 서버가 켜지기 전의 것일 수 있어 따르지 않는다
+RUN_SILENT_MS = 20000  # 실행 중 arm/status가 이보다 오래 없으면 응답 없음. 닿을 때까지 내려가기(_descend)는 6초쯤 상태를 보내지 않는다(2026-12-15 실물: 5초로는 A 용접 중 거짓 ROBOT_FAULT)
 ACK_MS = 8000  # 승인을 보낸 뒤 이 안에 팔이 그 작업으로 running을 알리지 않으면 실패로 본다
 PLAN_FRESH_MS = 5000  # 팔은 기다리는 동안 2초마다 같은 경로를 다시 보낸다
 MAP_PLAN_MS = 10 * 60 * 1000  # 지도로 낸 경로(한 번 온다)는 팔이 그 자리에 쉬는 동안 이만큼 유효하다
@@ -68,6 +70,8 @@ class ArmLink:
         self.h: list[float] | None = None  # 팔이 보낸 픽셀 → 작업판 mm 호모그래피(arm/plan h_px_to_mm, ADR 0015)
         self.map_traces: dict[str, dict] = {}  # 지도로 낸 경로 plan_id → 관절 경로(world/weld, ADR 0030)
         self.map_only = False  # 코너 용접(ADR 0044): 팔이 선 찾기로 낸 경로(arm/plan)는 제안하지 않는다
+        self.premap = False  # 미리 만든 지도의 코너(ADR 0046): 시간이 지나도 낡지 않는다
+        self.rearm = None  # 제안이 닫히면 같은 지도로 다시 제안하는 함수(어댑터가 넣는다)
 
     def on_message(self, name: str, payload) -> None:
         t = now_ms()
@@ -87,12 +91,15 @@ class ArmLink:
 
     def fresh_plan(self) -> dict | None:
         p = self.plan
+        if (not p or p["plan_id"] in self.closed_plans) and self.rearm:
+            self.rearm()  # 미리 만든 지도(ADR 0046): 작업이 끝났으면 같은 지도로 새 제안
+            p = self.plan
         if not p or p["plan_id"] in self.closed_plans:
             return None
         if self.map_only and p["plan_id"] not in self.map_traces:
             return None
         if p["plan_id"] in self.map_traces:  # 지도로 낸 경로: 팔이 그 자리에 쉬는 동안만(움직이면 영상의 경로가 맞지 않다)
-            ok = (self.status or {}).get("phase") in ("searching", "waiting") and now_ms() - self.plan_ms <= MAP_PLAN_MS
+            ok = (self.status or {}).get("phase") in ("searching", "waiting") and (self.premap or now_ms() - self.plan_ms <= MAP_PLAN_MS)
             return p if ok else None
         return p if now_ms() - self.plan_ms <= PLAN_FRESH_MS else None
 
@@ -139,6 +146,12 @@ class ArmRobot:
         self.corner_paths = os.environ.get("WELD_CORNER_PATHS") or ""  # 코너마다 가르친 경로(ADR 0044)
         self.rest_q_file = os.path.expanduser(os.environ.get("WELD_REST_Q") or "~/data/robot/rest_q.json")
         self.link.map_only = bool(self.corner_paths)
+        # 미리 만든 지도(ADR 0046): 가르친 경로는 관절 경로라 지도를 만든 때와 상관없다. 코너가 있는지만 그 지도로 본다
+        self.premap = os.environ.get("WELD_CORNER_PREMAP") == "1"
+        self.link.premap = self.premap
+        self.premap_body: dict | None = None
+        self.premap_n = 0
+        self.link.rearm = self._rearm if self.premap else None
         self.publish = lambda cell, msg: None  # app이 bus.publish로 바꾼다
         self.rt = None
         self.task: str | None = None  # 지금 실행을 보낸 작업
@@ -184,13 +197,19 @@ class ArmRobot:
         plan_id = self.link.task_plan.get(u.task_id) or (self.link.plan or {}).get("plan_id") or "unknown"
         self.link.closed_plans.add(plan_id)
         self.task, self.run_ms, self.p, self.reported = u.task_id, now_ms(), 0.0, None
+        self.seq = None
         body = {"plan_id": plan_id, "task_id": u.task_id, "approve": True, "path_px": u.proposal.path_px, "edited": bool(u.proposal.edited)}
         trace = self.link.map_traces.get(plan_id)
         if trace and "corners" in trace:  # 프레임 코너(ADR 0044): 사람이 고른 코너의 가르친 경로
-            trace = trace["corners"].get(u.corner or "")
-            if not trace:
-                log.warning("%s 고른 코너(%s)의 경로가 없다: 보내지 않는다", cell, u.corner)
+            todo = list(u.corners or ([u.corner] if u.corner else []))
+            traces = trace["corners"]
+            missing = [c for c in todo if not traces.get(c)]
+            if not todo or missing:
+                log.warning("%s 고른 코너(%s)의 경로가 없다: 보내지 않는다", cell, "·".join(missing) or "없음")
                 return
+            # 여러 코너를 이어서(ADR 0046): 하나씩 보내고, 팔이 끝(done)을 알리면 쉬는 자세로 돌아온 뒤 다음 것을 보낸다
+            self.seq = {"plan_id": plan_id, "todo": todo, "i": 0, "next_at": None, "body": body}
+            trace = traces[todo[0]]
         if trace:  # 지도로 낸 경로: 팔은 관절 경로를 따라간다. 사람이 고친 픽셀 경로는 관절 경로에 들어가지 않는다
             body["trace"] = trace
             if u.proposal.edited:
@@ -364,12 +383,20 @@ class ArmRobot:
             return "이 팔이 아니다"
         mid = body.get("map_id")
         pid = f"corners-{mid}"[:64]
+        if self.premap and body.get("status") == "ok":
+            self.premap_body = body  # 이 지도로 작업이 끝날 때마다 다시 제안한다
+            cur = self.link.plan
+            if cur and cur["plan_id"] not in self.link.closed_plans and self.plan_map.get(cur["plan_id"]) == mid:
+                log.info("%s 프레임 코너 → 이미 들고 있다(%s)", cell, cur["plan_id"])
+                return "이미 들고 있다"
+            self.premap_n += 1
+            pid = f"corners-{mid}"[:58] + f"-{self.premap_n}"
         why, tr = None, {}
         if not self.corner_paths:
             why = "WELD_CORNER_PATHS 없음"
         elif body.get("status") != "ok":
             why = f"코너 없음({body.get('status')}: {body.get('message') or ''})"
-        elif not self.last_scan or mid != self.last_scan[0]:
+        elif not self.premap and (not self.last_scan or mid != self.last_scan[0]):
             why = f"이 서버가 시킨 둘러보기가 아니다({mid})"
         elif pid in self.link.closed_plans or pid in self.link.map_traces:
             why = "이미 받은 코너다"
@@ -413,11 +440,23 @@ class ArmRobot:
         log.info("%s 프레임 코너 → 제안으로(%s, 고를 수 있는 코너 %s)", cell, pid, "·".join(traces))
         return None
 
+    def _rearm(self) -> None:
+        """미리 만든 지도(ADR 0046): 들고 있던 제안이 닫혔고(용접이 끝났거나 거부) 작업이 없으면 같은 지도의 코너로 다시 제안한다"""
+        if not self.premap_body or not self.rt:
+            return
+        u = self.rt.units.get(self.cell)
+        if u is None or u.state not in ("idle", "completed") or (u.state == "completed" and u.task_id):
+            return
+        if (self.link.status or {}).get("phase") not in ("searching", "waiting"):
+            return
+        self.corners_plan(self.cell, self.premap_body, u.state)
+
     def stop(self, cell):
         if cell != self.cell:
             return self.fallback.stop(cell)
         u = self.rt.units[cell] if self.rt else None
         reason = "estop" if u is not None and u.state == "estopped" else "pause"
+        self.seq = None  # 멈추면 다음 코너를 보내지 않는다(재개 뒤 다시 승인한다)
         body = {"reason": reason}
         if u is not None and u.task_id:
             body["task_id"] = u.task_id
@@ -445,6 +484,9 @@ class ArmRobot:
     def progress(self, cell):
         if cell != self.cell:
             return self.fallback.progress(cell)
+        q = getattr(self, "seq", None)
+        if q:
+            return self._seq_progress(cell, q)
         s = self._mine()
         if s and s["phase"] == "done":
             self.p = 1.0
@@ -456,6 +498,34 @@ class ArmRobot:
                 self.p = max(self.p, 0.05 + 0.9 * min(1.0, (now_ms() - self.run_ms) / self.travel_ms))
         return self.p, False
 
+    def _seq_progress(self, cell, q) -> tuple[float, bool]:
+        """여러 코너 이어서 하기(ADR 0046). 전체 진행 = (끝낸 수 + 지금 코너 진행) / 고른 수. 마지막 코너가 끝나야 끝"""
+        n = len(q["todo"])
+        s = self._mine()
+        if q["next_at"] is None and s and s["phase"] == "done":
+            q["i"] += 1
+            u = self.rt.units[cell]
+            u.corners_done = q["i"]
+            if q["i"] >= n:
+                self.p = 1.0
+                return 1.0, True
+            q["next_at"] = now_ms()  # 팔이 쉬는 자세로 돌아와 searching이 되면 다음 코너를 보낸다
+            self.p = 0.0
+        if q["next_at"] is not None:
+            st = self.link.status or {}
+            if st.get("phase") in ("searching", "waiting") and not st.get("task_id"):
+                nxt = q["todo"][q["i"]]
+                trace = self.link.map_traces.get(q["plan_id"], {}).get("corners", {}).get(nxt)
+                u = self.rt.units[cell]
+                u.corner = nxt
+                self.run_ms, self.reported, q["next_at"] = now_ms(), None, None
+                self._send("arm/decision", {**q["body"], "trace": trace})
+                log.info("%s 다음 코너 → 팔(%s, %d/%d)", cell, nxt, q["i"] + 1, n)
+            return min(0.99, q["i"] / n), False
+        if s and s["phase"] == "running" and "progress" in s:
+            self.p = max(self.p, min(0.99, float(s["progress"])))
+        return min(0.99, (q["i"] + self.p) / n), False
+
     def trace(self, cell) -> dict | None:
         """실행 기록(에피소드)에 남길 팔 쪽 상태: 팔이 알린 단계. 관절은 get_state에 있다"""
         s = self._mine() if cell == self.cell else None
@@ -465,12 +535,20 @@ class ArmRobot:
         """실행이 실패했으면 한 번만 까닭을 준다(서버가 일시정지 + ROBOT_FAULT)"""
         if cell != self.cell or not self.task:
             return None
+        q = getattr(self, "seq", None)
+        if q and q["next_at"] is not None:  # 코너 사이: 팔이 쉬는 자세로 돌아오는 중(작업 번호 없이 searching)
+            if now_ms() - q["next_at"] > RUN_SILENT_MS:
+                key = ("between", self.task, q["i"])
+                if self.reported != key:
+                    self.reported = key
+                    return f"다음 코너({q['todo'][q['i']]})로 넘어가지 못했다: 팔이 {RUN_SILENT_MS // 1000}초 안에 쉬는 자세로 돌아오지 않았다"
+            return None
         s = self._mine()
         why, key = None, None
         if s and s["phase"] == "failed":
             why, key = s.get("message") or "팔이 실패를 알렸다", ("failed", self.task)
-        elif now_ms() - self.run_ms > ALIVE_MS and not self.link.alive:
-            why, key = f"팔(젯슨) 응답 없음({ALIVE_MS // 1000}초)", ("silent", self.task)
+        elif now_ms() - self.run_ms > RUN_SILENT_MS and (self.link.status is None or now_ms() - self.link.status_ms > RUN_SILENT_MS):
+            why, key = f"팔(젯슨) 응답 없음({RUN_SILENT_MS // 1000}초)", ("silent", self.task)
         elif s is None and now_ms() - self.run_ms > ACK_MS:
             why, key = f"팔이 {ACK_MS // 1000}초 안에 실행을 시작하지 않았다(경로 불일치?)", ("noack", self.task)
         if why is None or self.reported == key:

@@ -43,8 +43,11 @@ export function mergeZones(fromServer: ProposalCorner[] | undefined | null, from
 }
 
 /** 카드 오른쪽 작은 글씨 */
-export function zoneTag(z: Zone, s: { picked: string | null; doing: string; selectable: boolean }): string {
-  if (z.id === s.picked) return s.doing === z.id ? '용접 중' : '✓ 선택됨';
+export function zoneTag(z: Zone, s: { picked: string | null; doing: string; selectable: boolean; order?: number; done?: boolean }): string {
+  if (s.done) return '✓ 끝남';
+  if (s.doing === z.id) return '용접 중';
+  if (s.order) return s.order > 0 ? `✓ ${s.order}번째` : '✓ 선택됨';
+  if (z.id === s.picked) return '✓ 선택됨';
   if (!z.found) return '못 찾음';
   if (z.ready === false) return '경로 없음';
   if (s.selectable) return '선택';

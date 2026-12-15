@@ -9,8 +9,8 @@ export type CornerStepId = 'scan' | 'zones' | 'approve' | 'weld' | 'result';
 export const CORNER_STEPS: { id: CornerStepId; title: string; doing: string }[] = [
   { id: 'scan', title: '주위 인지', doing: '팔이 주변을 둘러보며 지도를 만드는 중' },
   { id: 'zones', title: '용접 구역 확인', doing: 'AI가 지도에서 프레임 코너를 찾는 중' },
-  { id: 'approve', title: '관리자 승인', doing: '용접할 코너를 고르고 승인한다' },
-  { id: 'weld', title: '용접 진행', doing: '승인한 코너를 용접하는 중' },
+  { id: 'approve', title: '관리자 승인', doing: '용접할 구역을 하나 이상 고르고(고른 순서대로) 승인한다' },
+  { id: 'weld', title: '용접 진행', doing: '승인한 구역을 차례로 용접하는 중' },
   { id: 'result', title: '결과', doing: '결과를 보고 합격·불합격을 남긴다' },
 ];
 
@@ -41,7 +41,8 @@ export function cornerSteps(i: CornerStepInput): CornerStepView {
   if (halted === 'estopped') headline = '긴급정지됨 · 안전을 확인한 뒤 재개한다';
   else if (halted === 'paused') headline = '일시정지됨 · 확인 뒤 재개한다';
   else if (halted === 'offline') headline = '로봇 서버와 끊겼다';
-  else if (current === 0 && i.armPhase !== 'scanning') headline = '주변 둘러보기를 눌러 시작한다';
+  else if (current === 0 && i.armPhase !== 'scanning') headline = '주위 인지(사전 준비)가 아직 없다 · 주위 인지 화면에서 미리 둘러본다';
+  else if (current === 0) headline = '주위 인지 중 · 팔이 둘러보며 지도를 만든다(사전 준비)';
   else if (current === 1 && i.cornersReady) headline = '코너를 찾았다 · 서버가 승인 요청을 만드는 중';
   else if (i.task === 'editing') headline = '경로 수정 중 · 사진 위 점 세 개를 진짜 이음새에 맞춘다';
   else headline = CORNER_STEPS[current].doing;
